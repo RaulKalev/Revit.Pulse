@@ -1034,13 +1034,15 @@ Understanding where Pulse stores its data helps when working across documents an
 |------|-----------------|-------|
 | **Parameter mappings, device library (panels, loops, wires, paper sizes)** | `%APPDATA%\Pulse\device-config.json` | Machine-wide — applies to all documents on this PC |
 | **Custom symbol library** | `%APPDATA%\Pulse\custom-symbols.json` | Machine-wide |
-| **Topology assignments** (panel/loop config assignments, wire assignments, flip states, loop ranks, level offsets, symbol mappings, SubCircuits) | Revit Extensible Storage — `PulseTopologyAssignments` schema | Per-document — travels with the `.rvt` file |
-| **Diagram settings** (level line visibility) | Revit Extensible Storage — `PulseDiagramSettings` schema | Per-document |
-| **BOQ settings** (column visibility, order, grouping, sorting) | Revit Extensible Storage — `PulseBoqSettings` schema | Per-document |
+| **Topology assignments** (panel/loop config assignments, wire assignments, flip states, loop ranks, level offsets, symbol mappings, SubCircuits) | Revit Extensible Storage — `PulseTopologyAssignmentsV2` schema | Per-document — travels with the `.rvt` file |
+| **Diagram settings** (level line visibility) | Revit Extensible Storage — `PulseDiagramSettingsV2` schema | Per-document |
+| **BOQ settings** (column visibility, order, grouping, sorting) | Revit Extensible Storage — `PulseBoqSettingsV2` schema | Per-document |
 | **Window position and size** | `%APPDATA%\Pulse\window_placement.json` | Machine-wide |
 | **UI state** (tree expand/collapse state) | `%APPDATA%\Pulse\ui-state.json` | Machine-wide |
 
 Because topology assignments are stored inside the Revit file, a colleague who opens the same `.rvt` will see the same panel/loop configurations, loop coloring, SubCircuit definitions, and routing visibility states — provided they also have Pulse installed.
+
+Pulse automatically copies older V1 storage into marker-validated V2 schemas on first launch. The old entities are retained for rollback, and existing project settings should remain unchanged.
 
 ---
 

@@ -12,8 +12,9 @@ namespace Pulse.Revit.Storage
 {
     /// <summary>
     /// Manages reading and writing Pulse settings to Revit Extensible Storage.
-    /// Settings are stored as JSON blobs on a named DataStorage element.
-    /// All schemas use AccessLevel.Public for read and write.
+    /// Settings are stored as versioned JSON blobs on a named DataStorage element.
+    /// Stable V2 schemas carry an ownership marker; V1 and experimental V2
+    /// entities remain read-only migration sources and are never deleted.
     /// All writes happen inside a Revit transaction.
     /// </summary>
     public class ExtensibleStorageService
@@ -46,9 +47,14 @@ namespace Pulse.Revit.Storage
                     return null;
                 }
 
-                string json = ReadJsonFromStorage(dataStorage,
+                string json = ReadMigratedJson(
+                    dataStorage,
+                    StoragePayloadKind.ModuleSettings,
+                    SchemaDefinitions.ModuleSettingsV2SchemaGuid,
+                    SchemaDefinitions.ModuleSettingsExperimentalV2SchemaGuid,
                     SchemaDefinitions.ModuleSettingsSchemaGuid,
-                    SchemaDefinitions.SettingsJsonField);
+                    SchemaDefinitions.SettingsJsonField,
+                    SchemaDefinitions.SchemaVersionField);
 
                 if (string.IsNullOrWhiteSpace(json)) return null;
 
@@ -72,15 +78,16 @@ namespace Pulse.Revit.Storage
             try
             {
                 string json = JsonConvert.SerializeObject(settings, Formatting.Indented);
-                var schema = GetOrCreateModuleSettingsSchema();
+                var schema = GetOrCreateModuleSettingsV2Schema();
 
                 using (var tx = new Transaction(_doc, "Pulse: Save Settings"))
                 {
                     tx.Start();
                     var dataStorage = FindDataStorage() ?? CreateDataStorage();
                     var entity = new Entity(schema);
-                    entity.Set(SchemaDefinitions.SchemaVersionField, 1);
+                    entity.Set(SchemaDefinitions.SchemaVersionField, SchemaDefinitions.CurrentSchemaVersion);
                     entity.Set(SchemaDefinitions.SettingsJsonField, json);
+                    entity.Set(SchemaDefinitions.PulseMarkerField, SchemaDefinitions.PulseMarkerValue);
                     dataStorage.SetEntity(entity);
                     tx.Commit();
                 }
@@ -110,9 +117,14 @@ namespace Pulse.Revit.Storage
                 var dataStorage = FindDataStorage();
                 if (dataStorage == null) return null;
 
-                string json = ReadJsonFromStorage(dataStorage,
+                string json = ReadMigratedJson(
+                    dataStorage,
+                    StoragePayloadKind.DiagramSettings,
+                    SchemaDefinitions.DiagramSettingsV2SchemaGuid,
+                    SchemaDefinitions.DiagramSettingsExperimentalV2SchemaGuid,
                     SchemaDefinitions.DiagramSettingsSchemaGuid,
-                    SchemaDefinitions.DiagramSettingsJsonField);
+                    SchemaDefinitions.DiagramSettingsJsonField,
+                    SchemaDefinitions.DiagramSchemaVersionField);
 
                 if (string.IsNullOrWhiteSpace(json)) return null;
 
@@ -134,15 +146,16 @@ namespace Pulse.Revit.Storage
             try
             {
                 string json = JsonConvert.SerializeObject(settings, Formatting.None);
-                var schema = GetOrCreateDiagramSettingsSchema();
+                var schema = GetOrCreateDiagramSettingsV2Schema();
 
                 using (var tx = new Transaction(_doc, "Pulse: Save Diagram Settings"))
                 {
                     tx.Start();
                     var dataStorage = FindDataStorage() ?? CreateDataStorage();
                     var entity = new Entity(schema);
-                    entity.Set(SchemaDefinitions.DiagramSchemaVersionField, 1);
+                    entity.Set(SchemaDefinitions.DiagramSchemaVersionField, SchemaDefinitions.CurrentSchemaVersion);
                     entity.Set(SchemaDefinitions.DiagramSettingsJsonField, json);
+                    entity.Set(SchemaDefinitions.PulseMarkerField, SchemaDefinitions.PulseMarkerValue);
                     dataStorage.SetEntity(entity);
                     tx.Commit();
                 }
@@ -172,9 +185,14 @@ namespace Pulse.Revit.Storage
                 var dataStorage = FindDataStorage();
                 if (dataStorage == null) return new TopologyAssignmentsStore();
 
-                string json = ReadJsonFromStorage(dataStorage,
+                string json = ReadMigratedJson(
+                    dataStorage,
+                    StoragePayloadKind.TopologyAssignments,
+                    SchemaDefinitions.TopologyAssignmentsV2SchemaGuid,
+                    SchemaDefinitions.TopologyAssignmentsExperimentalV2SchemaGuid,
                     SchemaDefinitions.TopologyAssignmentsSchemaGuid,
-                    SchemaDefinitions.TopologyAssignmentsJsonField);
+                    SchemaDefinitions.TopologyAssignmentsJsonField,
+                    SchemaDefinitions.TopologyAssignmentsVersionField);
 
                 if (string.IsNullOrWhiteSpace(json))
                     return new TopologyAssignmentsStore();
@@ -198,15 +216,16 @@ namespace Pulse.Revit.Storage
             try
             {
                 string json = JsonConvert.SerializeObject(store, Formatting.None);
-                var schema = GetOrCreateTopologyAssignmentsSchema();
+                var schema = GetOrCreateTopologyAssignmentsV2Schema();
 
                 using (var tx = new Transaction(_doc, "Pulse: Save Topology Assignments"))
                 {
                     tx.Start();
                     var dataStorage = FindDataStorage() ?? CreateDataStorage();
                     var entity = new Entity(schema);
-                    entity.Set(SchemaDefinitions.TopologyAssignmentsVersionField, 1);
+                    entity.Set(SchemaDefinitions.TopologyAssignmentsVersionField, SchemaDefinitions.CurrentSchemaVersion);
                     entity.Set(SchemaDefinitions.TopologyAssignmentsJsonField, json);
+                    entity.Set(SchemaDefinitions.PulseMarkerField, SchemaDefinitions.PulseMarkerValue);
                     dataStorage.SetEntity(entity);
                     tx.Commit();
                 }
@@ -236,9 +255,14 @@ namespace Pulse.Revit.Storage
                 var dataStorage = FindDataStorage();
                 if (dataStorage == null) return null;
 
-                string json = ReadJsonFromStorage(dataStorage,
+                string json = ReadMigratedJson(
+                    dataStorage,
+                    StoragePayloadKind.BoqSettings,
+                    SchemaDefinitions.BoqSettingsV2SchemaGuid,
+                    Guid.Empty,
                     SchemaDefinitions.BoqSettingsSchemaGuid,
-                    SchemaDefinitions.BoqSettingsJsonField);
+                    SchemaDefinitions.BoqSettingsJsonField,
+                    SchemaDefinitions.BoqSettingsVersionField);
 
                 if (string.IsNullOrWhiteSpace(json)) return null;
 
@@ -260,15 +284,16 @@ namespace Pulse.Revit.Storage
             try
             {
                 string json = JsonConvert.SerializeObject(settings, Formatting.None);
-                var schema = GetOrCreateBoqSettingsSchema();
+                var schema = GetOrCreateBoqSettingsV2Schema();
 
                 using (var tx = new Transaction(_doc, "Pulse: Save BOQ Settings"))
                 {
                     tx.Start();
                     var dataStorage = FindDataStorage() ?? CreateDataStorage();
                     var entity = new Entity(schema);
-                    entity.Set(SchemaDefinitions.BoqSettingsVersionField, 1);
+                    entity.Set(SchemaDefinitions.BoqSettingsVersionField, SchemaDefinitions.CurrentSchemaVersion);
                     entity.Set(SchemaDefinitions.BoqSettingsJsonField, json);
+                    entity.Set(SchemaDefinitions.PulseMarkerField, SchemaDefinitions.PulseMarkerValue);
                     dataStorage.SetEntity(entity);
                     tx.Commit();
                 }
@@ -309,75 +334,314 @@ namespace Pulse.Revit.Storage
         //  Schema builders
         // ═══════════════════════════════════════════════════════════════════════
 
-        private static Schema GetOrCreateModuleSettingsSchema()
+        private static Schema GetOrCreateModuleSettingsV2Schema()
         {
-            var schema = Schema.Lookup(SchemaDefinitions.ModuleSettingsSchemaGuid);
+            var schema = Schema.Lookup(SchemaDefinitions.ModuleSettingsV2SchemaGuid);
             if (schema != null) return schema;
 
-            var builder = new SchemaBuilder(SchemaDefinitions.ModuleSettingsSchemaGuid);
-            builder.SetSchemaName("PulseModuleSettings");
+            var builder = CreateV2SchemaBuilder(
+                SchemaDefinitions.ModuleSettingsV2SchemaGuid,
+                "PulseModuleSettingsV2",
+                "Stores Pulse module configuration with a versioned ownership marker.");
             builder.SetReadAccessLevel(AccessLevel.Public);
             builder.SetWriteAccessLevel(AccessLevel.Public);
             builder.AddSimpleField(SchemaDefinitions.SchemaVersionField, typeof(int));
             builder.AddSimpleField(SchemaDefinitions.SettingsJsonField, typeof(string));
+            builder.AddSimpleField(SchemaDefinitions.PulseMarkerField, typeof(string));
             return builder.Finish();
         }
 
-        private static Schema GetOrCreateDiagramSettingsSchema()
+        /// <summary>
+        /// Copies any legacy V1 or experimental-V2 payloads into the stable V2
+        /// schemas in one transaction. Existing valid stable V2 entities win and
+        /// legacy entities are retained as a rollback path.
+        /// </summary>
+        public bool MigrateV1ToV2()
         {
-            var schema = Schema.Lookup(SchemaDefinitions.DiagramSettingsSchemaGuid);
+            try
+            {
+                var dataStorage = FindDataStorage();
+                if (dataStorage == null) return false;
+
+                string moduleJson = ReadMigrationSource(
+                    dataStorage,
+                    StoragePayloadKind.ModuleSettings,
+                    SchemaDefinitions.ModuleSettingsV2SchemaGuid,
+                    SchemaDefinitions.ModuleSettingsExperimentalV2SchemaGuid,
+                    SchemaDefinitions.ModuleSettingsSchemaGuid,
+                    SchemaDefinitions.SettingsJsonField,
+                    SchemaDefinitions.SchemaVersionField);
+                string diagramJson = ReadMigrationSource(
+                    dataStorage,
+                    StoragePayloadKind.DiagramSettings,
+                    SchemaDefinitions.DiagramSettingsV2SchemaGuid,
+                    SchemaDefinitions.DiagramSettingsExperimentalV2SchemaGuid,
+                    SchemaDefinitions.DiagramSettingsSchemaGuid,
+                    SchemaDefinitions.DiagramSettingsJsonField,
+                    SchemaDefinitions.DiagramSchemaVersionField);
+                string topologyJson = ReadMigrationSource(
+                    dataStorage,
+                    StoragePayloadKind.TopologyAssignments,
+                    SchemaDefinitions.TopologyAssignmentsV2SchemaGuid,
+                    SchemaDefinitions.TopologyAssignmentsExperimentalV2SchemaGuid,
+                    SchemaDefinitions.TopologyAssignmentsSchemaGuid,
+                    SchemaDefinitions.TopologyAssignmentsJsonField,
+                    SchemaDefinitions.TopologyAssignmentsVersionField);
+                string boqJson = ReadMigrationSource(
+                    dataStorage,
+                    StoragePayloadKind.BoqSettings,
+                    SchemaDefinitions.BoqSettingsV2SchemaGuid,
+                    Guid.Empty,
+                    SchemaDefinitions.BoqSettingsSchemaGuid,
+                    SchemaDefinitions.BoqSettingsJsonField,
+                    SchemaDefinitions.BoqSettingsVersionField);
+
+                if (moduleJson == null && diagramJson == null
+                    && topologyJson == null && boqJson == null)
+                    return false;
+
+                Schema moduleSchema = moduleJson == null ? null : GetOrCreateModuleSettingsV2Schema();
+                Schema diagramSchema = diagramJson == null ? null : GetOrCreateDiagramSettingsV2Schema();
+                Schema topologySchema = topologyJson == null ? null : GetOrCreateTopologyAssignmentsV2Schema();
+                Schema boqSchema = boqJson == null ? null : GetOrCreateBoqSettingsV2Schema();
+
+                using (var tx = new Transaction(_doc, "Pulse: Migrate Storage to V2"))
+                {
+                    tx.Start();
+                    if (moduleJson != null)
+                        SetMigratedEntity(dataStorage, moduleSchema,
+                            SchemaDefinitions.SchemaVersionField,
+                            SchemaDefinitions.SettingsJsonField, moduleJson);
+                    if (diagramJson != null)
+                        SetMigratedEntity(dataStorage, diagramSchema,
+                            SchemaDefinitions.DiagramSchemaVersionField,
+                            SchemaDefinitions.DiagramSettingsJsonField, diagramJson);
+                    if (topologyJson != null)
+                        SetMigratedEntity(dataStorage, topologySchema,
+                            SchemaDefinitions.TopologyAssignmentsVersionField,
+                            SchemaDefinitions.TopologyAssignmentsJsonField, topologyJson);
+                    if (boqJson != null)
+                        SetMigratedEntity(dataStorage, boqSchema,
+                            SchemaDefinitions.BoqSettingsVersionField,
+                            SchemaDefinitions.BoqSettingsJsonField, boqJson);
+                    tx.Commit();
+                }
+
+                _logger.Info("Migrated Pulse Extensible Storage payloads to stable V2 schemas.");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                _logger.Error("Failed to migrate Pulse Extensible Storage to V2.", ex);
+                return false;
+            }
+        }
+
+        private static Schema GetOrCreateDiagramSettingsV2Schema()
+        {
+            var schema = Schema.Lookup(SchemaDefinitions.DiagramSettingsV2SchemaGuid);
             if (schema != null) return schema;
 
-            var builder = new SchemaBuilder(SchemaDefinitions.DiagramSettingsSchemaGuid);
-            builder.SetSchemaName("PulseDiagramSettings");
+            var builder = CreateV2SchemaBuilder(
+                SchemaDefinitions.DiagramSettingsV2SchemaGuid,
+                "PulseDiagramSettingsV2",
+                "Stores Pulse diagram preferences with a versioned ownership marker.");
             builder.SetReadAccessLevel(AccessLevel.Public);
             builder.SetWriteAccessLevel(AccessLevel.Public);
             builder.AddSimpleField(SchemaDefinitions.DiagramSchemaVersionField, typeof(int));
             builder.AddSimpleField(SchemaDefinitions.DiagramSettingsJsonField, typeof(string));
+            builder.AddSimpleField(SchemaDefinitions.PulseMarkerField, typeof(string));
             return builder.Finish();
         }
 
-        private static Schema GetOrCreateTopologyAssignmentsSchema()
+        private static Schema GetOrCreateTopologyAssignmentsV2Schema()
         {
-            var schema = Schema.Lookup(SchemaDefinitions.TopologyAssignmentsSchemaGuid);
+            var schema = Schema.Lookup(SchemaDefinitions.TopologyAssignmentsV2SchemaGuid);
             if (schema != null) return schema;
 
-            var builder = new SchemaBuilder(SchemaDefinitions.TopologyAssignmentsSchemaGuid);
-            builder.SetSchemaName("PulseTopologyAssignments");
+            var builder = CreateV2SchemaBuilder(
+                SchemaDefinitions.TopologyAssignmentsV2SchemaGuid,
+                "PulseTopologyAssignmentsV2",
+                "Stores Pulse topology assignments with a versioned ownership marker.");
             builder.SetReadAccessLevel(AccessLevel.Public);
             builder.SetWriteAccessLevel(AccessLevel.Public);
             builder.AddSimpleField(SchemaDefinitions.TopologyAssignmentsVersionField, typeof(int));
             builder.AddSimpleField(SchemaDefinitions.TopologyAssignmentsJsonField, typeof(string));
+            builder.AddSimpleField(SchemaDefinitions.PulseMarkerField, typeof(string));
             return builder.Finish();
         }
 
-        private static Schema GetOrCreateBoqSettingsSchema()
+        private static Schema GetOrCreateBoqSettingsV2Schema()
         {
-            var schema = Schema.Lookup(SchemaDefinitions.BoqSettingsSchemaGuid);
+            var schema = Schema.Lookup(SchemaDefinitions.BoqSettingsV2SchemaGuid);
             if (schema != null) return schema;
 
-            var builder = new SchemaBuilder(SchemaDefinitions.BoqSettingsSchemaGuid);
-            builder.SetSchemaName("PulseBoqSettings");
+            var builder = CreateV2SchemaBuilder(
+                SchemaDefinitions.BoqSettingsV2SchemaGuid,
+                "PulseBoqSettingsV2",
+                "Stores Pulse BOQ preferences with a versioned ownership marker.");
             builder.SetReadAccessLevel(AccessLevel.Public);
             builder.SetWriteAccessLevel(AccessLevel.Public);
             builder.AddSimpleField(SchemaDefinitions.BoqSettingsVersionField, typeof(int));
             builder.AddSimpleField(SchemaDefinitions.BoqSettingsJsonField, typeof(string));
+            builder.AddSimpleField(SchemaDefinitions.PulseMarkerField, typeof(string));
             return builder.Finish();
+        }
+
+        private static SchemaBuilder CreateV2SchemaBuilder(
+            Guid guid,
+            string name,
+            string documentation)
+        {
+            var builder = new SchemaBuilder(guid);
+            builder.SetSchemaName(name);
+            builder.SetDocumentation(documentation);
+            return builder;
+        }
+
+        private static void SetMigratedEntity(
+            DataStorage dataStorage,
+            Schema schema,
+            string versionFieldName,
+            string jsonFieldName,
+            string json)
+        {
+            var entity = new Entity(schema);
+            entity.Set(versionFieldName, SchemaDefinitions.CurrentSchemaVersion);
+            entity.Set(jsonFieldName, json);
+            entity.Set(SchemaDefinitions.PulseMarkerField, SchemaDefinitions.PulseMarkerValue);
+            dataStorage.SetEntity(entity);
         }
 
         // ═══════════════════════════════════════════════════════════════════════
         //  Read helper
         // ═══════════════════════════════════════════════════════════════════════
 
-        private string ReadJsonFromStorage(DataStorage dataStorage, Guid schemaGuid, string jsonFieldName)
+        private string ReadMigratedJson(
+            DataStorage dataStorage,
+            StoragePayloadKind kind,
+            Guid v2SchemaGuid,
+            Guid experimentalV2SchemaGuid,
+            Guid v1SchemaGuid,
+            string jsonFieldName,
+            string versionFieldName)
         {
+            int version;
+            string json = TryReadJsonFromStorage(
+                dataStorage,
+                v2SchemaGuid,
+                jsonFieldName,
+                versionFieldName,
+                validateMarker: true,
+                out version);
+
+            if (json == null && experimentalV2SchemaGuid != Guid.Empty)
+            {
+                json = TryReadJsonFromStorage(
+                    dataStorage,
+                    experimentalV2SchemaGuid,
+                    jsonFieldName,
+                    versionFieldName,
+                    validateMarker: true,
+                    out version);
+            }
+
+            if (json == null)
+            {
+                json = TryReadJsonFromStorage(
+                    dataStorage,
+                    v1SchemaGuid,
+                    jsonFieldName,
+                    versionFieldName,
+                    validateMarker: false,
+                    out version);
+                if (json != null && version < 1) version = 1;
+            }
+
+            if (json == null) return null;
+            return StoragePayloadMigrator.Migrate(kind, json, version);
+        }
+
+        private string ReadMigrationSource(
+            DataStorage dataStorage,
+            StoragePayloadKind kind,
+            Guid stableV2SchemaGuid,
+            Guid experimentalV2SchemaGuid,
+            Guid v1SchemaGuid,
+            string jsonFieldName,
+            string versionFieldName)
+        {
+            int version;
+            string stable = TryReadJsonFromStorage(
+                dataStorage,
+                stableV2SchemaGuid,
+                jsonFieldName,
+                versionFieldName,
+                validateMarker: true,
+                out version);
+            if (stable != null) return null;
+
+            string source = null;
+            if (experimentalV2SchemaGuid != Guid.Empty)
+            {
+                source = TryReadJsonFromStorage(
+                    dataStorage,
+                    experimentalV2SchemaGuid,
+                    jsonFieldName,
+                    versionFieldName,
+                    validateMarker: true,
+                    out version);
+            }
+
+            if (source == null)
+            {
+                source = TryReadJsonFromStorage(
+                    dataStorage,
+                    v1SchemaGuid,
+                    jsonFieldName,
+                    versionFieldName,
+                    validateMarker: false,
+                    out version);
+                if (source != null && version < 1) version = 1;
+            }
+
+            return source == null
+                ? null
+                : StoragePayloadMigrator.Migrate(kind, source, version);
+        }
+
+        private string TryReadJsonFromStorage(
+            DataStorage dataStorage,
+            Guid schemaGuid,
+            string jsonFieldName,
+            string versionFieldName,
+            bool validateMarker,
+            out int version)
+        {
+            version = 0;
             var schema = Schema.Lookup(schemaGuid);
-            if (schema == null) return null;
-            if (!dataStorage.IsValidObject) return null;
+            if (schema == null || !dataStorage.IsValidObject) return null;
 
             var entity = dataStorage.GetEntity(schema);
             if (entity == null || !entity.IsValid()) return null;
 
+            if (validateMarker)
+            {
+                var markerField = schema.GetField(SchemaDefinitions.PulseMarkerField);
+                if (markerField == null) return null;
+
+                string marker = entity.Get<string>(SchemaDefinitions.PulseMarkerField);
+                if (!string.Equals(
+                    marker,
+                    SchemaDefinitions.PulseMarkerValue,
+                    StringComparison.Ordinal))
+                {
+                    _logger.Warning($"Ignoring storage schema {schemaGuid}: Pulse marker validation failed.");
+                    return null;
+                }
+            }
+
+            version = entity.Get<int>(versionFieldName);
             string json = entity.Get<string>(jsonFieldName);
             return string.IsNullOrWhiteSpace(json) ? null : json;
         }

@@ -205,32 +205,43 @@ Optional feature interfaces (`IProvidesDiagramFeatures`,
 
 ### 4.1 Schema Registry
 
-Each data category has a **single GUID** defined in `SchemaDefinitions`.
-Schemas use `AccessLevel.Public` for both read and write so that any
-add-in (or future Pulse module) can inspect the data.
+Each data category has a stable **V2 GUID** defined in `SchemaDefinitions`.
+V1 GUIDs and the briefly shipped experimental V2 GUIDs are retained only as
+migration sources.
 
 | Schema | GUID | Schema Name | Fields |
 |--------|------|-------------|--------|
-| Module Settings | `A7E3B1C2-4D5F-6A7B-8C9D-0E1F2A3B4C5E` | `PulseModuleSettings` | `SchemaVersion` (int) + `SettingsJson` (string) |
-| Diagram Settings | `B8F4C2D3-5E6A-7B8C-9D0E-1F2A3B4C5D6E` | `PulseDiagramSettings` | `DiagramSchemaVersion` (int) + `DiagramSettingsJson` (string) |
-| Topology Assignments | `C9D5E3F4-6A7B-8C9D-0E1F-2A3B4C5D6E7F` | `PulseTopologyAssignments` | `TopologyAssignmentsVersion` (int) + `TopologyAssignmentsJson` (string) |
-| BOQ Settings | `D0E6F4A5-7B8C-9D0E-1F2A-3B4C5D6E7F8A` | `PulseBoqSettings` | `BoqSettingsVersion` (int) + `BoqSettingsJson` (string) |
+| Module Settings V2 | `1FB66B72-8149-4AAE-99C2-D0B1D1941716` | `PulseModuleSettingsV2` | `SchemaVersion` + `SettingsJson` + `PulseMarker` |
+| Diagram Settings V2 | `5DCB9C9E-7E48-4620-81F6-80994DDA0502` | `PulseDiagramSettingsV2` | `DiagramSchemaVersion` + `DiagramSettingsJson` + `PulseMarker` |
+| Topology Assignments V2 | `27DD41D4-F426-424F-A468-3471FD3303CA` | `PulseTopologyAssignmentsV2` | `TopologyAssignmentsVersion` + `TopologyAssignmentsJson` + `PulseMarker` |
+| BOQ Settings V2 | `D2808285-F420-48C3-9B6E-8D053B751730` | `PulseBoqSettingsV2` | `BoqSettingsVersion` + `BoqSettingsJson` + `PulseMarker` |
 
 All schemas are attached to a single `DataStorage` element named
 `"PulseSettings"`, located via `FilteredElementCollector`.
 
 ### 4.2 Access Level
 
-Both read and write access levels are set to `AccessLevel.Public`.
-This means any Revit add-in can read and write Pulse data.
+Read and write access remain `AccessLevel.Public`. Every V2 read requires the
+`PulseMarker` value to equal `"Pulse"`, guarding against accidental entity
+misidentification. Vendor-only write access is gated on replacing the current
+two-character ricaun App Loader vendor identity (`RK`) with a stable valid
+deployment vendor ID; Revit requires at least four characters.
 
 ### 4.3 Read / Write Flow
 
 ```
 Read:
   1. Find DataStorage element named "PulseSettings"
-  2. Schema.Lookup(guid) → get entity → deserialise JSON field
-  3. If DataStorage or schema not found → return null / defaults
+  2. Prefer stable V2 and validate PulseMarker
+  3. Fall back to experimental V2, then V1
+  4. Run StoragePayloadMigrator version steps → deserialise JSON
+  5. If no valid entity exists → return null / defaults
+
+Startup migration (inside IExternalCommand context):
+  1. Detect categories with legacy data but no stable V2 entity
+  2. Transform payloads through the version chain
+  3. Write all required V2 entities in one Transaction
+  4. Retain legacy entities for rollback
 
 Write (async path — normal operation):
   StorageFacade raises ExternalEvent
@@ -247,32 +258,21 @@ Write (sync path — flush on re-entry):
 
 ### 4.4 Fallback Strategy
 
-- JSON fields store the full object graph; `SchemaVersion` is always `1`.
+- JSON fields store the full object graph; stable entities use schema version `2`.
 - If the DataStorage element does not exist yet, it is created inside
   the write transaction.
-- If `Schema.Lookup()` returns null on read, the data is treated as
-  absent and defaults are used.
-- There is no V2 schema and no marker-field validation at this time.
-  The previous V2 hardening plan was reverted for stability.
+- Unsupported future payload versions fail closed and return defaults rather
+  than being silently downgraded.
+- Stable V2 data wins over all legacy data. V1 entities are never deleted.
 
-### 4.5 TODO — Future Storage Hardening
+### 4.5 Storage Hardening Status
 
-> These items are documented for future implementation.  They are **not**
-> active in the current codebase and should not be attempted until the
-> single-schema approach has proven stable in production.
-
-- [ ] **Marker field**: add a `PulseMarker = "Pulse"` string field to
-      each schema; validate on read to guard against collisions with
-      other add-ins.
+- [x] **Marker field** validated on every stable V2 read.
 - [ ] **Vendor access level**: switch write access to
       `AccessLevel.Vendor` with the Pulse vendor ID to prevent
       accidental overwrites by third-party tools.
-- [ ] **V2 GUIDs + migration**: introduce new schema GUIDs with the
-      marker field; implement a `MigrateV1ToV2()` pipeline that reads
-      the old entity, writes to the new schema, and optionally deletes
-      the V1 entity.
-- [ ] **Schema version bumping**: when the JSON shape changes, increment
-      `SchemaVersion` and add a case to a version-step migration chain.
+- [x] **V2 GUIDs + migration** with one startup transaction and retained legacy entities.
+- [x] **Schema version chain** isolated in Revit-free `StoragePayloadMigrator`.
 
 ---
 
@@ -481,7 +481,7 @@ MetricsPanelViewModel.BuildBattery()
 Core and Fire Alarm domain types; Revit API packages remain compile-only and no
 Revit API DLL is copied to the test output.
 
-The 40-test suite covers battery and capacity calculations, every Fire Alarm
+The 46-test suite covers battery and capacity calculations, every Fire Alarm
 rule, SubCircuit V-drop health rows, Manhattan cable routing, device-role blob
 round-trips, legacy topology-assignment migrations, report content, paper-sized
 PNG rendering, and formatted XLSX round-trips. Core must not import

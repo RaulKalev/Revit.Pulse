@@ -355,16 +355,19 @@ Parameters are never hardcoded in logic. The flow is:
 
 ## Extensible Storage Schema
 
-Settings are persisted in the Revit document via Extensible Storage.
-Three schemas are used, each with a **single GUID** and `AccessLevel.Public`
-for both read and write:
+Settings are persisted in the Revit document via marker-validated, versioned
+Extensible Storage. Stable V2 writes use these schemas:
 
 | Schema | GUID (abridged) | Fields |
 |--------|-----------------|--------|
-| Module Settings | `A7E3B1C2-…-0E1F2A3B4C5E` | `SchemaVersion` (int) + `SettingsJson` (string) |
-| Diagram Settings | `B8F4C2D3-…-1F2A3B4C5D6E` | `DiagramSchemaVersion` (int) + `DiagramSettingsJson` (string) |
-| Topology Assignments | `C9D5E3F4-…-2A3B4C5D6E7F` | `TopologyAssignmentsVersion` (int) + `TopologyAssignmentsJson` (string) |
-| BOQ Settings | `D0E6F4A5-…-3B4C5D6E7F8A` | `BoqSettingsVersion` (int) + `BoqSettingsJson` (string) |
+| Module Settings V2 | `1FB66B72-…-D0B1D1941716` | `SchemaVersion` + `SettingsJson` + `PulseMarker` |
+| Diagram Settings V2 | `5DCB9C9E-…-80994DDA0502` | `DiagramSchemaVersion` + `DiagramSettingsJson` + `PulseMarker` |
+| Topology Assignments V2 | `27DD41D4-…-3471FD3303CA` | `TopologyAssignmentsVersion` + `TopologyAssignmentsJson` + `PulseMarker` |
+| BOQ Settings V2 | `D2808285-…-8D053B751730` | `BoqSettingsVersion` + `BoqSettingsJson` + `PulseMarker` |
+
+On first launch, Pulse migrates available V1 or experimental-V2 payloads in one
+transaction while retaining the old entities as a rollback path. V2 remains
+public-write until the deployment manifest has a valid stable vendor identity.
 
 The `TopologyAssignmentsStore` JSON blob includes:
 
@@ -422,7 +425,7 @@ paths are covered by `Tests/Pulse.Core.Tests`:
 dotnet test Tests/Pulse.Core.Tests/Pulse.Core.Tests.csproj -c Release
 ```
 
-The suite currently contains 40 tests, including positive and negative coverage
+The suite currently contains 46 tests, including positive and negative coverage
 for all 15 Fire Alarm rules plus battery-report and PNG/XLSX exporter coverage.
 GitHub Actions runs the suite and builds the Revit 2024 target on pull requests
 and pushes to `master`.

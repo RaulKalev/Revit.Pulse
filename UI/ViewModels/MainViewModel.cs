@@ -694,6 +694,10 @@ namespace Pulse.UI.ViewModels
             if (doc == null) return;
             try
             {
+                // Construction runs inside IExternalCommand.Execute, so this is a
+                // valid Revit API context for the one-time V1 → V2 transaction.
+                _storageFacade.MigrateStorageToV2(doc);
+
                 // Parameter mappings are always loaded from local JSON (machine-wide).
                 var jsonStore = DeviceConfigService.Load();
                 if (jsonStore.ModuleSettings.TryGetValue(_appController.ActiveModule.ModuleId, out var jsonSettings))

@@ -305,7 +305,7 @@ test host without Revit installed.
 **Acceptance criteria.** `dotnet test` green locally without Revit installed;
 every Phase 1 rule has positive + negative regression coverage.
 
-> **Status: implemented** (July 19, 2026) — 40 tests pass in Release; all 15
+> **Status: implemented** (July 19, 2026) — 46 tests pass in Release; all 15
 > Fire Alarm rules have positive/negative coverage; battery, capacity, V-drop,
 > Manhattan routing, device-role persistence, and legacy storage migration are
 > covered. Both production targets build with zero warnings. The tests run with
@@ -314,10 +314,24 @@ every Phase 1 rule has positive + negative regression coverage.
 
 ### 3.2 Storage hardening V2
 
-As specified in ARCHITECTURE §4.5 (marker field, vendor `AccessLevel`, V2 GUIDs,
-`MigrateV1ToV2()` chain). **Intentionally gated:** do not start until (a) the
-single-schema approach has been stable in production for a while and (b) 3.1's
-migration-shim tests exist, so the V1→V2 pipeline can be written test-first.
+- [x] Stable V2 GUID per settings category; V1 and the briefly shipped
+      experimental V2 GUIDs remain read-only fallback sources.
+- [x] `PulseMarker = "Pulse"` on every V2 entity, validated before reading.
+- [x] Idempotent `MigrateV1ToV2()` transaction on plugin startup; stable V2
+      wins, and legacy entities remain intact as a rollback path.
+- [x] Revit-free sequential JSON migration chain with all four V1→V2 payload
+      categories covered by tests; future versions fail closed until a step exists.
+- [ ] Vendor-only write access. The current ricaun App Loader manifest uses
+      vendor ID `RK`, while Revit requires at least four characters for a
+      vendor-restricted schema. V2 therefore remains public-write until the
+      production/test deployment identity is moved to one stable valid ID.
+
+> **Status: implemented with deployment gate** (July 19, 2026) — marker,
+> versioning, stable GUIDs, V1/experimental-V2 fallback, and transactional
+> migration are complete. Both build targets and 46 tests are green. Vendor
+> access is deliberately deferred so storage remains writable in the current
+> ricaun App Loader workflow. **Pending:** live migration verification in
+> SMOKE_TEST §13.
 
 ---
 

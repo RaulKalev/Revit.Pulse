@@ -70,8 +70,8 @@ Currently one PSU config per host element. Modelling scenarios where a second PS
 
 ## 🟠 Medium Priority — Platform / Architecture
 
-**10. Storage Hardening (V2 Schema)**
-Documented in ARCHITECTURE §4.5 — add a `PulseMarker` field, swap to vendor `AccessLevel`, and introduce V2 GUIDs with migration pipeline. Currently deprioritised for stability.
+**10. Storage Hardening (V2 Schema) — implemented with deployment gate**
+Stable V2 GUIDs, marker validation, version-step migrations, and transactional V1/experimental-V2 migration are implemented. Vendor-only writes remain gated until the ricaun/deployment manifest uses a stable vendor ID of at least four characters.
 
 **11. Interactive Diagram Canvas (Drag/Drop)**
 The `CanvasGraphModel` and `DiagramScene` are designed for a future layout engine that separates positioning from rendering. Enabling drag-to-reorder devices or loops in the diagram is architecturally ready but not yet implemented.

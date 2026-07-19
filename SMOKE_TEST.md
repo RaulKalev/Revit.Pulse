@@ -135,6 +135,9 @@ Every item must pass before the commit is considered safe.
 - [ ] Topology assignments (panel/loop configs, flip states, wire assignments, rank overrides, level offsets, symbol mappings) survive Revit save/close/reopen.
 - [ ] Diagram settings (level visibility states) survive Revit save/close/reopen.
 - [ ] No data loss when opening a document saved with an older plugin version.
+- [ ] Opening a V1 document once creates stable V2 entities without changing any visible settings or assignments.
+- [ ] Reopening the migrated document uses V2 data and does not run another migration transaction.
+- [ ] V1 entities remain present after migration as a rollback path.
 - [ ] FlushPendingToRevit syncs in-memory state before a second MainViewModel reads it.
 
 ## 14. Capabilities & Feature Guards

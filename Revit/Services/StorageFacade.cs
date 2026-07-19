@@ -185,6 +185,24 @@ namespace Pulse.Revit.Services
             }
         }
 
+        /// <summary>
+        /// Upgrade legacy Pulse ES entities while the caller is in a valid Revit
+        /// API context. The migration is idempotent and preserves V1 entities.
+        /// </summary>
+        public bool MigrateStorageToV2(Document doc)
+        {
+            if (doc == null) return false;
+            try
+            {
+                return new ExtensibleStorageService(doc, _logger).MigrateV1ToV2();
+            }
+            catch (Exception ex)
+            {
+                _logger.Error("StorageFacade.MigrateStorageToV2 failed.", ex);
+                return false;
+            }
+        }
+
         // ─── Synchronous write helpers (call from the Revit API thread only) ────
 
         /// <summary>
