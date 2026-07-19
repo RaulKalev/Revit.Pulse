@@ -44,6 +44,7 @@ namespace Pulse.UI.ViewModels
         // ── Feature services ─────────────────────────────────────────────────
         private readonly TopologyAssignmentsService _assignmentsService;
         private readonly FireAlarmSubCircuitService _scService;
+        private readonly FireAlarmDeviceRoleService _roleService;
         private readonly SymbolMappingOrchestrator _symbolOrchestrator;
         private readonly DiagramFeatureService _diagramFeatureService;
         private readonly BoqSettingsService _boqSettingsService;
@@ -203,6 +204,7 @@ namespace Pulse.UI.ViewModels
                 SyncWriteRequested = (doc, store) => _storageFacade.SyncWriteTopologyAssignments(doc, store)
             };
             _scService = new FireAlarmSubCircuitService(_assignmentsService);
+            _roleService = new FireAlarmDeviceRoleService(_assignmentsService);
             _symbolOrchestrator = new SymbolMappingOrchestrator();
             _diagramFeatureService = new DiagramFeatureService(_appController);
             _boqSettingsService = new BoqSettingsService(_storageFacade);
@@ -291,22 +293,72 @@ namespace Pulse.UI.ViewModels
             Topology.AssignmentsSaveRequested = saveAssignments;
             Diagram.AssignmentsSaveRequested = saveAssignments;
 
-            // SubCircuit pre-build hook — copies persisted SubCircuits into ModuleData
-            // before the topology builder runs so SubCircuit nodes appear in the graph.
+            // Fire Alarm pre-build hook — copies persisted SubCircuits and device-role
+            // assignments into ModuleData before the topology builder runs, so SubCircuit
+            // nodes appear in the graph and rules can resolve device roles.
             // Also purges stale SubCircuit references to deleted Revit elements.
             _refreshPipeline.PreBuildHook = moduleData =>
             {
+                var fa = moduleData.GetPayload<FireAlarmPayload>();
+                if (fa == null) return;
+
+                // ── Hydrate DeviceType → role assignments ───────────────────────────────
+                foreach (var roleKvp in _roleService.Roles)
+                    fa.DeviceTypeRoles[roleKvp.Key] = roleKvp.Value;
+
+                // ── Hydrate compliance limits + per-loop address capacities ─────────────
+                try
+                {
+                    var deviceStore = DeviceConfigService.Load();
+
+                    var faDevCfg = DeviceConfigService.LoadModuleConfig<FireAlarmDeviceConfig>(deviceStore, "FireAlarm");
+                    if (faDevCfg?.ComplianceLimits != null)
+                        fa.ComplianceLimits = faDevCfg.ComplianceLimits;
+
+                    // Resolve each loop's address capacity the same way the Inspector
+                    // gauges do: the loop's own LoopModuleConfig first, then the
+                    // panel's ControlPanelConfig AddressesPerLoop as fallback.
+                    foreach (var loop in fa.Loops)
+                    {
+                        int capacity = 0;
+
+                        if (_topologyAssignments.LoopAssignments.TryGetValue(loop.DisplayName, out string loopCfgName)
+                            && !string.IsNullOrEmpty(loopCfgName))
+                        {
+                            var loopCfg = deviceStore.LoopModules.Find(m => m.Name == loopCfgName);
+                            if (loopCfg != null) capacity = loopCfg.AddressesPerLoop;
+                        }
+
+                        if (capacity <= 0)
+                        {
+                            var loopPanel = fa.Panels.Find(p => p.EntityId == loop.PanelId);
+                            if (loopPanel != null
+                                && _topologyAssignments.PanelAssignments.TryGetValue(loopPanel.DisplayName, out string panelCfgName)
+                                && !string.IsNullOrEmpty(panelCfgName))
+                            {
+                                var panelCfg = deviceStore.ControlPanels.Find(p => p.Name == panelCfgName);
+                                if (panelCfg != null) capacity = panelCfg.AddressesPerLoop;
+                            }
+                        }
+
+                        if (capacity > 0)
+                            fa.LoopAddressCapacities[loop.EntityId] = capacity;
+                    }
+                }
+                catch
+                {
+                    // Config unreadable — payload keeps its default limits and no capacities.
+                }
+
                 var subCircuits = _scService.SubCircuits;
                 if (subCircuits.Count == 0) return;
 
                 // ── Auto-purge deleted / missing devices from SubCircuits ───────────────
                 // Build the set of collected device element IDs.
-                var fa = moduleData.GetPayload<FireAlarmPayload>();
                 var collectedElementIds = new System.Collections.Generic.HashSet<int>();
-                if (fa != null)
-                    foreach (var dev in fa.Devices)
-                        if (dev.RevitElementId.HasValue)
-                            collectedElementIds.Add((int)dev.RevitElementId.Value);
+                foreach (var dev in fa.Devices)
+                    if (dev.RevitElementId.HasValue)
+                        collectedElementIds.Add((int)dev.RevitElementId.Value);
 
                 // Remove any device IDs from SubCircuits that weren't collected
                 // (element was deleted from the Revit model).
@@ -325,10 +377,8 @@ namespace Pulse.UI.ViewModels
                     _scService.PurgeSubCircuitsForHost(orphanHost);
 
                 // ── Copy SubCircuits into ModuleData for the topology builder ─────────
-                var faPayload = moduleData.GetPayload<FireAlarmPayload>();
-                if (faPayload == null) return;
                 foreach (var sc in _scService.SubCircuits.Values)
-                    faPayload.SubCircuits.Add(sc);
+                    fa.SubCircuits.Add(sc);
             };
 
             // Wire diagram wire-assignment writes (guarded by Wiring capability)
@@ -676,6 +726,7 @@ namespace Pulse.UI.ViewModels
                 // Load per-document topology assignments
                 _assignmentsService.Load(_storageFacade.ReadTopologyAssignments(doc));
                 _scService.OnStoreLoaded();
+                _roleService.OnStoreLoaded();
                 Inspector.DeviceStore = DeviceConfigService.Load();
                 Inspector.AssignmentsStore = _topologyAssignments;
 
@@ -703,11 +754,16 @@ namespace Pulse.UI.ViewModels
         /// <summary>Open the Symbol Mapping dialog.</summary>
         private void ExecuteOpenSymbolMapping()
         {
-            var vm = new SymbolMappingViewModel(_appController.CurrentData, _topologyAssignments.SymbolMappings, _symbolOrchestrator.MutableLibrary);
+            var vm = new SymbolMappingViewModel(
+                _appController.CurrentData,
+                _topologyAssignments.SymbolMappings,
+                _symbolOrchestrator.MutableLibrary,
+                _roleService.Roles);
 
             vm.Saved += mappings =>
             {
                 _symbolOrchestrator.ApplyMappings(mappings, _topologyAssignments);
+                _roleService.ApplyRoles(vm.GetRoleMappings());
                 _assignmentsService.RequestSave();
             };
 

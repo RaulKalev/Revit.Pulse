@@ -1097,6 +1097,14 @@ namespace Pulse.UI.ViewModels
                     HealthIssues.Add(new HealthIssueRowViewModel(item, HighlightElementsRequested));
                 }
 
+                // Append SubCircuit V-drop issues so an over-limit NAC surfaces at
+                // panel level without the SubCircuit node being selected.
+                foreach (var item in SystemMetricsCalculator.ComputeSubCircuitVDropIssues(
+                    _lastData, _lastAssignments, _lastDeviceStore))
+                {
+                    HealthIssues.Add(new HealthIssueRowViewModel(item, HighlightElementsRequested));
+                }
+
                 // Append loop balance warnings
                 foreach (var item in SystemMetricsCalculator.ComputeLoopBalanceHealthIssues(
                     _selectedPanel, _lastAssignments, _lastDeviceStore))

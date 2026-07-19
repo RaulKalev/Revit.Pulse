@@ -173,6 +173,7 @@ Configure each row so the Revit parameter name matches the parameter that carrie
 | **Panel** | Parameter on devices that names the control panel they belong to (e.g. `"Panel"`, `"FA_Panel"`) | ✔ |
 | **Loop** | Parameter that names or numbers the loop (e.g. `"Loop"`, `"Loop Nr"`) | ✔ |
 | **Address** | The device address on the loop (e.g. `"Aadress"`, `"Device Address"`) | ✔ |
+| **Zone** | Parameter that names the detection zone the device belongs to (e.g. `"FA_Zone"`). When mapped and filled, zones appear as a `Zone` property on each device and enable the zone validation rules | — |
 | **DeviceType** | A classification string like `"Smoke Detector"` or `"Sounder"` | — |
 | **CurrentDrawNormal** | Normal-mode current in mA (used for loop load gauges) | — |
 | **CurrentDrawAlarm** | Alarm-mode current in mA (used for loop load gauges and V-drop) | — |
@@ -754,6 +755,28 @@ The **Symbol Mapping** window (toolbar button: **Symbol Mapping**) lets you assi
 4. In the symbol dropdown for each row, select a symbol from your custom library. You can also type a name freely.
 5. Click **Save**. Mappings are persisted to Revit Extensible Storage and applied instantly in the diagram.
 
+### Device roles
+
+The **Role** column assigns an explicit functional role to each device type:
+*Detector, Manual Call Point, Sounder, Beacon, Input Module, Output Module,
+Isolator, PSU Fault Monitor, Interface, Other*. Select **(None)** to clear.
+
+Roles make validation rules precise instead of keyword-guessing from the
+device-type label:
+
+- A type with the **PSU Fault Monitor** role satisfies the
+  `SubCircuitMissingFaultMonitor` check (a NAC PSU must be monitored by an
+  input module on a loop).
+- Types with the **Sounder** or **Beacon** role are treated as notification
+  appliances — exempt from Panel/Loop/Address requirements and checked by the
+  SubCircuit rules instead. Any *other* assigned role explicitly opts the type
+  **out** of sounder treatment, even if its name contains a word like
+  "notification".
+- Projects with no roles assigned keep the legacy keyword-based behaviour.
+
+Roles are stored per document (Extensible Storage) and shown as a **Role**
+property on each device in the Inspector after the next Refresh.
+
 ### Managing the library
 
 - Click **+ New Symbol** to open the Symbol Designer and draw a new symbol.
@@ -910,7 +933,9 @@ After copying, a confirmation popup appears briefly to confirm the text is on th
 
 ## 18. Validation Rules Reference
 
-Pulse runs nine built-in rules on every Refresh. Warnings and errors appear in the status bar, topology tree badges, and the Health Status section of the Dashboard.
+Pulse runs fifteen built-in rules on every Refresh. Warnings and errors appear in the status bar, topology tree badges, and the Health Status section of the Dashboard.
+
+Several rules classify devices by their **device role** (assigned per device type in the Symbol Mapping window — see §14). When roles are assigned they take precedence; keyword matching on the device-type label is only a fallback for unmapped types/projects.
 
 ---
 
@@ -931,9 +956,41 @@ Pulse runs nine built-in rules on every Refresh. Warnings and errors appear in t
 | Rule | Severity | Triggered when |
 |------|----------|---------------|
 | **SubCircuit Missing Trigger** | Warning | A SubCircuit's host output-module device is not assigned to any loop — it will never be triggered during a fire event |
-| **SubCircuit Missing Fault Monitor** | Warning | SubCircuits are defined but no device with a PSU/fault-monitor role (matching keywords: `psu`, `fault`, `monitor`, `input`, `sounder fault`, `nac monitor`) was found anywhere in the topology |
+| **SubCircuit Missing Fault Monitor** | Warning | SubCircuits are defined but no device type has the **PSU Fault Monitor** role. Keyword fallback (`psu`, `fault`, `monitor`, `input`, `sounder fault`, `nac monitor`) applies only when the project has no role assignments at all |
 | **SubCircuit Duplicate Member** | **Error** | A device appears in more than one SubCircuit |
-| **SubCircuit Orphan Sounder** | Warning | A device whose type contains a sounder/notification keyword (`sounder`, `nac`, `notification`, `horn`, `bell`, `siren`, `speaker`, `strobe`, `annunciator`, `buzzer`) has no loop assignment and is not assigned to any SubCircuit |
+| **SubCircuit Orphan Sounder** | Warning | A sounder-type device (role **Sounder**/**Beacon**, or matching keywords `sounder`, `nac`, `notification`, `horn`, `bell`, `siren`, `speaker`, `strobe`, `annunciator`, `buzzer` when unmapped) has no loop assignment and is not assigned to any SubCircuit |
+
+---
+
+### Zone rules (active when the project uses detection zones)
+
+Zones come from the **Zone** parameter mapping (§3). Devices carrying a zone value
+are grouped into detection zones; each device shows its zone as a `Zone` property
+in the Inspector. Projects without zone data produce no zone findings. Thresholds
+and per-rule enable flags live in the device configuration
+(`complianceLimits` in `%APPDATA%\Pulse\device-config.json`).
+
+| Rule | Severity | Triggered when |
+|------|----------|---------------|
+| **Zone Missing** | Warning | At least one zone exists, but a device has no zone value. Sounder-type devices and SubCircuit members are exempt (they belong to alarm circuits, not detection zones) |
+| **Zone Device Count** | Warning | A zone contains more devices than `maxDevicesPerZone` (default 32 — EN 54-14 guidance) |
+| **Zone Level Span** | Warning | A zone's devices sit on more building levels than `maxZoneSpanLevels` (default 1). Message asks for verification — stairwell/shaft zones are the legitimate exception |
+
+---
+
+### Loop rules (active when a panel or loop-module config is assigned)
+
+The address-capacity rule resolves each loop's capacity exactly like the
+Inspector gauges: the loop's assigned **Loop Module** config first, falling back
+to the panel's assigned **Control Panel** config (`AddressesPerLoop`). Loops with
+no assigned config are not checked. Thresholds live in `complianceLimits` in
+`%APPDATA%\Pulse\device-config.json`.
+
+| Rule | Severity | Triggered when |
+|------|----------|---------------|
+| **Loop Address Capacity** | Warning / **Error** | Loop device count reaches 70 % of the assigned config's address capacity (Warning) or exceeds it outright (**Error**) |
+| **Address Gap** | Info | A loop with all-numeric addresses has missing integers inside its used range (e.g. addresses 1–20 present except 5 and 12) — often a decommissioned device. Loops with any non-numeric address are skipped |
+| **Loop Isolator Coverage** | Warning | A loop has more devices than `maxDevicesBetweenIsolators` (default 32 — EN 54-14 short-circuit limit) and contains no isolator. Isolator detection is role-first (**Isolator** role) with an `isol` keyword fallback. Presence check only — wiring order between isolators is not analysed |
 
 ---
 
@@ -945,7 +1002,12 @@ Pulse runs nine built-in rules on every Refresh. Warnings and errors appear in t
 | **Critical address usage** | Error | Address utilisation ≥ 85 % |
 | **High mA load** | Warning | mA utilisation ≥ 70 % |
 | **Critical mA load** | Error | mA utilisation ≥ 85 % |
+| **NAC V-drop limit** | Warning / **Error** | Calculated V-drop reaches 70 % of the SubCircuit's editable V-drop limit (Warning) or exceeds it (**Error**). Uses the same distributed-load model as the Circuit Metrics gauge, so the row and the gauge always agree |
 | **NAC low end-voltage** | Warning | Calculated end-of-circuit voltage ($V_{\text{nom}} - V_{\text{drop}}$) falls below the minimum device voltage (default 16 V) |
+
+> NAC V-drop rows are shown both when the SubCircuit itself is selected **and** in
+> the panel-level Health Status view, so an over-limit circuit is visible without
+> drilling into it. Clicking a row highlights the circuit's devices in Revit.
 
 ---
 

@@ -53,6 +53,11 @@ namespace Pulse.Modules.FireAlarm
                 };
                 node.Properties["DeviceCount"] = loop.Devices.Count.ToString();
 
+                // Address capacity resolved from the assigned config (pre-build hook).
+                if (fa.LoopAddressCapacities.TryGetValue(loop.EntityId, out int addressCapacity))
+                    node.Properties["_AddressCapacity"] = addressCapacity.ToString(
+                        System.Globalization.CultureInfo.InvariantCulture);
+
                 // Prefer routed wire length (from "Pulse Wire – " model lines) over Manhattan.
                 string loopParentName = panelById.TryGetValue(loop.PanelId ?? string.Empty, out var loopPanel)
                     ? (loopPanel.DisplayName ?? string.Empty) : string.Empty;
@@ -78,18 +83,11 @@ namespace Pulse.Modules.FireAlarm
                 }
             }
 
-            // Create zone nodes (if any)
-            foreach (Zone zone in fa.Zones)
-            {
-                var node = new Node(zone.EntityId, zone.DisplayName, "Zone");
-                data.Nodes.Add(node);
-
-                // Connect zone devices
-                foreach (string deviceId in zone.DeviceIds)
-                {
-                    data.Edges.Add(new Edge(zone.EntityId, deviceId, "includes"));
-                }
-            }
+            // Zones are intentionally NOT emitted as graph nodes: the tree projection
+            // treats every edge as parent → child, so zone "includes" edges would give
+            // devices two parents (duplicating them under Zone roots).  Zones live in
+            // the payload (fa.Zones) for the zone rules, and each device node carries a
+            // visible "Zone" property below.
 
             // Create device nodes and connect to loops
             foreach (AddressableDevice device in fa.Devices)
@@ -147,6 +145,19 @@ namespace Pulse.Modules.FireAlarm
                 // 7. "Address" = device address within the loop.
                 if (!string.IsNullOrEmpty(device.Address))
                     node.Properties["Address"] = device.Address;
+
+                // 8. "Zone" = detection-zone assignment from the mapped zone parameter.
+                if (device.Properties.TryGetValue("_Zone", out string zoneValue)
+                    && !string.IsNullOrEmpty(zoneValue))
+                    node.Properties["Zone"] = zoneValue;
+
+                // 9. "Role" = explicit device role assigned in the Symbol Mapping window.
+                if (fa.DeviceTypeRoles.TryGetValue(DeviceRoles.NormalizeType(device.DeviceType), out var role)
+                    && role != DeviceRole.None)
+                {
+                    node.Properties["Role"] = DeviceRoles.DisplayName(role);
+                    node.Properties["_Role"] = role.ToString();
+                }
 
 
                 // ── Remaining Revit parameters ──

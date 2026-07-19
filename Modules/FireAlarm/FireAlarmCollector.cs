@@ -31,11 +31,43 @@ namespace Pulse.Modules.FireAlarm
             // Second pass: resolve Panel.RevitElementId from a dedicated element category
             ResolvePanelElementIds(collectorContext, settings, fa);
 
+            // Zone pass: group devices into detection zones from their "_Zone" value.
+            BuildZones(fa);
+
             // Third pass: read lengths of "Pulse Wire – " model lines drawn by the wire routing feature.
             foreach (var kvp in collectorContext.GetRoutedWireLengths())
                 data.RoutedWireLengths[kvp.Key] = kvp.Value;
 
             return data;
+        }
+
+        /// <summary>
+        /// Groups collected devices into <see cref="Zone"/> entities from their
+        /// "_Zone" property (set in <see cref="ProcessElements"/> from the mapped
+        /// zone parameter). Runs once after all categories are processed so a zone
+        /// spanning multiple categories is a single entity. Devices without a zone
+        /// value are left unzoned — no "(No Zone)" placeholder is created, so
+        /// projects that do not use zones stay entirely zone-free.
+        /// </summary>
+        private static void BuildZones(FireAlarmPayload fa)
+        {
+            var zoneMap = new Dictionary<string, Zone>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var device in fa.Devices)
+            {
+                if (!device.Properties.TryGetValue("_Zone", out string zoneName)
+                    || string.IsNullOrWhiteSpace(zoneName))
+                    continue;
+
+                string key = zoneName.Trim();
+                if (!zoneMap.TryGetValue(key, out Zone zone))
+                {
+                    zone = new Zone($"zone_{key}", key);
+                    zoneMap[key] = zone;
+                    fa.Zones.Add(zone);
+                }
+                zone.DeviceIds.Add(device.EntityId);
+            }
         }
 
         /// <summary>
@@ -146,6 +178,7 @@ namespace Pulse.Modules.FireAlarm
             string panelParam           = settings.GetRevitParameterName(FireAlarmParameterKeys.Panel);
             string loopParam            = settings.GetRevitParameterName(FireAlarmParameterKeys.Loop);
             string addressParam         = settings.GetRevitParameterName(FireAlarmParameterKeys.Address);
+            string zoneParam            = settings.GetRevitParameterName(FireAlarmParameterKeys.Zone);
             string deviceTypeParam      = settings.GetRevitParameterName(FireAlarmParameterKeys.DeviceType);
             string currentDrawNormalParam = settings.GetRevitParameterName(FireAlarmParameterKeys.CurrentDrawNormal);
             string currentDrawAlarmParam  = settings.GetRevitParameterName(FireAlarmParameterKeys.CurrentDrawAlarm);
@@ -246,6 +279,9 @@ namespace Pulse.Modules.FireAlarm
                     if (!string.IsNullOrEmpty(addressParam) &&
                         string.Equals(kvp.Key, addressParam, StringComparison.OrdinalIgnoreCase))
                         continue;
+                    if (!string.IsNullOrEmpty(zoneParam) &&
+                        string.Equals(kvp.Key, zoneParam, StringComparison.OrdinalIgnoreCase))
+                        continue;
                     if (!string.IsNullOrEmpty(deviceTypeParam) &&
                         string.Equals(kvp.Key, deviceTypeParam, StringComparison.OrdinalIgnoreCase))
                         continue;
@@ -285,6 +321,9 @@ namespace Pulse.Modules.FireAlarm
                 // Store relabeled/semantic values under internal keys for the topology builder.
                 if (!string.IsNullOrEmpty(loopValue))
                     device.SetProperty("_LoopValue", loopValue);
+                string zoneValue = GetParam(element, zoneParam);
+                if (!string.IsNullOrEmpty(zoneValue))
+                    device.SetProperty("_Zone", zoneValue.Trim());
                 string currentDrawNormalValue = GetParam(element, currentDrawNormalParam);
                 if (!string.IsNullOrEmpty(currentDrawNormalValue))
                     device.SetProperty("_CurrentDrawNormal", currentDrawNormalValue);

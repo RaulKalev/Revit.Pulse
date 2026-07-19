@@ -29,7 +29,7 @@ namespace Pulse.Modules.FireAlarm.Rules
                 if (device.RevitElementId.HasValue && nacMemberIds.Contains(device.RevitElementId.Value))
                     continue;
 
-                if (SubCircuitRuleHelpers.IsSounderType(device.DeviceType))
+                if (SubCircuitRuleHelpers.IsSounderType(device.DeviceType, fa.DeviceTypeRoles))
                     continue;
 
                 if (string.IsNullOrWhiteSpace(device.Address))

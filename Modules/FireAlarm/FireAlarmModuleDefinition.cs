@@ -44,6 +44,7 @@ namespace Pulse.Modules.FireAlarm
                     new ParameterMapping(FireAlarmParameterKeys.Panel, "Panel", isRequired: true),
                     new ParameterMapping(FireAlarmParameterKeys.Loop, "Loop", isRequired: true),
                     new ParameterMapping(FireAlarmParameterKeys.Address, "Aadress", isRequired: true),
+                    new ParameterMapping(FireAlarmParameterKeys.Zone, "FA_Zone", isRequired: false),
                     new ParameterMapping(FireAlarmParameterKeys.DeviceType, "Device type", isRequired: false),
                     new ParameterMapping(FireAlarmParameterKeys.CurrentDrawNormal, "Current draw (normal)", isRequired: false),
                     new ParameterMapping(FireAlarmParameterKeys.CurrentDrawAlarm, "Current draw (alarm)", isRequired: false),

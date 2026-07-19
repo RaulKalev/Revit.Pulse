@@ -271,9 +271,21 @@ namespace Pulse.Core.Modules.Metrics
         private const double CopperRho20 = 0.0175; // Ω·mm²/m at 20 °C
 
         /// <summary>
-        /// Returns a <see cref="HealthIssueItem"/> for each SubCircuit whose computed
-        /// end-of-circuit voltage would fall below the configured minimum device voltage
-        /// (default 16 V — typical UL/EN minimum for NAC appliances).
+        /// Returns <see cref="HealthIssueItem"/> entries for SubCircuit voltage-drop
+        /// problems:
+        ///
+        ///   • <c>SubCircuitVDropLimit</c> — computed V-drop exceeds the SubCircuit's
+        ///     editable limit (<see cref="SubCircuit.VDropLimitPct"/> of nominal
+        ///     voltage): Error when over the limit, Warning from
+        ///     <see cref="MetricsThresholds.WarningFraction"/> of it.
+        ///   • <c>SubCircuitLowVoltage</c> — end-of-circuit voltage falls below
+        ///     <see cref="SubCircuit.MinDeviceVoltageV"/> (default 16 V).
+        ///
+        /// The V-drop itself uses the same model as the Circuit Metrics gauge:
+        /// distributed load per device segment when the topology node carries
+        /// <c>DeviceCumulativeDistFeet</c>/<c>DeviceAlarmMa</c>, otherwise the
+        /// worst case (all load at the far end).
+        ///
         /// Requires assignment + wire-config data so is called from the ViewModel layer,
         /// not the rule-pack pipeline.
         /// </summary>
@@ -327,10 +339,49 @@ namespace Pulse.Core.Modules.Metrics
                         System.Globalization.CultureInfo.InvariantCulture,
                         out double nomVolts) || nomVolts <= 0) continue;
 
-                // Worst-case V-drop (all load at far end)
-                double vDrop = (maAlarm / 1000.0) * 2.0 * rPerMetre * cableLengthMetres;
+                // ── V-drop: distributed per-segment when distance data exists,
+                //    otherwise worst-case (all load at far end) — same as the gauge.
+                double vDrop = ComputeDistributedVDrop(node, rPerMetre)
+                               ?? (maAlarm / 1000.0) * 2.0 * rPerMetre * cableLengthMetres;
                 double endVoltage = nomVolts - vDrop;
 
+                var affectedIds = sc.DeviceElementIds != null && sc.DeviceElementIds.Count > 0
+                    ? sc.DeviceElementIds.Select(i => (long)i).ToList()
+                    : (IReadOnlyList<long>)System.Array.Empty<long>();
+
+                // ── Check 1: user-editable V-drop limit (% of nominal voltage) ──
+                if (sc.VDropLimitPct > 0)
+                {
+                    double vDropLimitV = nomVolts * (sc.VDropLimitPct / 100.0);
+
+                    if (vDrop > vDropLimitV)
+                    {
+                        result.Add(new HealthIssueItem
+                        {
+                            RuleName    = "SubCircuitVDropLimit",
+                            Description = $"NAC \"{sc.Name ?? sc.Id}\" V-drop {vDrop:F1} V exceeds the " +
+                                          $"{sc.VDropLimitPct:F1} % limit ({vDropLimitV:F1} V on {nomVolts:F0} V supply) — " +
+                                          "shorten the run, increase the wire cross-section, or raise the limit",
+                            Count       = 1,
+                            Status      = HealthStatus.Error,
+                            AffectedElementIds = affectedIds,
+                        });
+                    }
+                    else if (vDrop >= vDropLimitV * MetricsThresholds.WarningFraction)
+                    {
+                        result.Add(new HealthIssueItem
+                        {
+                            RuleName    = "SubCircuitVDropLimit",
+                            Description = $"NAC \"{sc.Name ?? sc.Id}\" V-drop {vDrop:F1} V is approaching the " +
+                                          $"{sc.VDropLimitPct:F1} % limit ({vDropLimitV:F1} V on {nomVolts:F0} V supply)",
+                            Count       = 1,
+                            Status      = HealthStatus.Warning,
+                            AffectedElementIds = affectedIds,
+                        });
+                    }
+                }
+
+                // ── Check 2: minimum device voltage at end of circuit ──
                 if (endVoltage < sc.MinDeviceVoltageV)
                 {
                     result.Add(new HealthIssueItem
@@ -341,10 +392,75 @@ namespace Pulse.Core.Modules.Metrics
                                       $"(V-drop {vDrop:F1} V on {nomVolts:F0} V supply)",
                         Count       = 1,
                         Status      = HealthStatus.Warning,
+                        AffectedElementIds = affectedIds,
                     });
                 }
             }
 
+            return result;
+        }
+
+        /// <summary>
+        /// Distributed-load V-drop from the node's per-device distance/current CSVs
+        /// (<c>DeviceCumulativeDistFeet</c> / <c>DeviceAlarmMa</c>, both
+        /// "elemId:value,…"). Each segment carries only the current of devices
+        /// beyond it: V = Σ [ I_beyond × 2 × R/m × segment ]. Returns null when the
+        /// data is absent or inconsistent so callers fall back to the worst case.
+        /// Mirrors the Circuit Metrics gauge computation in MetricsPanelViewModel.
+        /// </summary>
+        private static double? ComputeDistributedVDrop(Core.Graph.Node node, double rPerMetre)
+        {
+            if (!node.Properties.TryGetValue("DeviceCumulativeDistFeet", out string distCsv)
+                || !node.Properties.TryGetValue("DeviceAlarmMa", out string maCsv)
+                || string.IsNullOrEmpty(distCsv) || string.IsNullOrEmpty(maCsv))
+                return null;
+
+            var distEntries = ParseCsvPairs(distCsv);
+            var maEntries = new Dictionary<int, double>();
+            foreach (var kvp in ParseCsvPairs(maCsv))
+                maEntries[kvp.Key] = kvp.Value;
+
+            if (distEntries.Count == 0 || distEntries.Count != maEntries.Count)
+                return null;
+
+            distEntries.Sort((a, b) => a.Value.CompareTo(b.Value));
+
+            double totalAlarmA = maEntries.Values.Sum() / 1000.0;
+            double prevDistMetres = 0;
+            double currentBeyondA = totalAlarmA;
+            double vDrop = 0;
+
+            foreach (var entry in distEntries)
+            {
+                double segMetres = entry.Value * 0.3048 - prevDistMetres;
+                if (segMetres < 0) segMetres = 0;
+
+                vDrop += currentBeyondA * 2.0 * rPerMetre * segMetres;
+
+                if (maEntries.TryGetValue(entry.Key, out double devMa))
+                    currentBeyondA -= devMa / 1000.0;
+                if (currentBeyondA < 0) currentBeyondA = 0;
+
+                prevDistMetres = entry.Value * 0.3048;
+            }
+
+            return vDrop;
+        }
+
+        /// <summary>Parses "elemId:value,elemId:value,…" pairs (invariant culture).</summary>
+        private static List<KeyValuePair<int, double>> ParseCsvPairs(string csv)
+        {
+            var result = new List<KeyValuePair<int, double>>();
+            foreach (var part in csv.Split(','))
+            {
+                int colon = part.IndexOf(':');
+                if (colon < 0) continue;
+                if (int.TryParse(part.Substring(0, colon), out int key)
+                    && double.TryParse(part.Substring(colon + 1),
+                           System.Globalization.NumberStyles.Any,
+                           System.Globalization.CultureInfo.InvariantCulture, out double val))
+                    result.Add(new KeyValuePair<int, double>(key, val));
+            }
             return result;
         }
 
