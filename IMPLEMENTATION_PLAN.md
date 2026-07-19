@@ -305,7 +305,7 @@ test host without Revit installed.
 **Acceptance criteria.** `dotnet test` green locally without Revit installed;
 every Phase 1 rule has positive + negative regression coverage.
 
-> **Status: implemented** (July 19, 2026) — 46 tests pass in Release; all 15
+> **Status: implemented** (July 19, 2026) — 51 tests pass in Release; all 15
 > Fire Alarm rules have positive/negative coverage; battery, capacity, V-drop,
 > Manhattan routing, device-role persistence, and legacy storage migration are
 > covered. Both production targets build with zero warnings. The tests run with
@@ -328,7 +328,7 @@ every Phase 1 rule has positive + negative regression coverage.
 
 > **Status: implemented with deployment gate** (July 19, 2026) — marker,
 > versioning, stable GUIDs, V1/experimental-V2 fallback, and transactional
-> migration are complete. Both build targets and 46 tests are green. Vendor
+> migration are complete. Both build targets and 51 tests are green. Vendor
 > access is deliberately deferred so storage remains writable in the current
 > ricaun App Loader workflow. **Pending:** live migration verification in
 > SMOKE_TEST §13.
@@ -339,31 +339,42 @@ every Phase 1 rule has positive + negative regression coverage.
 
 ### 4.1 Diagram warning overlays
 
-**Design.** `DiagramOverlay` / `CanvasOverlay` types exist but render nothing.
+**Design.** Activate the existing `DiagramOverlay` / `CanvasOverlay` model.
 
-- [ ] `DiagramSceneBuilder.Build()`: populate `DiagramScene.Overlays` from
+- [x] `DiagramSceneBuilder.Build()`: populate `DiagramScene.Overlays` from
       `ModuleData.RuleResults` (warning badge per panel/loop with issue count)
       and from `CapacityMetrics` (utilisation chip on panels ≥ Warning threshold).
-- [ ] `DrawLevels()`: render badges — small circle + count at the panel/loop
+- [x] `DrawLevels()`: render badges — small circle + count at the panel/loop
       anchor, colour from the existing severity brushes; click selects the
       element (reuse `SelectionHighlightFacade` path).
-- [ ] Canvas-settings toggle "Show warnings" (persisted with the other canvas
+- [x] Canvas-settings toggle "Show warnings" (persisted with the other canvas
       settings); export from 2.1 honours it.
 
 Pairs with 2.1: the exported drawing then carries validation state.
+
+> **Status: implemented** (July 19, 2026) — rule findings aggregate once per
+> parent loop/panel, system and zone findings are projected to affected panels,
+> and configured panels at warning/critical utilisation receive a capacity chip.
+> Badges select their Revit target, the local toggle persists, and PNG/print uses
+> the same rendered visual. **Pending:** live verification in SMOKE_TEST §4.
 
 ### 4.2 PSU assignment write-back to Revit parameter
 
 **Design.** Mirrors the shipped Lighting DALI write-back.
 
-- [ ] New logical key `FireAlarmParameterKeys.PsuConfig` + default mapping.
-- [ ] On PSU assignment change (host-element propagation path already exists),
+- [x] New logical key `FireAlarmParameterKeys.PsuConfig` + default mapping.
+- [x] On PSU assignment change (host-element propagation path already exists),
       raise the existing `WriteParameterHandler` external event to write the PSU
       config name to the host element's mapped parameter.
 
 **Acceptance criteria.** Assigning a PSU updates the Revit parameter inside one
 Refresh cycle; clearing the assignment clears the parameter; schedule-able in
 Revit like the panel/loop config parameters.
+
+> **Status: implemented** (July 19, 2026) — `PsuConfig` defaults to
+> `FA_PSU_Config`; assigning or clearing a PSU writes the same value to the host
+> element through `WriteParameterHandler` and its transaction. **Pending:** live
+> shared-parameter/schedule verification in SMOKE_TEST §10f.
 
 ---
 

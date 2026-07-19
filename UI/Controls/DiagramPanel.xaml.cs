@@ -466,6 +466,8 @@ namespace Pulse.UI.Controls
             DiagramCanvas.Height = h;
 
             var allLevels = _currentVm.Levels.OrderBy(l => l.Elevation).ToList();
+            var panelOverlayBounds = new Dictionary<string, Rect>(StringComparer.OrdinalIgnoreCase);
+            var loopOverlayAnchors = new Dictionary<string, System.Windows.Point>(StringComparer.OrdinalIgnoreCase);
 
             // Levels with a Deleted line are excluded from the Y-range.
             var rangeLevels = allLevels
@@ -803,6 +805,7 @@ namespace Pulse.UI.Controls
                     Canvas.SetLeft(panelRect, rectLeft);
                     Canvas.SetTop(panelRect,  rectTop);
                     DiagramCanvas.Children.Add(panelRect);
+                    panelOverlayBounds[panel.Name] = new Rect(rectLeft, rectTop, rectW, rectH);
 
                     // ── Clickable transparent overlay — opens the panel editor popup ──
                     var panelClickTarget = new System.Windows.Shapes.Rectangle
@@ -1419,6 +1422,9 @@ namespace Pulse.UI.Controls
                             Canvas.SetLeft(hitRect, wireX0);
                             Canvas.SetTop(hitRect,  topY - 2);
                             DiagramCanvas.Children.Add(hitRect);
+                            loopOverlayAnchors[loopKey] = new System.Windows.Point(
+                                laneX + dirSign * 10.0,
+                                topY);
 
                             if (total <= 0) continue;
 
@@ -1568,7 +1574,110 @@ namespace Pulse.UI.Controls
                 }
             }
 
+            DrawDiagramOverlays(panelOverlayBounds, loopOverlayAnchors);
             UpdateRestoreButton();
+        }
+
+        private void DrawDiagramOverlays(
+            IReadOnlyDictionary<string, Rect> panelBounds,
+            IReadOnlyDictionary<string, System.Windows.Point> loopAnchors)
+        {
+            if (!_canvasSettings.ShowWarnings || _currentVm?.Scene == null) return;
+
+            foreach (var overlay in _currentVm.Scene.Overlays)
+            {
+                FrameworkElement visual;
+                double left;
+                double top;
+
+                if (overlay.Kind == Pulse.Core.Graph.Canvas.OverlayKind.CapacityGauge)
+                {
+                    if (!panelBounds.TryGetValue(overlay.TargetKey, out Rect panelRect)) continue;
+                    var label = new TextBlock
+                    {
+                        Text = $"{Math.Round((overlay.Fraction ?? 0) * 100)}%",
+                        FontSize = 7,
+                        FontWeight = FontWeights.SemiBold,
+                        Foreground = Brushes.Black
+                    };
+                    var chip = new Border
+                    {
+                        Background = GetOverlayBrush(overlay.Severity),
+                        BorderBrush = new SolidColorBrush(Color.FromArgb(0xCC, 0xFF, 0xFF, 0xFF)),
+                        BorderThickness = new Thickness(0.5),
+                        CornerRadius = new CornerRadius(5),
+                        Padding = new Thickness(4, 1, 4, 1),
+                        Child = label,
+                        ToolTip = overlay.Message
+                    };
+                    chip.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                    visual = chip;
+                    left = panelRect.Left + 4;
+                    top = panelRect.Top - chip.DesiredSize.Height / 2.0;
+                }
+                else
+                {
+                    bool isPanel = panelBounds.TryGetValue(overlay.TargetKey, out Rect panelRect);
+                    System.Windows.Point anchor;
+                    if (isPanel)
+                        anchor = new System.Windows.Point(panelRect.Right, panelRect.Top);
+                    else if (!loopAnchors.TryGetValue(overlay.TargetKey, out anchor))
+                        continue;
+
+                    const double diameter = 18.0;
+                    visual = new Border
+                    {
+                        Width = diameter,
+                        Height = diameter,
+                        CornerRadius = new CornerRadius(diameter / 2.0),
+                        Background = GetOverlayBrush(overlay.Severity),
+                        BorderBrush = new SolidColorBrush(Color.FromArgb(0xEE, 0xFF, 0xFF, 0xFF)),
+                        BorderThickness = new Thickness(1),
+                        ToolTip = overlay.Message,
+                        Child = new TextBlock
+                        {
+                            Text = overlay.Count.ToString(),
+                            FontSize = 8,
+                            FontWeight = FontWeights.Bold,
+                            Foreground = Brushes.Black,
+                            HorizontalAlignment = HorizontalAlignment.Center,
+                            VerticalAlignment = VerticalAlignment.Center,
+                            TextAlignment = TextAlignment.Center
+                        }
+                    };
+                    left = anchor.X - diameter / 2.0;
+                    top = anchor.Y - diameter / 2.0;
+                }
+
+                visual.IsHitTestVisible = true;
+                if (overlay.RevitElementId.HasValue)
+                {
+                    visual.Cursor = Cursors.Hand;
+                    long elementId = overlay.RevitElementId.Value;
+                    visual.MouseLeftButtonUp += (_, e) =>
+                    {
+                        _currentVm.SelectOverlayElement(elementId);
+                        e.Handled = true;
+                    };
+                }
+                Canvas.SetLeft(visual, left);
+                Canvas.SetTop(visual, top);
+                Panel.SetZIndex(visual, 100);
+                DiagramCanvas.Children.Add(visual);
+            }
+        }
+
+        private static Brush GetOverlayBrush(Pulse.Core.Rules.Severity severity)
+        {
+            switch (severity)
+            {
+                case Pulse.Core.Rules.Severity.Error:
+                    return new SolidColorBrush(Color.FromRgb(220, 107, 107));
+                case Pulse.Core.Rules.Severity.Warning:
+                    return new SolidColorBrush(Color.FromRgb(255, 193, 7));
+                default:
+                    return new SolidColorBrush(Color.FromRgb(100, 181, 246));
+            }
         }
 
         // ── Loop popup ────────────────────────────────────────────────────
@@ -2256,6 +2365,7 @@ namespace Pulse.UI.Controls
                 System.Globalization.CultureInfo.InvariantCulture);
             CbShowRepetitions.IsChecked   = _canvasSettings.ShowRepetitions;
             CbShowAddressLabels.IsChecked  = _canvasSettings.ShowAddressLabels;
+            CbShowWarnings.IsChecked       = _canvasSettings.ShowWarnings;
             TbLabelOffset.Text             = _canvasSettings.LabelOffsetPx.ToString("F1",
                 System.Globalization.CultureInfo.InvariantCulture);
             CanvasSettingsPopup.IsOpen = true;
@@ -2275,6 +2385,7 @@ namespace Pulse.UI.Controls
 
             _canvasSettings.ShowRepetitions   = CbShowRepetitions.IsChecked   == true;
             _canvasSettings.ShowAddressLabels  = CbShowAddressLabels.IsChecked == true;
+            _canvasSettings.ShowWarnings       = CbShowWarnings.IsChecked      == true;
 
             if (double.TryParse(TbLabelOffset.Text,
                     System.Globalization.NumberStyles.Any,

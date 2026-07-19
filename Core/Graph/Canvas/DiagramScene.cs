@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Pulse.Core.Rules;
 
 namespace Pulse.Core.Graph.Canvas
 {
@@ -194,12 +195,27 @@ namespace Pulse.Core.Graph.Canvas
         /// <summary>Key of the target element (e.g. "PanelA::Loop1", a level name, or a device address).</summary>
         public string      TargetKey { get; }
         public string      Message   { get; }
+        public int         Count     { get; }
+        public Severity    Severity  { get; }
+        public long?       RevitElementId { get; }
+        public double?     Fraction  { get; }
 
-        public DiagramOverlay(OverlayKind kind, string targetKey, string message)
+        public DiagramOverlay(
+            OverlayKind kind,
+            string targetKey,
+            string message,
+            int count = 1,
+            Severity severity = Severity.Warning,
+            long? revitElementId = null,
+            double? fraction = null)
         {
-            Kind      = kind;
-            TargetKey = targetKey;
-            Message   = message;
+            Kind           = kind;
+            TargetKey      = targetKey;
+            Message        = message;
+            Count          = Math.Max(1, count);
+            Severity       = severity;
+            RevitElementId = revitElementId;
+            Fraction       = fraction;
         }
     }
 

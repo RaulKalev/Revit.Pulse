@@ -88,6 +88,7 @@ Use this if you just want to get productive fast.
    - 8.2 [Flip, Extra Wires & Rank](#82-flip-extra-wires--rank)
    - 8.3 [Level Lines & Elevation Offsets](#83-level-lines--elevation-offsets)
    - 8.4 [PNG and Print/PDF Export](#84-png-and-printpdf-export)
+   - 8.5 [Warning and Capacity Overlays](#85-warning-and-capacity-overlays)
 9. [System Intelligence Dashboard](#9-system-intelligence-dashboard)
    - 9.1 [Capacity Section](#91-capacity-section)
    - 9.2 [Health Status Section](#92-health-status-section)
@@ -181,6 +182,7 @@ Configure each row so the Revit parameter name matches the parameter that carrie
 | **DeviceId** | An optional unique device identifier | — |
 | **PanelConfig** | Parameter where Pulse writes the assigned control-panel config name back to the FACP element | — |
 | **LoopModuleConfig** | Parameter where Pulse writes the assigned loop-module config name back to devices | — |
+| **PsuConfig** | Parameter where Pulse writes the assigned PSU configuration name back to its host element | `FA_PSU_Config` |
 | **PanelElementCategory** | The Revit category where your FACP panel board lives (e.g. `"Electrical Equipment"`) | — |
 | **PanelElementNameParam** | Parameter on FACP elements that holds the panel name (e.g. `"Mark"`) | — |
 | **CircuitElementId** | Parameter on devices that stores the integer ElementId of their electrical circuit | — |
@@ -455,6 +457,17 @@ Choose the active paper size and **150 dpi** or **300 dpi** in the Diagram heade
 - **Print** opens the Windows print dialog and scales the selected paper boundary to the printer's printable area. Select **Microsoft Print to PDF** to create a PDF.
 
 Interactive zoom and pan do not change the exported paper framing.
+
+### 8.5 Warning and Capacity Overlays
+
+Pulse draws an amber or red numbered badge at affected loop and panel anchors.
+The number is the count of validation findings; hover to see their messages and
+click a badge to select the affected Revit element. Configured panels at 70% or
+higher address/current utilisation also show a percentage chip.
+
+Open **Canvas Settings** and toggle **Show warnings and capacity** to include or
+hide these annotations. The setting persists per machine, and PNG/print exports
+match the current toggle.
 
 ---
 

@@ -237,6 +237,8 @@ namespace Pulse.UI.ViewModels
             Topology.LightingLineHighlightRequested   += OnLightingLineHighlightRequested;
             Topology.LightingLineColorChangeRequested += OnLightingLineColorChangeRequested;
             Diagram   = new DiagramViewModel();
+            Diagram.OverlayElementSelected = elementId =>
+                _selectionFacade.SelectElement(elementId);
 
             // Metrics panel ViewModel — highlight callback is wired here so it can
             // reach the SelectionHighlightFacade without coupling the ViewModel to Revit.
@@ -266,10 +268,7 @@ namespace Pulse.UI.ViewModels
                 Topology.WireAssigned += OnTopologyWireAssigned;
 
             // PSU assignment on SubCircuit nodes — save + rebuild metrics
-            Topology.PsuAssigned += _ =>
-                Application.Current?.Dispatcher?.BeginInvoke(
-                    System.Windows.Threading.DispatcherPriority.DataBind,
-                    (Action)(() => Metrics.RebuildMetrics()));
+            Topology.PsuAssigned += OnPsuAssigned;
 
             // SubCircuit V-drop limit percentage edited by user → rebuild metrics
             Topology.VDropPctChanged += _ =>
@@ -505,6 +504,7 @@ namespace Pulse.UI.ViewModels
 
             // Populate SubCircuit diagram blocks (additive — no-op if no SubCircuits exist)
             Diagram.LoadSubCircuits(fa?.SubCircuits ?? new System.Collections.Generic.List<Pulse.Modules.FireAlarm.SubCircuit>(), fa?.Devices ?? new System.Collections.Generic.List<Pulse.Core.SystemModel.AddressableDevice>(), panels, loops);
+            Diagram.LoadOverlayData(data, _topologyAssignments, devStore);
 
             // Refresh metrics panel with the new data
             Metrics.Refresh(data, _topologyAssignments, devStore);
@@ -1513,6 +1513,55 @@ namespace Pulse.UI.ViewModels
                         : $"Write succeeded but 0 elements updated — check that '{paramName}' exists as a writable string parameter on the {writeTarget}."),
                 ex => Application.Current?.Dispatcher?.Invoke(() =>
                     StatusText = $"Could not write config: {ex.Message}"));
+        }
+
+        private void OnPsuAssigned(TopologyNodeViewModel vm)
+        {
+            Application.Current?.Dispatcher?.BeginInvoke(
+                System.Windows.Threading.DispatcherPriority.DataBind,
+                (Action)(() => Metrics.RebuildMetrics()));
+
+            if (vm?.GraphNode == null) return;
+            var settings = _appController.ActiveSettings;
+            string parameterName = settings?.GetRevitParameterName(FireAlarmParameterKeys.PsuConfig);
+            if (string.IsNullOrWhiteSpace(parameterName))
+            {
+                StatusText = "PSU assignment saved, but PsuConfig is not mapped to a Revit parameter.";
+                return;
+            }
+
+            long? hostElementId = vm.GraphNode.RevitElementId;
+            if (!hostElementId.HasValue && vm.NodeType == "SubCircuit")
+            {
+                string subCircuitId = vm.GraphNode.Id.StartsWith("subcircuit::", StringComparison.Ordinal)
+                    ? vm.GraphNode.Id.Substring("subcircuit::".Length)
+                    : vm.GraphNode.Id;
+                var circuit = _scService.GetSubCircuit(subCircuitId);
+                if (circuit != null) hostElementId = circuit.HostElementId;
+            }
+
+            if (!hostElementId.HasValue)
+            {
+                StatusText = "PSU assignment saved, but the host Revit element could not be resolved.";
+                return;
+            }
+
+            string value = vm.AssignedPsu ?? string.Empty;
+            _storageFacade.WriteParameters(
+                new List<(long, string, string)>
+                {
+                    (hostElementId.Value, parameterName, value)
+                },
+                count => Application.Current?.Dispatcher?.BeginInvoke(new Action(() =>
+                {
+                    StatusText = count > 0
+                        ? (string.IsNullOrEmpty(value)
+                            ? $"Cleared PSU config on the host element ({parameterName})."
+                            : $"PSU config '{value}' written to the host element ({parameterName}).")
+                        : $"PSU assignment saved, but '{parameterName}' was not writable on the host element.";
+                })),
+                ex => Application.Current?.Dispatcher?.BeginInvoke(new Action(() =>
+                    StatusText = $"Could not write PSU config: {ex.Message}")));
         }
 
         /// <summary>

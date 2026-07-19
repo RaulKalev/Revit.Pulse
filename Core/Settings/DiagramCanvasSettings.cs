@@ -70,6 +70,10 @@ namespace Pulse.Core.Settings
         [JsonProperty("showAddressLabels")]
         public bool ShowAddressLabels { get; set; } = false;
 
+        /// <summary>When true, validation badges and capacity chips are rendered.</summary>
+        [JsonProperty("showWarnings")]
+        public bool ShowWarnings { get; set; } = true;
+
         /// <summary>
         /// Vertical distance in canvas pixels between the wire centre and the
         /// near edge of the address label. Default: 10 px.

@@ -76,8 +76,8 @@ Stable V2 GUIDs, marker validation, version-step migrations, and transactional V
 **11. Interactive Diagram Canvas (Drag/Drop)**
 The `CanvasGraphModel` and `DiagramScene` are designed for a future layout engine that separates positioning from rendering. Enabling drag-to-reorder devices or loops in the diagram is architecturally ready but not yet implemented.
 
-**12. Diagram Overlay Annotations**
-`DiagramOverlay` / `CanvasOverlay` types exist but render nothing. Populating them with validation warning badges and capacity gauges inline on the schematic canvas would make the diagram self-documenting.
+**12. Diagram Overlay Annotations — shipped**
+The diagram renders clickable, severity-coloured validation counts on loop/panel anchors and utilisation chips on panels at warning thresholds. A persisted canvas toggle also controls exported output.
 
 **13. Device Config Cloud Sync / Share**
 Currently `device-config.json` is machine-wide only. Adding an import-from-URL or import-from-shared-network-path option would help teams keep hardware libraries in sync.

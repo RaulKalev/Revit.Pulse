@@ -91,12 +91,37 @@ namespace Pulse.UI.ViewModels
         /// </summary>
         public DiagramScene Scene { get; private set; } = DiagramScene.Empty;
 
+        internal ModuleData OverlayData { get; private set; }
+        internal TopologyAssignmentsStore OverlayAssignments { get; private set; }
+        internal DeviceConfigStore OverlayDeviceStore { get; private set; }
+
+        /// <summary>Raised when a clickable diagram overlay targets a Revit element.</summary>
+        public Action<long> OverlayElementSelected { get; set; }
+
         /// <summary>Rebuild the scene graph from current state.</summary>
         private void RebuildScene()
         {
             Scene = DiagramSceneBuilder.Build(this);
             OnPropertyChanged(nameof(Scene));
         }
+
+        /// <summary>
+        /// Supply the rule and configuration snapshots used by the scene builder
+        /// to create warning badges and capacity chips.
+        /// </summary>
+        public void LoadOverlayData(
+            ModuleData data,
+            TopologyAssignmentsStore assignments,
+            DeviceConfigStore deviceStore)
+        {
+            OverlayData = data;
+            OverlayAssignments = assignments;
+            OverlayDeviceStore = deviceStore;
+            RebuildScene();
+        }
+
+        public void SelectOverlayElement(long elementId)
+            => OverlayElementSelected?.Invoke(elementId);
 
         // ── Topology assignments store ───────────────────────────────────
 

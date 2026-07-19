@@ -657,6 +657,33 @@
                                 </StackPanel>
                             </ToggleButton>
 
+                            <!-- Diagram warning/capacity overlays -->
+                            <ToggleButton x:Name="CbShowWarnings"
+                                          Style="{StaticResource PulseCheckToggleStyle}"
+                                          Margin="0,0,0,6">
+                                <StackPanel Orientation="Horizontal">
+                                    <materialDesign:PackIcon Width="15" Height="15"
+                                                             Margin="0,0,6,0"
+                                                             VerticalAlignment="Center">
+                                        <materialDesign:PackIcon.Style>
+                                            <Style TargetType="materialDesign:PackIcon">
+                                                <Setter Property="Kind" Value="CheckboxBlankOutline"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource IconForegroundBrush}"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsChecked, RelativeSource={RelativeSource AncestorType=ToggleButton}}" Value="True">
+                                                        <Setter Property="Kind" Value="CheckboxMarkedOutline"/>
+                                                        <Setter Property="Foreground" Value="{DynamicResource ForegroundBrush}"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </materialDesign:PackIcon.Style>
+                                    </materialDesign:PackIcon>
+                                    <TextBlock Text="Show warnings and capacity"
+                                               FontSize="11" TextWrapping="Wrap"
+                                               Foreground="{DynamicResource ForegroundBrush}"/>
+                                </StackPanel>
+                            </ToggleButton>
+
                             <!-- Label offset -->
                             <Grid Margin="0,0,0,10">
                                 <Grid.ColumnDefinitions>

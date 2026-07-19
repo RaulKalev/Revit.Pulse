@@ -289,11 +289,12 @@ DiagramViewModel data → DiagramSceneBuilder.Build() → DiagramScene
                                                           ↓
                                               (future) LayoutEngine
                                                           ↓
-                                              (future) Renderer
+                                               WPF DrawLevels renderer
 ```
 
-Currently `DrawLevels()` still renders imperatively.  The scene graph
-exists so a future layout engine can separate positioning from drawing.
+`DrawLevels()` still renders imperatively, but it consumes the scene's active
+overlay list after calculating panel and loop anchors. A future layout engine
+can move the remaining positioning out of the renderer.
 
 ### 5.2 Scene Types
 
@@ -305,11 +306,18 @@ exists so a future layout engine can separate positioning from drawing.
 | `LoopCluster` | Loop wire: flip, rank, wire count, colour, device rows + flat device list |
 | `DeviceRow` | Devices at one elevation (grouped, with type breakdown) |
 | `DeviceSlot` | Single device: address, type, resolved symbol key |
-| `DiagramOverlay` | Warning / capacity / info annotation (future use) |
+| `DiagramOverlay` | Warning/capacity annotation with count, severity, target Revit id, and optional utilisation fraction |
 | `OverlayKind` | Enum: Warning, CapacityGauge, Info |
 
 The scene is rebuilt via `DiagramSceneBuilder.Build(vm)` at the end of
-every `LoadPanels()` call and exposed as `DiagramViewModel.Scene`.
+every data/overlay mutation and exposed as `DiagramViewModel.Scene`.
+
+Rule findings walk graph parents and aggregate once onto each affected loop and
+panel. Zone findings resolve through zone device IDs; system-level findings are
+shown on every panel. `SystemMetricsCalculator.ComputeForPanel()` adds a
+capacity chip when address or current utilisation reaches Warning. The persisted
+`DiagramCanvasSettings.ShowWarnings` toggle controls rendering, so PNG/print
+exports automatically match the canvas.
 
 ### 5.3 Canvas Graph Model (Hybrid Canvas Readiness)
 
@@ -481,7 +489,7 @@ MetricsPanelViewModel.BuildBattery()
 Core and Fire Alarm domain types; Revit API packages remain compile-only and no
 Revit API DLL is copied to the test output.
 
-The 46-test suite covers battery and capacity calculations, every Fire Alarm
+The 51-test suite covers battery and capacity calculations, every Fire Alarm
 rule, SubCircuit V-drop health rows, Manhattan cable routing, device-role blob
 round-trips, legacy topology-assignment migrations, report content, paper-sized
 PNG rendering, and formatted XLSX round-trips. Core must not import

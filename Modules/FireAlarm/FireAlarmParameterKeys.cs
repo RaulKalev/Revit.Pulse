@@ -40,6 +40,9 @@ namespace Pulse.Modules.FireAlarm
         /// <summary>Logical key for the Revit parameter that receives the assigned loop-module config name.</summary>
         public const string LoopModuleConfig = "LoopModuleConfig";
 
+        /// <summary>Logical key for the assigned ancillary PSU configuration on its host element.</summary>
+        public const string PsuConfig = "PsuConfig";
+
         /// <summary>
         /// Logical key whose mapped value is the Revit category name used to look up
         /// panel board elements (e.g. "Electrical Equipment").  Stored as a

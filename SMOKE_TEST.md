@@ -41,6 +41,10 @@ Every item must pass before the commit is considered safe.
 - [ ] Zoom (Ctrl+Scroll) and pan (middle-drag) work smoothly.
 - [ ] Double-click middle-mouse fits canvas to paper.
 - [ ] Canvas settings (wire spacing, device spacing, address labels, repetitions) apply.
+- [ ] A device warning shows one numbered badge on its loop and one on its panel; counts and amber/red severity are correct.
+- [ ] A configured panel at ≥70% utilisation shows a percentage chip; ≥85% is red.
+- [ ] Clicking a badge selects its Revit target; hovering shows the finding text.
+- [ ] **Show warnings and capacity** persists after reopening Pulse and controls both canvas and PNG/print output.
 - [ ] Paper size selection from Device Configurator reflects in diagram.
 - [ ] Level line visibility toggles (hide/delete/restore) work and persist in ES.
 - [ ] Level elevation offset drag updates the level position and persists to assignments.
@@ -116,6 +120,12 @@ Every item must pass before the commit is considered safe.
 - [ ] On a selected FACP, **Copy report** matches the Battery section values and four-line formula exactly.
 - [ ] **Save report…** writes readable UTF-8 text with the configured and recommended capacities.
 - [ ] On a selected PSU host, the report includes rated output/status and every assigned SubCircuit with its wire, device count, and loads.
+
+## 10f. PSU Configuration Write-Back
+- [ ] Map `PsuConfig` to a writable shared text parameter on the PSU host family (default `FA_PSU_Config`).
+- [ ] Assigning a PSU config writes its name to the host element after the ExternalEvent completes.
+- [ ] Clearing the assignment clears the mapped host parameter.
+- [ ] The parameter can be added to a normal Revit schedule and survives Refresh/save/reopen.
 
 ## 11. Symbol Designer
 - [ ] Drawing tools: Line, Polyline, Circle, Rectangle all function.
