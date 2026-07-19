@@ -31,5 +31,32 @@ namespace Pulse.Modules.FireAlarm
         /// during the pre-build hook. Empty by default — safe if no SubCircuits exist yet.
         /// </summary>
         public List<SubCircuit> SubCircuits { get; } = new List<SubCircuit>();
+
+        /// <summary>
+        /// Normalised DeviceType → <see cref="DeviceRole"/> assignments hydrated from
+        /// <see cref="FireAlarmDeviceRoleService"/> during the pre-build hook.
+        /// Empty when no roles have been assigned — rules then fall back to their
+        /// legacy keyword heuristics.
+        /// </summary>
+        public Dictionary<string, DeviceRole> DeviceTypeRoles { get; }
+            = new Dictionary<string, DeviceRole>(System.StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// Compliance thresholds for the zone rules, hydrated from the machine-wide
+        /// device config during the pre-build hook. Never null — defaults apply when
+        /// the config has not been customised.
+        /// </summary>
+        public FireAlarmComplianceLimits ComplianceLimits { get; set; }
+            = new FireAlarmComplianceLimits();
+
+        /// <summary>
+        /// Loop EntityId → SLC address capacity, hydrated during the pre-build hook
+        /// from the loop's assigned <see cref="Core.Settings.LoopModuleConfig"/>
+        /// (preferred) or its panel's <see cref="Core.Settings.ControlPanelConfig"/>
+        /// (fallback) — the same resolution the Inspector gauges use. Loops with no
+        /// resolvable config are absent, so the capacity rule stays silent for them.
+        /// </summary>
+        public Dictionary<string, int> LoopAddressCapacities { get; }
+            = new Dictionary<string, int>(System.StringComparer.Ordinal);
     }
 }

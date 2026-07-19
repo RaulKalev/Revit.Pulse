@@ -7,9 +7,9 @@
     xmlns:ui="clr-namespace:Pulse.UI"
     xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
     Title="Pulse — Symbol Mapping"
-    Width="520"
+    Width="660"
     Height="480"
-    MinWidth="400"
+    MinWidth="540"
     MinHeight="360"
     AllowsTransparency="True"
     Background="Transparent"
@@ -284,6 +284,7 @@
                             <ColumnDefinition Width="*" />    <!-- Device Type -->
                             <ColumnDefinition Width="52" />   <!-- Count -->
                             <ColumnDefinition Width="180" />  <!-- Symbol -->
+                            <ColumnDefinition Width="140" />  <!-- Role -->
                             <ColumnDefinition Width="28" />   <!-- Edit -->
                             <ColumnDefinition Width="28" />   <!-- Clear -->
                         </Grid.ColumnDefinitions>
@@ -293,6 +294,8 @@
                         <TextBlock Grid.Column="1" Text="COUNT" FontSize="10" FontWeight="SemiBold"
                                    Foreground="{DynamicResource IconForegroundBrush}" Margin="4,0,0,0" />
                         <TextBlock Grid.Column="2" Text="SYMBOL" FontSize="10" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource IconForegroundBrush}" Margin="8,0,0,0" />
+                        <TextBlock Grid.Column="3" Text="ROLE" FontSize="10" FontWeight="SemiBold"
                                    Foreground="{DynamicResource IconForegroundBrush}" Margin="8,0,0,0" />
                     </Grid>
                 </Border>
@@ -313,6 +316,7 @@
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="52" />
                                             <ColumnDefinition Width="180" />
+                                            <ColumnDefinition Width="140" />
                                             <ColumnDefinition Width="28" />
                                             <ColumnDefinition Width="28" />
                                         </Grid.ColumnDefinitions>
@@ -343,8 +347,20 @@
                                                   Margin="8,1,4,1"
                                                   VerticalAlignment="Center" />
 
+                                        <!-- Role ComboBox (dropdown only — no free text) -->
+                                        <ComboBox Grid.Column="3"
+                                                  Style="{StaticResource SymbolComboBoxStyle}"
+                                                  IsEditable="True"
+                                                  IsReadOnly="True"
+                                                  Text="{Binding Role, UpdateSourceTrigger=PropertyChanged}"
+                                                  ItemsSource="{Binding DataContext.AvailableRoles,
+                                                               RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                  ToolTip="Functional role used by validation rules (isolator coverage, PSU fault monitoring, …)"
+                                                  Margin="8,1,4,1"
+                                                  VerticalAlignment="Center" />
+
                                         <!-- Edit button (visible only when a symbol is assigned) -->
-                                        <Button Grid.Column="3"
+                                        <Button Grid.Column="4"
                                                 Command="{Binding DataContext.EditSymbolCommand,
                                                           RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                                 CommandParameter="{Binding SymbolName}"
@@ -357,7 +373,7 @@
                                         </Button>
 
                                         <!-- Clear button -->
-                                        <Button Grid.Column="4"
+                                        <Button Grid.Column="5"
                                                 Command="{Binding ClearSymbolCommand}"
                                                 Visibility="{Binding HasSymbol, Converter={StaticResource BoolToVis}}"
                                                 Style="{StaticResource PulseActionButtonStyle}"

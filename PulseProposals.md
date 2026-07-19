@@ -21,6 +21,10 @@
 | Fire Alarm | PSU config on host device propagates to all hosted SubCircuits in one action |
 | Fire Alarm | Battery / PSU sizing data (FormulaBreakdown + RecommendedCapacitySummary) shown in dashboard |
 | Fire Alarm | Loop balance health check — Warning row + Highlight when spread ≥ 40 % and overloaded loop ≥ 70 %; included in AI System Check prompt |
+| Fire Alarm | Device roles — explicit DeviceType → role assignment (Role column in Symbol Mapping), rules role-first with keyword fallback |
+| Fire Alarm | Detection zones — Zone parameter mapping, zone grouping in collector, Zone device property, 3 zone rules (Missing / DeviceCount / LevelSpan) with configurable EN 54-14 limits |
+| Fire Alarm | Loop rules — address capacity vs assigned config (Warning/Error), address-gap detection (Info), isolator coverage (role-first, EN 54-14 short-circuit limit) |
+| Fire Alarm | NAC V-drop health rows — per-SubCircuit V-drop limit check (Warning/Error) at panel level, distributed-load parity with the gauge, Highlight support |
 | UI | System Intelligence Dashboard — 6 sections |
 | UI | BOQ window — grouping, custom formula columns, settings export/import, CSV data export |
 | UI | BOQ window — enhanced row groups: Control Panels, Loop Modules, Cables (by wire type with length), Batteries (FACP + field PSU) |
@@ -46,8 +50,8 @@ Paper sizes are already configured. The diagram canvas renders to WPF visuals. E
 
 ## 🟡 Medium Priority — Fire Alarm Enhancements
 
-**5. Zone / Cause-Effect Modelling**
-The `Zone` model exists in `Core.SystemModel` but is unused. Integrating zone-to-device assignment, zone counts, and cause-effect (input zone → output zones) would unlock fire-fighting mode mapping and code compliance checks.
+**5. Zone / Cause-Effect Modelling** *(zone modelling shipped — cause-effect open)*
+~~Zone-to-device assignment, zone counts, and EN 54-14 zone compliance checks are implemented~~ (Zone parameter mapping → `FireAlarmCollector.BuildZones` → `ZoneMissing` / `ZoneDeviceCount` / `ZoneLevelSpan` rules with `FireAlarmComplianceLimits`). **Remaining:** cause-effect modelling (input zone → output zones) for fire-fighting mode mapping.
 
 ~~**6. Loop Balance Health Checks** — completed~~
 
@@ -58,8 +62,9 @@ The `Zone` model exists in `Core.SystemModel` but is unused. Integrating zone-to
 **8. Multi-PSU Scenarios (daisy-chained PSUs)**
 Currently one PSU config per host element. Modelling scenarios where a second PSU charges the same battery bank, or where SubCircuits span two output modules, is a future topology enhancement.
 
-**9. NAC Fault Monitor Health Rule Improvement**
-`SubCircuitMissingFaultMonitor` uses keyword matching (`psu`, `fault`, `monitor`...). Replacing this with an explicit device-type role field (set in symbol mapping or device configurator) would make the rule more reliable and configurable.
+~~**9. NAC Fault Monitor Health Rule Improvement** — completed~~
+
+~~Device roles shipped: `DeviceRole` enum + Role column in the Symbol Mapping window, persisted per document in `ModuleBlobs["FireAlarm.DeviceRoles"]`. `SubCircuitMissingFaultMonitor` checks the PSU Fault Monitor role first (keyword fallback only when no roles are assigned); sounder detection in the Missing Panel/Loop/Address and OrphanSounder rules also prefers explicit Sounder/Beacon roles.~~
 
 ---
 
@@ -101,5 +106,5 @@ Sensor point mapping, setpoint validation, equipment hierarchy. Likely needs a n
 |------|--------|
 | Revit parameter write-back for PSU assignments | Stored in ES only. Write-back to a Revit parameter on the PSU element needs a new parameter key and mapping. |
 | Automatic EOL resistor value suggestion | Would need a device-type → EOL resistor lookup table in the device configurator. |
-| Address gap detection rule | "Address 5 is missing from loop 1 — possible decommissioned device." Low priority until requested. |
+| ~~Address gap detection rule~~ | Shipped as `AddressGapRule` (Info severity, numeric loops only) with plan item 1.3. |
 | Real-time Revit model sync (no Refresh button) | Requires `IUpdater` / dynamic model events. High complexity, low stability gain. |

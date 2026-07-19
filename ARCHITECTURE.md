@@ -1,6 +1,6 @@
 # Pulse — Architecture Guide
 
-> Last updated after **Lighting module** — new `Pulse.Modules.Lighting` module (DALI), separate ribbon button with light/dark mode icon theming via `RibbonThemeUtils`, shared `PulseWindowManager` command entry-point, and per-module `PackIconKind` binding in the WPF shell toolbar and settings header.
+> Last updated after **V-drop health rows (plan item 1.4)** — `ComputeSubCircuitVDropIssues` now checks the per-SubCircuit `VDropLimitPct` (Warning ≥ 70 % of limit, Error over it), uses the same distributed-load model as the Circuit Metrics gauge (worst-case fallback), carries `AffectedElementIds` for Highlight, and is appended to panel-level Health Status. Follows **Loop rules (1.3)**, **Zone modelling (1.2)**, and **Device roles (1.1)**.
 
 This document describes the runtime pipeline, module system, storage
 strategy, and diagram scene-graph that form the backbone of Pulse.
@@ -28,6 +28,8 @@ strategy, and diagram scene-graph that form the backbone of Pulse.
 │                     RulePack, ParameterKeys         │
 │                     SubCircuit (entity + CRUD),     │
 │                     FireAlarmSubCircuitService       │
+│                     DeviceRole, FireAlarmDeviceRole- │
+│                     Service (type → role blob)       │
 │    Lighting/      — Collector, TopologyBuilder,     │
 │                     RulePack, ParameterKeys,        │
 │                     LightingDeviceConfig             │
@@ -353,7 +355,7 @@ canvas while the TreeView projection ignores them.
 |-------|---------|-------|
 | Module settings (categories, param maps) | ES — ModuleSettings schema | Per-document |
 | Diagram visibility (level line/text) | ES — DiagramSettings schema | Per-document |
-| Topology assignments (configs, flips, wires, ranks) + `ModuleBlobs` generic per-module blobs (e.g. `"FireAlarm.SubCircuits"`) | ES — TopologyAssignments schema | Per-document |
+| Topology assignments (configs, flips, wires, ranks) + `ModuleBlobs` generic per-module blobs (e.g. `"FireAlarm.SubCircuits"`, `"FireAlarm.DeviceRoles"`) | ES — TopologyAssignments schema | Per-document |
 | BOQ settings (column visibility, grouping, sorting, custom columns) | ES — BoqSettings schema | Per-document |
 | Device config (panels, wires, symbols) | JSON `%APPDATA%\Pulse\` | Per-machine |
 | Diagram canvas settings (spacing, paper) | JSON `%APPDATA%\Pulse\` | Per-machine |

@@ -9,15 +9,19 @@ namespace Pulse.Modules.FireAlarm.Rules
     /// module is detectable.
     ///
     /// A SubCircuit sounder line should have its PSU monitored by an input module
-    /// on a loop.  This rule provides a best-effort warning when SubCircuits are
-    /// present but no device with a PSU/fault monitoring role can be found in the
-    /// collected data.
+    /// on a loop.
     ///
-    /// Severity: Warning (advisory — cannot fully validate without explicit device role data).
+    /// Detection is role-first: when any device roles are assigned (Symbol Mapping
+    /// window), the rule looks for a device type with the
+    /// <see cref="DeviceRole.PsuFaultMonitor"/> role. Only when no roles are
+    /// assigned at all does it fall back to the legacy keyword heuristic, so
+    /// existing projects keep working unchanged.
+    ///
+    /// Severity: Warning.
     /// </summary>
     public class SubCircuitMissingFaultMonitorRule : IRule
     {
-        // Keywords that suggest a device is intended as a PSU/fault monitor.
+        // Legacy fallback: keywords that suggest a device is intended as a PSU/fault monitor.
         private static readonly string[] _faultKeywords =
         {
             "psu", "fault", "monitor", "input", "sounder fault", "nac monitor"
@@ -36,34 +40,55 @@ namespace Pulse.Modules.FireAlarm.Rules
             if (fa.SubCircuits == null || fa.SubCircuits.Count == 0)
                 return results;
 
-            // Check if any device in the topology looks like a PSU/fault monitor.
-            bool hasFaultMonitor = false;
+            bool rolesAssigned = fa.DeviceTypeRoles != null && fa.DeviceTypeRoles.Count > 0;
+
+            bool hasFaultMonitor = rolesAssigned
+                ? HasDeviceWithFaultMonitorRole(fa)
+                : HasDeviceMatchingKeywords(fa);
+
+            if (!hasFaultMonitor)
+            {
+                string hint = rolesAssigned
+                    ? "No device type has the 'PSU Fault Monitor' role. Assign the role in the " +
+                      "Symbol Mapping window to the input module that monitors each PSU/NAC circuit."
+                    : "No device with a PSU/fault monitoring role could be detected (keyword match). " +
+                      "Assign device roles in the Symbol Mapping window for reliable checking.";
+
+                results.Add(new RuleResult(
+                    Name,
+                    DefaultSeverity,
+                    $"{fa.SubCircuits.Count} SubCircuit(s) found but no PSU fault monitoring input module " +
+                    $"was detected in the system. {hint}",
+                    elementId: null,
+                    entityId: null));
+            }
+
+            return results;
+        }
+
+        private static bool HasDeviceWithFaultMonitorRole(FireAlarmPayload fa)
+        {
+            foreach (var device in fa.Devices)
+            {
+                if (fa.DeviceTypeRoles.TryGetValue(DeviceRoles.NormalizeType(device.DeviceType), out var role)
+                    && role == DeviceRole.PsuFaultMonitor)
+                    return true;
+            }
+            return false;
+        }
+
+        private static bool HasDeviceMatchingKeywords(FireAlarmPayload fa)
+        {
             foreach (var device in fa.Devices)
             {
                 string typeLabel = (device.DeviceType ?? string.Empty).ToLowerInvariant();
                 foreach (string keyword in _faultKeywords)
                 {
                     if (typeLabel.Contains(keyword))
-                    {
-                        hasFaultMonitor = true;
-                        break;
-                    }
+                        return true;
                 }
-                if (hasFaultMonitor) break;
             }
-
-            if (!hasFaultMonitor)
-            {
-                results.Add(new RuleResult(
-                    Name,
-                    DefaultSeverity,
-                    $"{fa.SubCircuits.Count} SubCircuit(s) found but no PSU fault monitoring input module " +
-                    "was detected in the system. Ensure a fault input device monitors each PSU/NAC circuit.",
-                    elementId: null,
-                    entityId: null));
-            }
-
-            return results;
+            return false;
         }
     }
 }

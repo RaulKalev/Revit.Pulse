@@ -11,20 +11,14 @@ namespace Pulse.Modules.FireAlarm.Rules
     /// any SubCircuit are logically orphaned — they will not be triggered or monitored
     /// by any part of the fire alarm topology.
     ///
-    /// Device type matching is keyword-based so that it works with any naming convention
-    /// without requiring a hardcoded device category.
+    /// Device type matching prefers explicit <see cref="DeviceRole"/> assignments
+    /// (Sounder / Beacon) and falls back to keyword matching for unmapped types,
+    /// so it works with any naming convention without a hardcoded device category.
     ///
     /// Severity: Warning.
     /// </summary>
     public class SubCircuitOrphanSounderRule : IRule
     {
-        // Keywords that suggest a device is a notification/sounder type.
-        private static readonly string[] _sounderKeywords =
-        {
-            "sounder", "nac", "notification", "horn", "bell", "siren",
-            "speaker", "strobe", "annunciator", "buzzer"
-        };
-
         public string Name => "SubCircuitOrphanSounder";
         public string Description => "Sounder/NAC device is not assigned to any loop or SubCircuit.";
         public Severity DefaultSeverity => Severity.Warning;
@@ -47,17 +41,8 @@ namespace Pulse.Modules.FireAlarm.Rules
             foreach (var device in fa.Devices)
             {
                 // Is this device a sounder-type?
-                string typeLabel = (device.DeviceType ?? string.Empty).ToLowerInvariant();
-                bool isSounder = false;
-                foreach (string keyword in _sounderKeywords)
-                {
-                    if (typeLabel.Contains(keyword))
-                    {
-                        isSounder = true;
-                        break;
-                    }
-                }
-                if (!isSounder) continue;
+                if (!SubCircuitRuleHelpers.IsSounderType(device.DeviceType, fa.DeviceTypeRoles))
+                    continue;
 
                 // Sounder on a loop → fine (loop handles monitoring).
                 bool hasLoop = !string.IsNullOrWhiteSpace(device.LoopId)

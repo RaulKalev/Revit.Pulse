@@ -19,6 +19,9 @@ namespace Pulse.Modules.FireAlarm
         /// <summary>Logical key for the device address parameter.</summary>
         public const string Address = "Address";
 
+        /// <summary>Logical key for the detection-zone assignment parameter.</summary>
+        public const string Zone = "Zone";
+
         /// <summary>Logical key for the device type parameter.</summary>
         public const string DeviceType = "DeviceType";
 

@@ -29,6 +29,16 @@ namespace Pulse.Modules.FireAlarm
                 new Rules.SubCircuitMissingFaultMonitorRule(),
                 new Rules.SubCircuitDuplicateMemberRule(),
                 new Rules.SubCircuitOrphanSounderRule(),
+
+                // ── Zone rules (silent unless the project uses zones) ──────────────────
+                new Rules.ZoneMissingRule(),
+                new Rules.ZoneDeviceCountRule(),
+                new Rules.ZoneLevelSpanRule(),
+
+                // ── Loop rules (capacity from assigned configs, gaps, isolators) ───────
+                new Rules.LoopAddressCapacityRule(),
+                new Rules.AddressGapRule(),
+                new Rules.LoopIsolatorCoverageRule(),
             };
         }
 

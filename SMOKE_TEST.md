@@ -74,10 +74,40 @@ Every item must pass before the commit is considered safe.
 
 ## 10. Symbol Mapping
 - [ ] Opens with device-type to symbol grid.
-- [ ] Search filters device types.
+- [ ] Search filters device types (matches device type, symbol name, and role).
 - [ ] Assigning a symbol persists to topology assignments in ES.
 - [ ] Launching Symbol Designer from mapping window works.
 - [ ] SymbolMappingOrchestrator.UpsertSymbol adds/replaces library entries.
+- [ ] **Role** dropdown assigns a device role per type; "(None)" clears it.
+- [ ] Assigned roles survive Save → close window → reopen (ES round-trip via `ModuleBlobs["FireAlarm.DeviceRoles"]`).
+- [ ] After Refresh, devices with a role show a "Role" property in the Inspector.
+- [ ] With a "PSU Fault Monitor" role assigned to an input-module type, the `SubCircuitMissingFaultMonitor` warning clears (or fires if no type has the role).
+- [ ] In a project with zero role assignments, keyword-based rule behaviour is unchanged.
+
+## 10b. Detection Zones
+- [ ] With the **Zone** parameter mapped and filled, devices show a "Zone" property in the Inspector after Refresh.
+- [ ] Topology tree stays Panel → Loop → Device — no zone nodes, no duplicated devices.
+- [ ] A device without a zone value (in a project that uses zones) produces a `ZoneMissing` warning; sounders and SubCircuit members are exempt.
+- [ ] A zone with more than 32 devices produces a `ZoneDeviceCount` warning (limit configurable via `complianceLimits.maxDevicesPerZone`).
+- [ ] A zone spanning 2+ levels produces a `ZoneLevelSpan` warning (limit configurable via `complianceLimits.maxZoneSpanLevels`).
+- [ ] A project with no Zone parameter mapped (or mapped but unused) produces zero zone findings.
+- [ ] Zone findings appear in the AI System Check prompt.
+
+## 10c. Loop Rules
+- [ ] With a panel/loop-module config assigned, a loop at ≥ 70 % of `AddressesPerLoop` produces a `LoopAddressCapacity` Warning; over 100 % produces an Error.
+- [ ] A loop with no assigned config produces no capacity finding.
+- [ ] A loop with numeric addresses 1..N and one removed device produces an `AddressGap` Info finding listing the missing address.
+- [ ] A loop containing any non-numeric address (e.g. "A5") produces no gap finding.
+- [ ] A loop with > 32 devices and no isolator produces a `LoopIsolatorCoverage` Warning; adding a device whose type has the **Isolator** role (or contains "isol") clears it.
+- [ ] Disabling checks via `complianceLimits` flags in `device-config.json` silences the corresponding rules after Refresh.
+
+## 10d. NAC V-Drop Health Rows
+- [ ] A SubCircuit whose V-drop exceeds its editable limit shows a red `SubCircuitVDropLimit` Error row in Health Status **with the panel selected** (no need to select the SubCircuit).
+- [ ] The same row appears when the SubCircuit node itself is selected.
+- [ ] V-drop between 70 % and 100 % of the limit shows a Warning row instead.
+- [ ] The row's V-drop value matches the V-Drop gauge for the same SubCircuit (distributed-load model when routing distances exist).
+- [ ] Clicking the row highlights the SubCircuit's devices in Revit.
+- [ ] Raising the SubCircuit's V-drop limit in the topology card clears the row on next selection change.
 
 ## 11. Symbol Designer
 - [ ] Drawing tools: Line, Polyline, Circle, Rectangle all function.

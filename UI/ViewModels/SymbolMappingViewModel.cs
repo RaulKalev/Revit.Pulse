@@ -38,13 +38,31 @@ namespace Pulse.UI.ViewModels
         /// <summary>True when a symbol has been mapped.</summary>
         public bool HasSymbol => !string.IsNullOrWhiteSpace(_symbolName);
 
+        private string _role;
+        /// <summary>
+        /// Display name of the <see cref="DeviceRole"/> assigned to this device type.
+        /// Empty = no role. "(None)" selected from the dropdown also clears the role.
+        /// </summary>
+        public string Role
+        {
+            get => _role;
+            set
+            {
+                string normalised = value == DeviceRoles.NoneDisplayName ? string.Empty : (value ?? string.Empty);
+                if (_role == normalised) return;
+                _role = normalised;
+                OnPropertyChanged(nameof(Role));
+            }
+        }
+
         public ICommand ClearSymbolCommand { get; }
 
-        public SymbolMappingEntryViewModel(string deviceType, int count, string initialSymbol)
+        public SymbolMappingEntryViewModel(string deviceType, int count, string initialSymbol, DeviceRole initialRole = DeviceRole.None)
         {
             DeviceType  = deviceType    ?? string.Empty;
             Count       = count;
             _symbolName = initialSymbol ?? string.Empty;
+            _role       = DeviceRoles.DisplayName(initialRole);
 
             ClearSymbolCommand = new RelayCommand(_ => SymbolName = string.Empty);
         }
@@ -74,6 +92,12 @@ namespace Pulse.UI.ViewModels
         /// </summary>
         public ObservableCollection<string> AvailableSymbols { get; }
             = new ObservableCollection<string>();
+
+        /// <summary>
+        /// Role display names for the Role ComboBox dropdown (fixed list,
+        /// starting with "(None)" to clear an assignment).
+        /// </summary>
+        public IReadOnlyList<string> AvailableRoles => DeviceRoles.AllDisplayNames;
 
         private string _searchText = string.Empty;
         public string SearchText
@@ -129,10 +153,12 @@ namespace Pulse.UI.ViewModels
         /// <param name="data">Current module data. May be null before first Refresh.</param>
         /// <param name="existingMappings">Previously saved mappings: deviceType → symbol.</param>
         /// <param name="symbolLibrary">Custom symbol definitions to populate the dropdown.</param>
+        /// <param name="existingRoles">Previously saved role assignments: deviceType → role.</param>
         public SymbolMappingViewModel(
             ModuleData data,
             Dictionary<string, string> existingMappings,
-            IEnumerable<CustomSymbolDefinition> symbolLibrary = null)
+            IEnumerable<CustomSymbolDefinition> symbolLibrary = null,
+            IReadOnlyDictionary<string, DeviceRole> existingRoles = null)
         {
             if (existingMappings == null)
                 existingMappings = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -143,14 +169,16 @@ namespace Pulse.UI.ViewModels
                 // Group devices by DeviceType, sorted alphabetically
                 var groups = (fa?.Devices ?? new System.Collections.Generic.List<Pulse.Core.SystemModel.AddressableDevice>())
                     .GroupBy(
-                        d => string.IsNullOrWhiteSpace(d.DeviceType) ? "(Unknown)" : d.DeviceType.Trim(),
+                        d => DeviceRoles.NormalizeType(d.DeviceType),
                         StringComparer.OrdinalIgnoreCase)
                     .OrderBy(g => g.Key);
 
                 foreach (var group in groups)
                 {
                     existingMappings.TryGetValue(group.Key, out var existingSymbol);
-                    _allEntries.Add(new SymbolMappingEntryViewModel(group.Key, group.Count(), existingSymbol));
+                    var role = DeviceRole.None;
+                    existingRoles?.TryGetValue(group.Key, out role);
+                    _allEntries.Add(new SymbolMappingEntryViewModel(group.Key, group.Count(), existingSymbol, role));
                 }
             }
 
@@ -254,7 +282,8 @@ namespace Pulse.UI.ViewModels
         private static bool MatchesFilter(SymbolMappingEntryViewModel entry, string query)
         {
             return ContainsIgnoreCase(entry.DeviceType, query)
-                || ContainsIgnoreCase(entry.SymbolName, query);
+                || ContainsIgnoreCase(entry.SymbolName, query)
+                || ContainsIgnoreCase(entry.Role, query);
         }
 
         private static bool ContainsIgnoreCase(string source, string value)
@@ -275,6 +304,23 @@ namespace Pulse.UI.ViewModels
                     e => e.DeviceType,
                     e => e.SymbolName.Trim(),
                     StringComparer.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// Device-type → role assignments as currently edited in the grid.
+        /// Only entries with an assigned role are returned. The Saved handler
+        /// queries this alongside the symbol mappings carried by the event.
+        /// </summary>
+        public Dictionary<string, DeviceRole> GetRoleMappings()
+        {
+            var result = new Dictionary<string, DeviceRole>(StringComparer.OrdinalIgnoreCase);
+            foreach (var e in _allEntries)
+            {
+                var role = DeviceRoles.Parse(e.Role);
+                if (role != DeviceRole.None)
+                    result[e.DeviceType] = role;
+            }
+            return result;
         }
     }
 }

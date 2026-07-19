@@ -78,7 +78,7 @@ WPF user interface using Material Design:
 | `MetricsConverters` | `CapacityStatusToBrushConverter`, `HealthStatusToBrushConverter`, `CountToVisibilityConverter` |
 | `SettingsViewModel` | Parameter mapping editor |
 | `DeviceConfigViewModel` | Panels / Loop Modules / Wires / Paper Sizes configurator |
-| `SymbolMappingViewModel` | Device-type to custom symbol mapping |
+| `SymbolMappingViewModel` | Device-type to custom symbol mapping + per-type device role assignment (Role column) |
 | `SymbolDesignerViewModel` | Custom symbol drawing canvas |
 | `DiagramFeatureService` | Diagram ↔ topology wire-assignment orchestration |
 | `BoqWindow` | Modeless Bill of Quantities window with aggregated grouping, settings panel, and CSV export |
@@ -92,11 +92,14 @@ WPF user interface using Material Design:
 |-----------|---------|
 | `FireAlarmModuleDefinition` | Registers the module and provides factory methods; implements `IProvidesDeviceConfig` |
 | `FireAlarmDeviceConfig` | `IModuleDeviceConfig` wrapper — holds `ControlPanels`, `LoopModules`, `Wires`, and `PsuUnits` libraries; stored as a blob in `DeviceConfigStore.ModuleConfigBlobs["FireAlarm"]` |
-| `FireAlarmCollector` | Collects fire alarm devices from configured Revit categories |
-| `FireAlarmTopologyBuilder` | Builds Panel → Loop → Device graph; attaches cable length (routed or Manhattan) to loop and SubCircuit nodes |
+| `FireAlarmCollector` | Collects fire alarm devices from configured Revit categories; groups devices into detection `Zone` entities from the mapped Zone parameter |
+| `FireAlarmTopologyBuilder` | Builds Panel → Loop → Device graph; attaches cable length (routed or Manhattan) to loop and SubCircuit nodes; stamps `Zone` and `Role` device properties |
 | `CableLengthCalculator` | Calculates per-loop cable length using Manhattan (right-angle) routing in Revit internal units, returns metres |
-| `FireAlarmRulePack` | Validates data with 5 rules |
+| `FireAlarmRulePack` | Validates data with 15 rules (5 device + 4 SubCircuit + 3 zone + 3 loop) |
+| `FireAlarmComplianceLimits` | Configurable EN 54-14 thresholds (`MaxDevicesPerZone`, `MaxZoneSpanLevels`, `MaxDevicesBetweenIsolators`, per-rule enable flags) on `FireAlarmDeviceConfig` |
 | `FireAlarmParameterKeys` | Centralized logical parameter key constants |
+| `DeviceRole` / `DeviceRoles` | Explicit functional role per device type (Detector, Sounder, Isolator, PSU Fault Monitor, …) with display names, parsing, and DeviceType normalisation |
+| `FireAlarmDeviceRoleService` | DeviceType → role CRUD; persists as JSON blob in `TopologyAssignmentsStore.ModuleBlobs["FireAlarm.DeviceRoles"]`; rules prefer roles over keyword matching |
 | `FireAlarmBoqDataProvider` | Implements `IBoqDataProvider` — maps `ModuleData` to `BoqItem` rows across five groups: (1) fire alarm devices with Revit family/type/level/loop/panel/address; (2) control panels per assigned config; (3) loop modules per assigned config; (4) cables — one row per wire type with total length summed across assigned loops; (5) batteries — one row per FACP panel and one per field PSU group |
 
 ### Pulse.Modules.Lighting
