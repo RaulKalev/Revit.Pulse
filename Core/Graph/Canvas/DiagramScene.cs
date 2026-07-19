@@ -48,6 +48,8 @@ namespace Pulse.Core.Graph.Canvas
         public bool TextAboveVisible { get; }
         /// <summary>Whether the previous level's name label (below the line) is visible.</summary>
         public bool TextBelowVisible { get; }
+        /// <summary>False when the level line is deleted and excluded from layout bounds.</summary>
+        public bool IncludedInLayout { get; }
 
         /// <summary>Label text drawn above the line (this level's name).</summary>
         public string TextAbove { get; }
@@ -57,7 +59,8 @@ namespace Pulse.Core.Graph.Canvas
         public LevelAnchor(
             string name, double elevationFeet,
             bool lineVisible, bool textAboveVisible, bool textBelowVisible,
-            string textAbove, string textBelow)
+            string textAbove, string textBelow,
+            bool includedInLayout = true)
         {
             Name             = name;
             ElevationFeet    = elevationFeet;
@@ -66,6 +69,7 @@ namespace Pulse.Core.Graph.Canvas
             TextBelowVisible = textBelowVisible;
             TextAbove        = textAbove;
             TextBelow        = textBelow;
+            IncludedInLayout = includedInLayout;
         }
     }
 

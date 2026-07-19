@@ -44,7 +44,7 @@ namespace Pulse.Revit.Services
         {
             _selectHandler.ElementIdToSelect = elementId;
             _selectHandler.ContextIds = contextIds;
-            _selectEvent.Raise();
+            RaiseChecked(_selectEvent, "select element");
         }
 
         /// <summary>
@@ -56,7 +56,7 @@ namespace Pulse.Revit.Services
             _overrideHandler.ColorR = r;
             _overrideHandler.ColorG = g;
             _overrideHandler.ColorB = b;
-            _overrideEvent.Raise();
+            RaiseChecked(_overrideEvent, "temporary override");
         }
 
         /// <summary>
@@ -83,7 +83,30 @@ namespace Pulse.Revit.Services
         public void ResetOverrides()
         {
             _resetHandler.OverrideService = _overrideHandler.OverrideService;
-            _resetEvent.Raise();
+            RaiseChecked(_resetEvent, "reset overrides");
+        }
+
+        private static void RaiseChecked(ExternalEvent externalEvent, string operation)
+        {
+            try
+            {
+                ExternalEventRequest result = externalEvent.Raise();
+                if (result == ExternalEventRequest.Pending)
+                {
+                    System.Diagnostics.Debug.WriteLine(
+                        $"[Pulse] ExternalEvent '{operation}' is already pending.");
+                }
+                else if (result != ExternalEventRequest.Accepted)
+                {
+                    System.Diagnostics.Debug.WriteLine(
+                        $"[Pulse] ExternalEvent '{operation}' rejected: {result}.");
+                }
+            }
+            catch (System.Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(
+                    $"[Pulse] ExternalEvent '{operation}' raise failed: {ex.Message}");
+            }
         }
     }
 }

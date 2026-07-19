@@ -1,8 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
+using Newtonsoft.Json;
 using Pulse.Core.Boq;
+using Pulse.Core.Coordination;
 using Pulse.Core.Logging;
 using Pulse.Core.Modules;
 using Pulse.Core.Settings;
@@ -70,10 +74,29 @@ namespace Pulse.Revit.Services
         private readonly ExternalEvent _highlightLineEvent;
 
         private readonly ILogger _logger;
+        private readonly string _documentIdentity;
+        private long _parameterWriteRevision;
+        private long _settingsSaveRevision;
+        private long _assignmentSaveRevision;
+        private long _diagramSaveRevision;
+        private long _boqSaveRevision;
+        private long _wireRoutingRevision;
+        private int _pickElementPending;
+        private int _pickMultiplePending;
+        private int _categoryScanPending;
+        private int _assignToLinePending;
+        private int _interactiveAssignPending;
 
         public StorageFacade(ILogger logger = null)
+            : this(null, logger)
+        {
+        }
+
+        public StorageFacade(UIApplication uiApplication, ILogger logger = null)
         {
             _logger = logger ?? new DebugLogger("Pulse.Storage");
+            _documentIdentity = RevitDocumentIdentity.From(
+                uiApplication?.ActiveUIDocument?.Document);
 
             _saveSettingsHandler = new SaveSettingsHandler();
             _saveSettingsEvent = ExternalEvent.Create(_saveSettingsHandler);
@@ -110,6 +133,43 @@ namespace Pulse.Revit.Services
 
             _highlightLineHandler = new HighlightLightingLineHandler();
             _highlightLineEvent   = ExternalEvent.Create(_highlightLineHandler);
+
+            _writeParamHandler.ConfigureRequestNext(() =>
+            {
+                if (!RaiseChecked(_writeParamEvent, "parameter write"))
+                    _writeParamHandler.RejectPending(new InvalidOperationException(
+                        "Revit rejected the queued parameter-write ExternalEvent request."));
+            });
+            _saveSettingsHandler.ConfigureRequestNext(() =>
+            {
+                if (!RaiseChecked(_saveSettingsEvent, "module settings save"))
+                    _saveSettingsHandler.RejectPending(new InvalidOperationException(
+                        "Revit rejected the queued module-settings ExternalEvent request."));
+            });
+            _saveAssignmentsHandler.ConfigureRequestNext(() =>
+            {
+                if (!RaiseChecked(_saveAssignmentsEvent, "assignment save"))
+                    _saveAssignmentsHandler.RejectPending(new InvalidOperationException(
+                        "Revit rejected the queued assignment-save ExternalEvent request."));
+            });
+            _saveDiagramHandler.ConfigureRequestNext(() =>
+            {
+                if (!RaiseChecked(_saveDiagramEvent, "diagram settings save"))
+                    _saveDiagramHandler.RejectPending(new InvalidOperationException(
+                        "Revit rejected the queued diagram-save ExternalEvent request."));
+            });
+            _saveBoqSettingsHandler.ConfigureRequestNext(() =>
+            {
+                if (!RaiseChecked(_saveBoqSettingsEvent, "BOQ settings save"))
+                    _saveBoqSettingsHandler.RejectPending(new InvalidOperationException(
+                        "Revit rejected the queued BOQ-save ExternalEvent request."));
+            });
+            _drawWireHandler.ConfigureRequestNext(() =>
+            {
+                if (!RaiseChecked(_drawWireEvent, "wire routing"))
+                    _drawWireHandler.RejectPending(new InvalidOperationException(
+                        "Revit rejected the queued wire-routing ExternalEvent request."));
+            });
         }
 
         // ─── Read helpers (call from Revit API thread or construction) ───────
@@ -236,10 +296,16 @@ namespace Pulse.Revit.Services
         /// </summary>
         public void SaveSettings(ModuleSettings settings, Action onSaved = null, Action<Exception> onError = null)
         {
-            _saveSettingsHandler.Settings = settings;
-            _saveSettingsHandler.OnSaved = onSaved;
-            _saveSettingsHandler.OnError = onError;
-            _saveSettingsEvent.Raise();
+            if (settings == null) return;
+            _saveSettingsHandler.Enqueue(new SnapshotSaveRequest(
+                Interlocked.Increment(ref _settingsSaveRevision),
+                _documentIdentity,
+                JsonConvert.SerializeObject(settings, Formatting.None),
+                onSaved == null ? null : new[] { onSaved },
+                onError == null ? null : new[] { onError }));
+            if (!RaiseChecked(_saveSettingsEvent, "module settings save"))
+                _saveSettingsHandler.RejectPending(new InvalidOperationException(
+                    "Revit rejected the module-settings ExternalEvent request."));
         }
 
         /// <summary>
@@ -250,28 +316,59 @@ namespace Pulse.Revit.Services
             Action<int> onCompleted = null,
             Action<Exception> onError = null)
         {
-            _writeParamHandler.Writes = writes;
-            _writeParamHandler.OnCompleted = onCompleted;
-            _writeParamHandler.OnError = onError;
-            _writeParamEvent.Raise();
+            long revision = Interlocked.Increment(ref _parameterWriteRevision);
+            var request = new ParameterWriteRequest(
+                revision,
+                _documentIdentity,
+                (writes ?? new List<(long ElementId, string ParameterName, string Value)>())
+                    .Select(write => new ParameterWrite(
+                        write.ElementId,
+                        write.ParameterName,
+                        write.Value)),
+                onCompleted,
+                onError);
+            _writeParamHandler.Enqueue(request);
+            if (!RaiseChecked(_writeParamEvent, "parameter write"))
+                _writeParamHandler.RejectPending(new InvalidOperationException(
+                    "Revit rejected the parameter-write ExternalEvent request."));
         }
 
         /// <summary>
         /// Save diagram visibility settings to ES.
         /// </summary>
-        public void SaveDiagramSettings(LevelVisibilitySettings settings)
+        public void SaveDiagramSettings(
+            LevelVisibilitySettings settings,
+            Action onSaved = null,
+            Action<Exception> onError = null)
         {
-            _saveDiagramHandler.Settings = settings;
-            _saveDiagramEvent.Raise();
+            if (settings == null) return;
+            EnqueueSnapshot(
+                _saveDiagramHandler,
+                _saveDiagramEvent,
+                Interlocked.Increment(ref _diagramSaveRevision),
+                settings,
+                "diagram settings save",
+                onSaved,
+                onError);
         }
 
         /// <summary>
         /// Save topology assignments to ES.
         /// </summary>
-        public void SaveTopologyAssignments(TopologyAssignmentsStore store)
+        public void SaveTopologyAssignments(
+            TopologyAssignmentsStore store,
+            Action onSaved = null,
+            Action<Exception> onError = null)
         {
-            _saveAssignmentsHandler.Store = store;
-            _saveAssignmentsEvent.Raise();
+            if (store == null) return;
+            EnqueueSnapshot(
+                _saveAssignmentsHandler,
+                _saveAssignmentsEvent,
+                Interlocked.Increment(ref _assignmentSaveRevision),
+                store,
+                "assignment save",
+                onSaved,
+                onError);
         }
 
         /// <summary>
@@ -279,10 +376,60 @@ namespace Pulse.Revit.Services
         /// </summary>
         public void SaveBoqSettings(BoqSettings settings, Action onSaved = null, Action<Exception> onError = null)
         {
-            _saveBoqSettingsHandler.Settings = settings;
-            _saveBoqSettingsHandler.OnSaved  = onSaved;
-            _saveBoqSettingsHandler.OnError  = onError;
-            _saveBoqSettingsEvent.Raise();
+            if (settings == null) return;
+            EnqueueSnapshot(
+                _saveBoqSettingsHandler,
+                _saveBoqSettingsEvent,
+                Interlocked.Increment(ref _boqSaveRevision),
+                settings,
+                "BOQ settings save",
+                onSaved,
+                onError);
+        }
+
+        private void EnqueueSnapshot<T>(
+            QueuedSnapshotSaveHandler<T> handler,
+            ExternalEvent externalEvent,
+            long revision,
+            T snapshot,
+            string operation,
+            Action onSaved,
+            Action<Exception> onError)
+            where T : class
+        {
+            string serialized = JsonConvert.SerializeObject(snapshot, Formatting.None);
+            handler.Enqueue(new SnapshotSaveRequest(
+                revision,
+                _documentIdentity,
+                serialized,
+                onSaved == null ? null : new[] { onSaved },
+                onError == null ? null : new[] { onError }));
+            if (!RaiseChecked(externalEvent, operation))
+                handler.RejectPending(new InvalidOperationException(
+                    "Revit rejected the " + operation + " ExternalEvent request."));
+        }
+
+        private bool RaiseChecked(ExternalEvent externalEvent, string operation)
+        {
+            try
+            {
+                ExternalEventRequest result = externalEvent.Raise();
+                if (result == ExternalEventRequest.Accepted)
+                    return true;
+                if (result == ExternalEventRequest.Pending)
+                {
+                    _logger.Info($"ExternalEvent '{operation}' is already pending; queued work will be drained.");
+                    return true;
+                }
+
+                _logger.Error($"ExternalEvent '{operation}' was rejected: {result}.");
+                return false;
+            }
+            catch (Exception ex)
+            {
+                _logger.Error($"ExternalEvent '{operation}' raise failed.", ex);
+                return false;
+            }
         }
 
         /// <summary>
@@ -295,11 +442,30 @@ namespace Pulse.Revit.Services
             Action onCancelled = null,
             Action<Exception> onError = null)
         {
+            if (!TryBeginInteraction(ref _pickElementPending, onError, "element pick"))
+                return;
             _pickElementHandler.PromptMessage = prompt ?? "Select an element";
-            _pickElementHandler.OnPicked      = onPicked;
-            _pickElementHandler.OnCancelled   = onCancelled;
-            _pickElementHandler.OnError       = onError;
-            _pickElementEvent.Raise();
+            _pickElementHandler.OnPicked = elementId =>
+            {
+                EndInteraction(ref _pickElementPending);
+                onPicked?.Invoke(elementId);
+            };
+            _pickElementHandler.OnCancelled = () =>
+            {
+                EndInteraction(ref _pickElementPending);
+                onCancelled?.Invoke();
+            };
+            _pickElementHandler.OnError = exception =>
+            {
+                EndInteraction(ref _pickElementPending);
+                onError?.Invoke(exception);
+            };
+            if (!RaiseChecked(_pickElementEvent, "single-element pick"))
+            {
+                EndInteraction(ref _pickElementPending);
+                onError?.Invoke(new InvalidOperationException(
+                    "Revit rejected the element-pick ExternalEvent request."));
+            }
         }
         /// <summary>
         /// Lets the user pick multiple elements in the Revit viewport (multi-select session).
@@ -311,11 +477,30 @@ namespace Pulse.Revit.Services
             Action onCancelled = null,
             Action<Exception> onError = null)
         {
+            if (!TryBeginInteraction(ref _pickMultiplePending, onError, "multi-element pick"))
+                return;
             _pickMultipleHandler.PromptMessage = prompt ?? "Select elements (finish to confirm)";
-            _pickMultipleHandler.OnPicked      = onPicked;
-            _pickMultipleHandler.OnCancelled   = onCancelled;
-            _pickMultipleHandler.OnError       = onError;
-            _pickMultipleEvent.Raise();
+            _pickMultipleHandler.OnPicked = elementIds =>
+            {
+                EndInteraction(ref _pickMultiplePending);
+                onPicked?.Invoke(elementIds);
+            };
+            _pickMultipleHandler.OnCancelled = () =>
+            {
+                EndInteraction(ref _pickMultiplePending);
+                onCancelled?.Invoke();
+            };
+            _pickMultipleHandler.OnError = exception =>
+            {
+                EndInteraction(ref _pickMultiplePending);
+                onError?.Invoke(exception);
+            };
+            if (!RaiseChecked(_pickMultipleEvent, "multiple-element pick"))
+            {
+                EndInteraction(ref _pickMultiplePending);
+                onError?.Invoke(new InvalidOperationException(
+                    "Revit rejected the multi-pick ExternalEvent request."));
+            }
         }
 
         /// <summary>
@@ -328,12 +513,19 @@ namespace Pulse.Revit.Services
             Action<int> onCompleted = null,
             Action<Exception> onError = null)
         {
-            _drawWireHandler.LoopKey = loopKey;
-            _drawWireHandler.Waypoints = waypoints;
-            _drawWireHandler.ClearOnly = clearOnly;
-            _drawWireHandler.OnCompleted = onCompleted;
-            _drawWireHandler.OnError = onError;
-            _drawWireEvent.Raise();
+            var request = new WireRoutingRequest(
+                Interlocked.Increment(ref _wireRoutingRevision),
+                _documentIdentity,
+                loopKey,
+                (waypoints ?? new List<(double X, double Y, double Z)>())
+                    .Select(point => new WireRoutingPoint(point.X, point.Y, point.Z)),
+                clearOnly,
+                onCompleted,
+                onError);
+            _drawWireHandler.Enqueue(request);
+            if (!RaiseChecked(_drawWireEvent, "wire routing"))
+                _drawWireHandler.RejectPending(new InvalidOperationException(
+                    "Revit rejected the wire-routing ExternalEvent request."));
         }
 
         /// <summary>
@@ -345,10 +537,25 @@ namespace Pulse.Revit.Services
             Action<IReadOnlyList<string>> onCompleted,
             Action<Exception> onError = null)
         {
+            if (!TryBeginInteraction(ref _categoryScanPending, onError, "category parameter scan"))
+                return;
             _fetchCategoryParamsHandler.CategoryName = categoryName;
-            _fetchCategoryParamsHandler.OnCompleted  = onCompleted;
-            _fetchCategoryParamsHandler.OnError       = onError;
-            _fetchCategoryParamsEvent.Raise();
+            _fetchCategoryParamsHandler.OnCompleted = names =>
+            {
+                EndInteraction(ref _categoryScanPending);
+                onCompleted?.Invoke(names);
+            };
+            _fetchCategoryParamsHandler.OnError = exception =>
+            {
+                EndInteraction(ref _categoryScanPending);
+                onError?.Invoke(exception);
+            };
+            if (!RaiseChecked(_fetchCategoryParamsEvent, "category parameter scan"))
+            {
+                EndInteraction(ref _categoryScanPending);
+                onError?.Invoke(new InvalidOperationException(
+                    "Revit rejected the parameter-scan ExternalEvent request."));
+            }
         }
 
         // ─── Lighting write-back helpers ───────────────────────────────────
@@ -364,12 +571,28 @@ namespace Pulse.Revit.Services
             string controllerParamName,
             Action<Pulse.Modules.Lighting.AssignLineFeedback> onComplete = null)
         {
+            if (!TryBeginLightingInteraction(
+                ref _assignToLinePending,
+                onComplete,
+                "lighting line assignment"))
+            {
+                return;
+            }
             _assignToLineHandler.ControllerName     = controllerName;
             _assignToLineHandler.LineName           = lineName;
             _assignToLineHandler.LineParamName      = lineParamName;
             _assignToLineHandler.ControllerParamName = controllerParamName;
-            _assignToLineHandler.OnComplete         = onComplete;
-            _assignToLineEvent.Raise();
+            _assignToLineHandler.OnComplete = feedback =>
+            {
+                EndInteraction(ref _assignToLinePending);
+                onComplete?.Invoke(feedback);
+            };
+            if (!RaiseChecked(_assignToLineEvent, "lighting line assignment"))
+            {
+                EndInteraction(ref _assignToLinePending);
+                onComplete?.Invoke(CreateFailureFeedback(
+                    "Revit rejected the lighting line assignment request."));
+            }
         }
 
         /// <summary>
@@ -383,14 +606,30 @@ namespace Pulse.Revit.Services
             string promptMessage = null,
             Action<Pulse.Modules.Lighting.AssignLineFeedback> onComplete = null)
         {
+            if (!TryBeginLightingInteraction(
+                ref _interactiveAssignPending,
+                onComplete,
+                "interactive lighting assignment"))
+            {
+                return;
+            }
             _interactiveAssignHandler.ControllerName      = controllerName;
             _interactiveAssignHandler.LineName            = lineName;
             _interactiveAssignHandler.LineParamName       = lineParamName;
             _interactiveAssignHandler.ControllerParamName = controllerParamName;
             if (!string.IsNullOrEmpty(promptMessage))
                 _interactiveAssignHandler.PromptMessage   = promptMessage;
-            _interactiveAssignHandler.OnComplete          = onComplete;
-            _interactiveAssignEvent.Raise();
+            _interactiveAssignHandler.OnComplete = feedback =>
+            {
+                EndInteraction(ref _interactiveAssignPending);
+                onComplete?.Invoke(feedback);
+            };
+            if (!RaiseChecked(_interactiveAssignEvent, "interactive lighting assignment"))
+            {
+                EndInteraction(ref _interactiveAssignPending);
+                onComplete?.Invoke(CreateFailureFeedback(
+                    "Revit rejected the interactive lighting assignment request."));
+            }
         }
 
         /// <summary>
@@ -409,7 +648,51 @@ namespace Pulse.Revit.Services
             _highlightLineHandler.ControllerParamName = controllerParamName;
             if (!string.IsNullOrEmpty(colorHex))
                 _highlightLineHandler.ColorHex        = colorHex;
-            _highlightLineEvent.Raise();
+            RaiseChecked(_highlightLineEvent, "lighting line highlight");
+        }
+
+        private bool TryBeginInteraction(
+            ref int pending,
+            Action<Exception> onError,
+            string operation)
+        {
+            if (Interlocked.CompareExchange(ref pending, 1, 0) == 0)
+                return true;
+
+            var exception = new InvalidOperationException(
+                "A " + operation + " request is already pending.");
+            _logger.Info(exception.Message);
+            onError?.Invoke(exception);
+            return false;
+        }
+
+        private bool TryBeginLightingInteraction(
+            ref int pending,
+            Action<Pulse.Modules.Lighting.AssignLineFeedback> onComplete,
+            string operation)
+        {
+            if (Interlocked.CompareExchange(ref pending, 1, 0) == 0)
+                return true;
+
+            string message = "A " + operation + " request is already pending.";
+            _logger.Info(message);
+            onComplete?.Invoke(CreateFailureFeedback(message));
+            return false;
+        }
+
+        private static void EndInteraction(ref int pending)
+        {
+            Interlocked.Exchange(ref pending, 0);
+        }
+
+        private static Pulse.Modules.Lighting.AssignLineFeedback CreateFailureFeedback(
+            string message)
+        {
+            return new Pulse.Modules.Lighting.AssignLineFeedback
+            {
+                Success = false,
+                Message = message
+            };
         }
     }
 }

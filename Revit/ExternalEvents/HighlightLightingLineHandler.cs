@@ -13,27 +13,27 @@ namespace Pulse.Revit.ExternalEvents
     public class HighlightLightingLineHandler : IExternalEventHandler
     {
         /// <summary>Name of the Revit parameter that stores the line identifier on devices.</summary>
-        public string LineParamName { get; set; }
+        internal string LineParamName { get; set; }
 
         /// <summary>Line value to match (e.g. "1").</summary>
-        public string LineName { get; set; }
+        internal string LineName { get; set; }
 
         /// <summary>Name of the Revit parameter that stores the controller name on devices.</summary>
-        public string ControllerParamName { get; set; }
+        internal string ControllerParamName { get; set; }
 
         /// <summary>Controller value to match (e.g. "DALI-1").</summary>
-        public string ControllerName { get; set; }
+        internal string ControllerName { get; set; }
 
         /// <summary>
         /// ARGB or RGB hex color string for the highlight (e.g. "#FFFF4081" or "#FF4081").
         /// </summary>
-        public string ColorHex { get; set; } = "#FFFF4081";
+        internal string ColorHex { get; set; } = "#FFFF4081";
 
         /// <summary>
         /// Reference to the shared override service so previous highlights can be cleared.
         /// If null a new instance is created.
         /// </summary>
-        public Services.TemporaryOverrideService OverrideService { get; set; }
+        internal Services.TemporaryOverrideService OverrideService { get; set; }
 
         public void Execute(UIApplication app)
         {

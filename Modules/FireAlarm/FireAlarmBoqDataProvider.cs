@@ -222,7 +222,14 @@ namespace Pulse.Modules.FireAlarm
                     c => string.Equals(c.Name, cfgName, StringComparison.OrdinalIgnoreCase));
                 if (cfg == null || cfg.BatteryUnitAh <= 0) continue;
 
-                var metrics = SystemMetricsCalculator.ComputePanelBatteryMetrics(panel, fa, cfg);
+                BatteryMetrics metrics;
+                if (data.Analysis == null
+                    || !data.Analysis.BatteryByPanelId.TryGetValue(
+                        panel.EntityId,
+                        out metrics))
+                {
+                    metrics = SystemMetricsCalculator.ComputePanelBatteryMetrics(panel, fa, cfg);
+                }
                 if (metrics == null) continue;
 
                 var item = new BoqItem
@@ -260,7 +267,15 @@ namespace Pulse.Modules.FireAlarm
                         p => string.Equals(p.Name, psuKvp.Key, StringComparison.OrdinalIgnoreCase));
                     if (psuCfg == null || psuCfg.BatteryUnitAh <= 0) continue;
 
-                    var metrics = SystemMetricsCalculator.ComputePsuBatteryMetrics(psuKvp.Value, fa, psuCfg);
+                    BatteryMetrics metrics;
+                    if (data.Analysis == null
+                        || !data.Analysis.BatteryByPsuName.TryGetValue(
+                            psuKvp.Key,
+                            out metrics))
+                    {
+                        metrics = SystemMetricsCalculator.ComputePsuBatteryMetrics(
+                            psuKvp.Value, fa, psuCfg);
+                    }
                     if (metrics == null) continue;
 
                     var item = new BoqItem

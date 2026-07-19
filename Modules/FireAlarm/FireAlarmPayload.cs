@@ -28,13 +28,14 @@ namespace Pulse.Modules.FireAlarm
 
         /// <summary>
         /// SubCircuits hydrated from <see cref="Core.Settings.TopologyAssignmentsStore"/>
-        /// during the pre-build hook. Empty by default — safe if no SubCircuits exist yet.
+        /// by <see cref="FireAlarmDataHydrator"/>. Empty by default — safe if no
+        /// SubCircuits exist yet.
         /// </summary>
         public List<SubCircuit> SubCircuits { get; } = new List<SubCircuit>();
 
         /// <summary>
         /// Normalised DeviceType → <see cref="DeviceRole"/> assignments hydrated from
-        /// <see cref="FireAlarmDeviceRoleService"/> during the pre-build hook.
+        /// the detached assignment snapshot by <see cref="FireAlarmDataHydrator"/>.
         /// Empty when no roles have been assigned — rules then fall back to their
         /// legacy keyword heuristics.
         /// </summary>
@@ -43,14 +44,14 @@ namespace Pulse.Modules.FireAlarm
 
         /// <summary>
         /// Compliance thresholds for the zone rules, hydrated from the machine-wide
-        /// device config during the pre-build hook. Never null — defaults apply when
+        /// device config during data hydration. Never null — defaults apply when
         /// the config has not been customised.
         /// </summary>
         public FireAlarmComplianceLimits ComplianceLimits { get; set; }
             = new FireAlarmComplianceLimits();
 
         /// <summary>
-        /// Loop EntityId → SLC address capacity, hydrated during the pre-build hook
+        /// Loop EntityId → SLC address capacity, hydrated during data hydration
         /// from the loop's assigned <see cref="Core.Settings.LoopModuleConfig"/>
         /// (preferred) or its panel's <see cref="Core.Settings.ControlPanelConfig"/>
         /// (fallback) — the same resolution the Inspector gauges use. Loops with no

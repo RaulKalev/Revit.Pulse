@@ -12,7 +12,7 @@ namespace Pulse.Revit.ExternalEvents
         /// Reference to the override service that holds the active overrides.
         /// Must be the same instance used by TemporaryOverrideHandler.
         /// </summary>
-        public Services.TemporaryOverrideService OverrideService { get; set; }
+        internal Services.TemporaryOverrideService OverrideService { get; set; }
 
         public void Execute(UIApplication app)
         {

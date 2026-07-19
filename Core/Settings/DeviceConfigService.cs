@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.CompilerServices;
 using Newtonsoft.Json;
+using Pulse.Core.Diagnostics;
 
 namespace Pulse.Core.Settings
 {
@@ -19,19 +21,38 @@ namespace Pulse.Core.Settings
             "Pulse",
             "device-config.json");
 
+        private sealed class ModuleConfigCache
+        {
+            public readonly object Gate = new object();
+            public readonly Dictionary<string, object> Values =
+                new Dictionary<string, object>(StringComparer.Ordinal);
+        }
+
+        private static readonly ConditionalWeakTable<DeviceConfigStore, ModuleConfigCache>
+            ModuleConfigCaches = new ConditionalWeakTable<DeviceConfigStore, ModuleConfigCache>();
+
+        internal static DateTime GetLastWriteTimeUtc()
+            => File.Exists(StorePath) ? File.GetLastWriteTimeUtc(StorePath) : DateTime.MinValue;
+
         /// <summary>
         /// Load the device configuration from disk.
         /// Returns an empty <see cref="DeviceConfigStore"/> if the file does not exist or cannot be read.
         /// </summary>
         public static DeviceConfigStore Load()
         {
+            using (PerformanceScope performance = PerformanceTrace.Start("Config.Device.Load"))
+            {
             try
             {
                 if (File.Exists(StorePath))
                 {
                     var json = File.ReadAllText(StorePath);
-                    return JsonConvert.DeserializeObject<DeviceConfigStore>(json)
-                           ?? new DeviceConfigStore();
+                    performance.SetCounter("bytes", json.Length);
+                    var store = DeserializeOrDefault(json);
+                    performance.SetCounter("controlPanels", store.ControlPanels?.Count ?? 0);
+                    performance.SetCounter("loopModules", store.LoopModules?.Count ?? 0);
+                    performance.SetCounter("wires", store.Wires?.Count ?? 0);
+                    return store;
                 }
             }
             catch
@@ -40,6 +61,20 @@ namespace Pulse.Core.Settings
             }
 
             return new DeviceConfigStore();
+            }
+        }
+
+        internal static DeviceConfigStore DeserializeOrDefault(string json)
+        {
+            try
+            {
+                return JsonConvert.DeserializeObject<DeviceConfigStore>(json)
+                       ?? new DeviceConfigStore();
+            }
+            catch
+            {
+                return new DeviceConfigStore();
+            }
         }
 
         /// <summary>
@@ -47,6 +82,8 @@ namespace Pulse.Core.Settings
         /// </summary>
         public static void Save(DeviceConfigStore store)
         {
+            using (PerformanceScope performance = PerformanceTrace.Start("Config.Device.Save"))
+            {
             if (store == null) throw new ArgumentNullException(nameof(store));
 
             var dir = Path.GetDirectoryName(StorePath);
@@ -54,8 +91,11 @@ namespace Pulse.Core.Settings
                 Directory.CreateDirectory(dir);
 
             var json = JsonConvert.SerializeObject(store, Formatting.Indented);
+            performance.SetCounter("bytes", json.Length);
             File.WriteAllText(StorePath, json);
+            ModuleConfigCaches.Remove(store);
             ConfigSaved?.Invoke();
+            }
         }
 
         /// <summary>
@@ -87,14 +127,46 @@ namespace Pulse.Core.Settings
             if (store == null)  throw new ArgumentNullException(nameof(store));
             if (string.IsNullOrEmpty(moduleId)) throw new ArgumentNullException(nameof(moduleId));
 
-            if (store.ModuleConfigBlobs != null &&
-                store.ModuleConfigBlobs.TryGetValue(moduleId, out var json) &&
-                !string.IsNullOrEmpty(json))
+            ModuleConfigCache cache = ModuleConfigCaches.GetOrCreateValue(store);
+            string cacheKey = moduleId + "|" + typeof(T).AssemblyQualifiedName;
+            lock (cache.Gate)
             {
-                var result = JsonConvert.DeserializeObject<T>(json);
-                return result != null ? result : new T();
+                if (cache.Values.TryGetValue(cacheKey, out object cached))
+                    return (T)cached;
+
+                T result = new T();
+                if (store.ModuleConfigBlobs != null &&
+                    store.ModuleConfigBlobs.TryGetValue(moduleId, out var json) &&
+                    !string.IsNullOrEmpty(json))
+                {
+                    T parsed = JsonConvert.DeserializeObject<T>(json);
+                    result = parsed != null ? parsed : new T();
+                }
+
+                cache.Values[cacheKey] = result;
+                return result;
             }
-            return new T();
+        }
+
+        /// <summary>Update a module blob on an already-loaded store without performing I/O.</summary>
+        public static void SetModuleConfig<T>(
+            DeviceConfigStore store,
+            string moduleId,
+            T config)
+            where T : IModuleDeviceConfig
+        {
+            if (store == null) throw new ArgumentNullException(nameof(store));
+            if (string.IsNullOrEmpty(moduleId)) throw new ArgumentNullException(nameof(moduleId));
+            if (config == null) throw new ArgumentNullException(nameof(config));
+
+            if (store.ModuleConfigBlobs == null)
+                store.ModuleConfigBlobs = new Dictionary<string, string>();
+            store.ModuleConfigBlobs[moduleId] = JsonConvert.SerializeObject(config, Formatting.Indented);
+
+            ModuleConfigCache cache = ModuleConfigCaches.GetOrCreateValue(store);
+            string cacheKey = moduleId + "|" + typeof(T).AssemblyQualifiedName;
+            lock (cache.Gate)
+                cache.Values[cacheKey] = config;
         }
 
         /// <summary>
@@ -107,10 +179,7 @@ namespace Pulse.Core.Settings
             if (config == null) throw new ArgumentNullException(nameof(config));
 
             var store = Load();
-            if (store.ModuleConfigBlobs == null)
-                store.ModuleConfigBlobs = new Dictionary<string, string>();
-
-            store.ModuleConfigBlobs[moduleId] = JsonConvert.SerializeObject(config, Formatting.Indented);
+            SetModuleConfig(store, moduleId, config);
             Save(store);
         }
     }

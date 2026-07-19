@@ -131,5 +131,46 @@ namespace Pulse.Core.Settings
         /// dependency on the FireAlarm module assembly.
         /// </summary>
         internal const string FireAlarmSubCircuitsKey = "FireAlarm.SubCircuits";
+
+        /// <summary>Create a detached snapshot safe to enqueue for asynchronous persistence.</summary>
+        public TopologyAssignmentsStore Clone()
+        {
+            return new TopologyAssignmentsStore
+            {
+                PanelAssignments = new Dictionary<string, string>(
+                    PanelAssignments ?? new Dictionary<string, string>(),
+                    System.StringComparer.OrdinalIgnoreCase),
+                LoopAssignments = new Dictionary<string, string>(
+                    LoopAssignments ?? new Dictionary<string, string>(),
+                    System.StringComparer.OrdinalIgnoreCase),
+                LoopFlipStates = new Dictionary<string, bool>(
+                    LoopFlipStates ?? new Dictionary<string, bool>(),
+                    System.StringComparer.OrdinalIgnoreCase),
+                LoopExtraLines = new Dictionary<string, int>(
+                    LoopExtraLines ?? new Dictionary<string, int>(),
+                    System.StringComparer.OrdinalIgnoreCase),
+                LevelElevationOffsets = new Dictionary<string, double>(
+                    LevelElevationOffsets ?? new Dictionary<string, double>(),
+                    System.StringComparer.OrdinalIgnoreCase),
+                LoopWireAssignments = new Dictionary<string, string>(
+                    LoopWireAssignments ?? new Dictionary<string, string>(),
+                    System.StringComparer.OrdinalIgnoreCase),
+                LoopRankOverrides = new Dictionary<string, int>(
+                    LoopRankOverrides ?? new Dictionary<string, int>(),
+                    System.StringComparer.OrdinalIgnoreCase),
+                SymbolMappings = new Dictionary<string, string>(
+                    SymbolMappings ?? new Dictionary<string, string>(),
+                    System.StringComparer.OrdinalIgnoreCase),
+                LoopWireRoutingVisible = new Dictionary<string, bool>(
+                    LoopWireRoutingVisible ?? new Dictionary<string, bool>(),
+                    System.StringComparer.OrdinalIgnoreCase),
+                SubCircuitPsuAssignments = new Dictionary<string, string>(
+                    SubCircuitPsuAssignments ?? new Dictionary<string, string>(),
+                    System.StringComparer.OrdinalIgnoreCase),
+                ModuleBlobs = new Dictionary<string, string>(
+                    ModuleBlobs ?? new Dictionary<string, string>(),
+                    System.StringComparer.Ordinal)
+            };
+        }
     }
 }

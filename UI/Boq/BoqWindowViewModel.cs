@@ -38,7 +38,7 @@ namespace Pulse.UI.Boq
         private readonly BoqSettingsService _settingsService;
 
         // Delegate used to trigger a fresh data collection from Revit
-        private readonly Action<Action<ModuleData>, Action<Exception>> _requestRefresh;
+        private readonly Action<IReadOnlyList<string>, Action<ModuleData>, Action<Exception>> _requestRefresh;
         // Delegate to fetch all parameter names for a Revit category
         private readonly Action<string, Action<IReadOnlyList<string>>, Action<Exception>> _fetchCategoryParameters;
 
@@ -194,7 +194,7 @@ namespace Pulse.UI.Boq
             BoqSettingsService settingsService,
             BoqSettings initialSettings,
             ModuleData initialData,
-            Action<Action<ModuleData>, Action<Exception>> requestRefresh,
+            Action<IReadOnlyList<string>, Action<ModuleData>, Action<Exception>> requestRefresh,
             IReadOnlyList<string> categories = null,
             Action<string, Action<IReadOnlyList<string>>, Action<Exception>> fetchCategoryParameters = null)
         {
@@ -327,6 +327,7 @@ namespace Pulse.UI.Boq
             StatusText = "Collecting data from Revit…";
 
             _requestRefresh(
+                GetRequestedRevitParameterNames(),
                 data => Application.Current?.Dispatcher?.Invoke(() =>
                 {
                     ApplyData(data);
@@ -473,6 +474,28 @@ namespace Pulse.UI.Boq
         {
             RebuildAvailableFieldKeys();
             ColumnsChanged?.Invoke(this, EventArgs.Empty);
+            ExecuteRefresh();
+        }
+
+        private IReadOnlyList<string> GetRequestedRevitParameterNames()
+        {
+            var names = new List<string>();
+            names.AddRange(_allColumns
+                .Where(column => column.IsDiscovered && column.IsVisible)
+                .Select(column => column.FieldKey));
+
+            foreach (BoqCustomColumnDefinition custom in _settings.CustomColumns
+                ?? new List<BoqCustomColumnDefinition>())
+            {
+                if (custom?.SourceKeys != null)
+                    names.AddRange(custom.SourceKeys);
+            }
+
+            return names
+                .Where(name => !string.IsNullOrWhiteSpace(name))
+                .Select(name => name.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
         }
 
         /// <summary>

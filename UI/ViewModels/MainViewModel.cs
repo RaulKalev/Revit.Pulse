@@ -8,7 +8,11 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using MaterialDesignThemes.Wpf;
 using Pulse.Core.Boq;
+using Pulse.Core.Coordination;
+using Pulse.Core.Diagnostics;
+using Pulse.Core.Logging;
 using Pulse.Core.Modules;
+using Pulse.Core.Modules.Metrics;
 using Pulse.Core.Rules;
 using Pulse.Core.Settings;
 using Pulse.Core.Graph;
@@ -38,8 +42,16 @@ namespace Pulse.UI.ViewModels
         // ── Orchestration services ───────────────────────────────────────────
         private readonly PulseAppController _appController;
         private readonly RefreshPipeline _refreshPipeline;
+        private readonly RevitRefreshCoordinator _refreshCoordinator;
         private readonly SelectionHighlightFacade _selectionFacade;
         private readonly StorageFacade _storageFacade;
+        private readonly IConfigurationSnapshotProvider _configurationSnapshots;
+        private ConfigurationSnapshot _activeRefreshConfiguration;
+        private long _standaloneRefreshRevision;
+        private long _routingRevision;
+        private bool _wireAnalysisInvalidationPending;
+        private Node _pendingTopologySelection;
+        private bool _topologySelectionUpdateQueued;
 
         // ── Feature services ─────────────────────────────────────────────────
         private readonly TopologyAssignmentsService _assignmentsService;
@@ -166,12 +178,22 @@ namespace Pulse.UI.ViewModels
         {
             if (doc == null) return;
             _storageFacade.SyncWriteTopologyAssignments(doc, _assignmentsService.Store);
+            _assignmentsService.MarkCurrentPersisted();
             _storageFacade.SyncWriteDiagramSettings(doc, Diagram.Visibility);
+        }
+
+        internal void FlushPendingAssignments()
+        {
+            _assignmentsService.FlushPending();
         }
 
         public MainViewModel(UIApplication uiApp, string initialModuleId = null)
         {
             _uiApp = uiApp ?? throw new ArgumentNullException(nameof(uiApp));
+
+            // Disabled unless PULSE_PERF_TRACE=1/true/yes is set before Revit starts.
+            PerformanceTrace.ConfigureFromEnvironment(new DebugLogger("Pulse.Performance"));
+            _configurationSnapshots = ConfigurationSnapshotProvider.Shared;
 
             // ── Initialise orchestration services ────────────────────────────
             _appController = new PulseAppController();
@@ -193,25 +215,38 @@ namespace Pulse.UI.ViewModels
             ActiveModuleName = _appController.ActiveModule.DisplayName;
             ModuleIconKind = IconForModule(_appController.ActiveModule.ModuleId);
 
-            _refreshPipeline = new RefreshPipeline();
+            _refreshPipeline = new RefreshPipeline(uiApp);
             _selectionFacade = new SelectionHighlightFacade();
-            _storageFacade = new StorageFacade();
+            _storageFacade = new StorageFacade(uiApp);
+            _refreshCoordinator = new RevitRefreshCoordinator(
+                Application.Current.Dispatcher,
+                StartRefresh,
+                ApplyLocalRefresh);
+            _refreshCoordinator.StateChanged += () =>
+            {
+                IsLoading = _refreshCoordinator.IsRunning || _refreshCoordinator.HasPending;
+                if (IsLoading)
+                    StatusText = _refreshCoordinator.IsRunning
+                        ? "Collecting data from Revit..."
+                        : "Refresh queued...";
+            };
 
             // ── Feature services ─────────────────────────────────────────
             _assignmentsService = new TopologyAssignmentsService
             {
-                SaveRequested = store => _storageFacade.SaveTopologyAssignments(store)
+                SaveRequested = (store, onSaved, onError) =>
+                    _storageFacade.SaveTopologyAssignments(store, onSaved, onError)
             };
             _scService = new FireAlarmSubCircuitService(_assignmentsService);
             _roleService = new FireAlarmDeviceRoleService(_assignmentsService);
-            _symbolOrchestrator = new SymbolMappingOrchestrator();
+            _symbolOrchestrator = new SymbolMappingOrchestrator(_configurationSnapshots);
             _diagramFeatureService = new DiagramFeatureService(_appController);
             _boqSettingsService = new BoqSettingsService(_storageFacade);
             _linesColorService = new Modules.Lighting.LightingLinesColorService(_assignmentsService);
             _deviceCatalogService = new Modules.Lighting.LightingDeviceDatabaseService();
 
             // Create child ViewModels
-            Topology  = new TopologyViewModel();
+            Topology  = new TopologyViewModel(_configurationSnapshots);
             Topology.SubCircuitService = _scService;
             Topology.LightingLinesColor = _linesColorService;
             Inspector = new InspectorViewModel();
@@ -236,7 +271,7 @@ namespace Pulse.UI.ViewModels
             Topology.LightingLinePickAssignRequested  += OnLightingLinePickAssignRequested;
             Topology.LightingLineHighlightRequested   += OnLightingLineHighlightRequested;
             Topology.LightingLineColorChangeRequested += OnLightingLineColorChangeRequested;
-            Diagram   = new DiagramViewModel();
+            Diagram   = new DiagramViewModel(_configurationSnapshots);
             Diagram.OverlayElementSelected = elementId =>
                 _selectionFacade.SelectElement(elementId);
 
@@ -266,15 +301,15 @@ namespace Pulse.UI.ViewModels
             // Guard wire-assignment wiring with capability check
             if (_appController.HasCapability(ModuleCapabilities.Wiring))
                 Topology.WireAssigned += OnTopologyWireAssigned;
+            Topology.WireAnalysisInvalidated += () =>
+                _wireAnalysisInvalidationPending = true;
 
             // PSU assignment on SubCircuit nodes — save + rebuild metrics
             Topology.PsuAssigned += OnPsuAssigned;
 
             // SubCircuit V-drop limit percentage edited by user → rebuild metrics
             Topology.VDropPctChanged += _ =>
-                Application.Current?.Dispatcher?.BeginInvoke(
-                    System.Windows.Threading.DispatcherPriority.DataBind,
-                    (Action)(() => Metrics.RebuildMetrics()));
+                RequestRefresh(RefreshReason.AssignmentsChanged | RefreshReason.ModelChanged);
 
             // Per-loop wire routing toggle (draw/clear model lines)
             Topology.WireRoutingToggled += OnWireRoutingToggled;
@@ -283,108 +318,40 @@ namespace Pulse.UI.ViewModels
             if (_appController.HasCapability(ModuleCapabilities.Diagram))
             {
                 Diagram.VisibilityChanged = () =>
+                {
                     _storageFacade.SaveDiagramSettings(Diagram.Visibility);
+                    RequestRefresh(RefreshReason.DiagramOnly);
+                };
             }
 
             // Wire topology assignment saves (panel/loop configs, flip states, etc.)
-            Action saveAssignments = () => _assignmentsService.RequestSave();
+            Action saveAssignments = () =>
+            {
+                _assignmentsService.RequestSave();
+                if (_wireAnalysisInvalidationPending)
+                {
+                    _wireAnalysisInvalidationPending = false;
+                    RebuildSharedAnalysis(wireSelectionOnly: true);
+                    Metrics.RebuildMetrics();
+                    Diagram.LoadOverlayData(
+                        _appController.CurrentData,
+                        _topologyAssignments,
+                        _configurationSnapshots.GetSnapshot().DeviceConfig);
+                }
+                else
+                {
+                    RequestRefresh(RefreshReason.AssignmentsChanged);
+                }
+            };
             Topology.AssignmentsSaveRequested = saveAssignments;
             Diagram.AssignmentsSaveRequested = saveAssignments;
-
-            // Fire Alarm pre-build hook — copies persisted SubCircuits and device-role
-            // assignments into ModuleData before the topology builder runs, so SubCircuit
-            // nodes appear in the graph and rules can resolve device roles.
-            // Also purges stale SubCircuit references to deleted Revit elements.
-            _refreshPipeline.PreBuildHook = moduleData =>
-            {
-                var fa = moduleData.GetPayload<FireAlarmPayload>();
-                if (fa == null) return;
-
-                // ── Hydrate DeviceType → role assignments ───────────────────────────────
-                foreach (var roleKvp in _roleService.Roles)
-                    fa.DeviceTypeRoles[roleKvp.Key] = roleKvp.Value;
-
-                // ── Hydrate compliance limits + per-loop address capacities ─────────────
-                try
-                {
-                    var deviceStore = DeviceConfigService.Load();
-
-                    var faDevCfg = DeviceConfigService.LoadModuleConfig<FireAlarmDeviceConfig>(deviceStore, "FireAlarm");
-                    if (faDevCfg?.ComplianceLimits != null)
-                        fa.ComplianceLimits = faDevCfg.ComplianceLimits;
-
-                    // Resolve each loop's address capacity the same way the Inspector
-                    // gauges do: the loop's own LoopModuleConfig first, then the
-                    // panel's ControlPanelConfig AddressesPerLoop as fallback.
-                    foreach (var loop in fa.Loops)
-                    {
-                        int capacity = 0;
-
-                        if (_topologyAssignments.LoopAssignments.TryGetValue(loop.DisplayName, out string loopCfgName)
-                            && !string.IsNullOrEmpty(loopCfgName))
-                        {
-                            var loopCfg = deviceStore.LoopModules.Find(m => m.Name == loopCfgName);
-                            if (loopCfg != null) capacity = loopCfg.AddressesPerLoop;
-                        }
-
-                        if (capacity <= 0)
-                        {
-                            var loopPanel = fa.Panels.Find(p => p.EntityId == loop.PanelId);
-                            if (loopPanel != null
-                                && _topologyAssignments.PanelAssignments.TryGetValue(loopPanel.DisplayName, out string panelCfgName)
-                                && !string.IsNullOrEmpty(panelCfgName))
-                            {
-                                var panelCfg = deviceStore.ControlPanels.Find(p => p.Name == panelCfgName);
-                                if (panelCfg != null) capacity = panelCfg.AddressesPerLoop;
-                            }
-                        }
-
-                        if (capacity > 0)
-                            fa.LoopAddressCapacities[loop.EntityId] = capacity;
-                    }
-                }
-                catch
-                {
-                    // Config unreadable — payload keeps its default limits and no capacities.
-                }
-
-                var subCircuits = _scService.SubCircuits;
-                if (subCircuits.Count == 0) return;
-
-                // ── Auto-purge deleted / missing devices from SubCircuits ───────────────
-                // Build the set of collected device element IDs.
-                var collectedElementIds = new System.Collections.Generic.HashSet<int>();
-                foreach (var dev in fa.Devices)
-                    if (dev.RevitElementId.HasValue)
-                        collectedElementIds.Add((int)dev.RevitElementId.Value);
-
-                // Remove any device IDs from SubCircuits that weren't collected
-                // (element was deleted from the Revit model).
-                foreach (var sc in subCircuits.Values)
-                    sc.DeviceElementIds.RemoveAll(id => !collectedElementIds.Contains(id));
-                _scService.PersistToStore();
-
-                // Auto-purge SubCircuits whose host element no longer exists.
-                var orphanHosts = new System.Collections.Generic.List<int>();
-                foreach (var sc in subCircuits.Values)
-                {
-                    if (!collectedElementIds.Contains(sc.HostElementId))
-                        orphanHosts.Add(sc.HostElementId);
-                }
-                foreach (int orphanHost in orphanHosts)
-                    _scService.PurgeSubCircuitsForHost(orphanHost);
-
-                // ── Copy SubCircuits into ModuleData for the topology builder ─────────
-                foreach (var sc in _scService.SubCircuits.Values)
-                    fa.SubCircuits.Add(sc);
-            };
 
             // Wire diagram wire-assignment writes (guarded by Wiring capability)
             if (_appController.HasCapability(ModuleCapabilities.Wiring))
                 Diagram.WireAssigned = OnDiagramWireAssigned;
 
             // Create commands
-            RefreshCommand = new RelayCommand(ExecuteRefresh, () => !IsLoading);
+            RefreshCommand = new RelayCommand(ExecuteRefresh);
             ResetOverridesCommand = new RelayCommand(ExecuteResetOverrides);
             FilterWarningsCommand = new RelayCommand(_ => ShowWarningsOnly = !ShowWarningsOnly);
             OpenSettingsCommand = new RelayCommand(ExecuteOpenSettings);
@@ -425,7 +392,7 @@ namespace Pulse.UI.ViewModels
             ActiveModuleName = _appController.ActiveModule.DisplayName;
             ModuleIconKind = IconForModule(_appController.ActiveModule.ModuleId);
             LoadInitialSettings(_uiApp.ActiveUIDocument?.Document);
-            ExecuteRefresh();
+            RequestRefresh(RefreshReason.SettingsChanged);
         }
 
         /// <summary>
@@ -434,34 +401,193 @@ namespace Pulse.UI.ViewModels
         /// </summary>
         private void ExecuteRefresh()
         {
-            if (IsLoading || _appController.ActiveModule == null) return;
+            RequestRefresh(RefreshReason.ModelChanged);
+        }
 
-            IsLoading = true;
-            StatusText = "Collecting data from Revit...";
+        private void RequestRefresh(RefreshReason reason)
+        {
+            if (_appController.ActiveModule == null) return;
+            bool cancelActive = _refreshCoordinator.IsRunning
+                && (reason & (RefreshReason.ModelChanged
+                    | RefreshReason.SettingsChanged
+                    | RefreshReason.RoutingChanged)) != 0;
+            _refreshCoordinator.Request(reason);
+            if (cancelActive)
+                _refreshPipeline.CancelActiveCoordinated();
+        }
+
+        private void ApplyLocalRefresh(RefreshReason reason)
+        {
+            if ((reason & RefreshReason.MetricsOnly) != 0
+                || (reason & RefreshReason.AssignmentsChanged) != 0)
+            {
+                RebuildSharedAnalysis();
+                Metrics.RebuildMetrics();
+            }
+
+            if ((reason & (RefreshReason.DiagramOnly | RefreshReason.AssignmentsChanged)) != 0)
+            {
+                Diagram.LoadAssignments(_topologyAssignments);
+                Diagram.LoadLevelElevationOffsets(_topologyAssignments);
+                if (_appController.CurrentData != null)
+                    Diagram.LoadOverlayData(
+                        _appController.CurrentData,
+                        _topologyAssignments,
+                        _configurationSnapshots.GetSnapshot().DeviceConfig);
+            }
+        }
+
+        private void RebuildSharedAnalysis(bool wireSelectionOnly = false)
+        {
+            ModuleData data = _appController.CurrentData;
+            if (data == null) return;
+
+            ConfigurationSnapshot configuration = _configurationSnapshots.GetSnapshot();
+            long dataRevision = data.Analysis?.Key?.DataRevision ?? 0;
+            using (PerformanceScope scope = PerformanceTrace.Start(
+                "Analysis.AssignmentsRebuild"))
+            {
+                SystemAnalysisKey key = new SystemAnalysisKey(
+                    dataRevision,
+                    _assignmentsService.LatestRevision,
+                    configuration.Revision,
+                    _routingRevision);
+                data.Analysis = wireSelectionOnly && data.Analysis != null
+                    ? SystemAnalysisSnapshotBuilder.RebuildForWireSelection(
+                        data.Analysis,
+                        data,
+                        _topologyAssignments.Clone(),
+                        configuration,
+                        key)
+                    : data.Analysis == null
+                    ? SystemAnalysisSnapshotBuilder.Build(
+                        data,
+                        _topologyAssignments.Clone(),
+                        configuration,
+                        key)
+                    : SystemAnalysisSnapshotBuilder.RebuildForAssignments(
+                        data.Analysis,
+                        data,
+                        _topologyAssignments.Clone(),
+                        configuration,
+                        key);
+                Metrics.UseAnalysisSnapshot(data.Analysis);
+                scope.SetCounter("capacitySlices", data.Analysis.CapacityByEntityId.Count);
+                scope.SetCounter("healthSlices", data.Analysis.HealthByScopeId.Count);
+            }
+        }
+
+        private void StartRefresh(RefreshRun run)
+        {
+            if (_appController.ActiveModule == null)
+            {
+                _refreshCoordinator.Fail(run.Revision, null);
+                return;
+            }
+
+            _activeRefreshConfiguration = _configurationSnapshots.GetSnapshot(
+                checkForExternalChanges: true);
 
             _refreshPipeline.Execute(
+                run.Revision,
                 _appController.ActiveModule,
                 _appController.ActiveSettings,
-                data =>
+                _activeRefreshConfiguration,
+                _topologyAssignments,
+                snapshot =>
                 {
-                    // Callback may come from Revit thread; marshal to UI thread
-                    Application.Current?.Dispatcher?.Invoke(() => OnDataCollected(data));
+                    _refreshCoordinator.Complete(
+                        run.Revision,
+                        () =>
+                        {
+                            try
+                            {
+                                OnDataCollected(snapshot);
+                            }
+                            catch (Exception ex)
+                            {
+                                StatusText = "Error applying refresh to UI: " + ex.Message;
+                            }
+                        });
                 },
                 ex =>
                 {
-                    Application.Current?.Dispatcher?.Invoke(() =>
-                    {
-                        StatusText = $"Error: {ex.Message}";
-                        IsLoading = false;
-                    });
-                });
+                    _refreshCoordinator.Fail(
+                        run.Revision,
+                        () => StatusText = $"Error: {ex.Message}");
+                },
+                () => _refreshCoordinator.Fail(run.Revision, null),
+                ParameterExtractionPlan.Create(
+                    _appController.ActiveSettings,
+                    _boqSettings),
+                assignmentRevision: _assignmentsService.LatestRevision,
+                routingRevision: _routingRevision,
+                reusableAnalysis: run.Reason == RefreshReason.RoutingChanged
+                    ? _appController.CurrentData?.Analysis
+                    : null);
         }
 
         /// <summary>
         /// Called when the module collector completes successfully.
         /// Updates the topology view, inspector, and status.
         /// </summary>
-        private void OnDataCollected(ModuleData data)
+        private void OnDataCollected(UiRefreshSnapshot snapshot)
+        {
+            using (PerformanceScope scope = PerformanceTrace.Start("UI.ApplyRefreshSnapshot"))
+            {
+                _activeRefreshConfiguration = snapshot.Configuration;
+                ApplyAssignmentCleanups(snapshot.AssignmentCleanups);
+                ModuleData data = snapshot.Data;
+                OnDataCollectedCore(data, snapshot.Configuration);
+                var fa = data?.GetPayload<FireAlarmPayload>();
+                var lg = data?.GetPayload<LightingPayload>();
+                scope.SetCounter("devices", fa?.Devices?.Count ?? lg?.Devices?.Count ?? 0);
+                scope.SetCounter("panels", fa?.Panels?.Count ?? lg?.Controllers?.Count ?? 0);
+                scope.SetCounter("loops", fa?.Loops?.Count ?? lg?.Lines?.Count ?? 0);
+                scope.SetCounter("nodes", data?.Nodes?.Count ?? 0);
+                scope.SetCounter("edges", data?.Edges?.Count ?? 0);
+            }
+        }
+
+        /// <summary>
+        /// Applies worker-computed cleanup only when the live assignment value still matches
+        /// the captured value. This prevents a completed refresh from overwriting a user edit.
+        /// </summary>
+        private void ApplyAssignmentCleanups(
+            IReadOnlyList<AssignmentCleanup> cleanups)
+        {
+            if (cleanups == null || cleanups.Count == 0) return;
+
+            bool changed = false;
+            foreach (AssignmentCleanup cleanup in cleanups)
+            {
+                string currentValue;
+                if (!_topologyAssignments.ModuleBlobs.TryGetValue(
+                        cleanup.ModuleBlobKey,
+                        out currentValue)
+                    || !string.Equals(
+                        currentValue,
+                        cleanup.ExpectedValue,
+                        StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                _topologyAssignments.ModuleBlobs[cleanup.ModuleBlobKey] =
+                    cleanup.ReplacementValue;
+                changed = true;
+            }
+
+            if (!changed) return;
+
+            _scService.OnStoreLoaded();
+            _roleService.OnStoreLoaded();
+            _assignmentsService.RequestSave();
+        }
+
+        private void OnDataCollectedCore(
+            ModuleData data,
+            ConfigurationSnapshot configuration)
         {
             _appController.OnRefreshCompleted(data);
 
@@ -483,19 +609,20 @@ namespace Pulse.UI.ViewModels
             // Capture expand state from live memory before rebuilding (disk copy may be stale).
             var previouslyExpandedIds = Topology.GetExpandedNodeIds();
             Topology.LoadAssignments(_topologyAssignments);
-            Topology.LoadFromModuleData(data);
+            Topology.LoadFromModuleData(data, configuration);
             IEnumerable<string> idsToRestore = previouslyExpandedIds.Count > 0
                 ? (IEnumerable<string>)previouslyExpandedIds
                 : UiStateService.Load().ExpandedNodeIds;
             Topology.RestoreExpandState(idsToRestore);
 
             // Update diagram levels and panels
-            var devStore = DeviceConfigService.Load();
+            var devStore = configuration.DeviceConfig;
             Inspector.DeviceStore = devStore;
             Inspector.AssignmentsStore = _topologyAssignments;
             Diagram.LoadLevels(data.Levels);
             Diagram.LoadAssignments(_topologyAssignments);
             Diagram.LoadLevelElevationOffsets(_topologyAssignments);
+            Diagram.LoadConfigurationSnapshot(configuration);
 
             // Module-specific diagram population
             var panels = fa?.Panels ?? lg?.Controllers ?? new System.Collections.Generic.List<Pulse.Core.SystemModel.Panel>();
@@ -507,7 +634,7 @@ namespace Pulse.UI.ViewModels
             Diagram.LoadOverlayData(data, _topologyAssignments, devStore);
 
             // Refresh metrics panel with the new data
-            Metrics.Refresh(data, _topologyAssignments, devStore);
+            Metrics.Refresh(data, _topologyAssignments, devStore, configuration);
 
             // Update status
             int panelCount = panels.Count;
@@ -554,7 +681,6 @@ namespace Pulse.UI.ViewModels
             // Restore wire routing lines for any loops that were visible before
             RestoreWireRoutingFromStore();
 
-            IsLoading = false;
         }
 
         /// <summary>
@@ -562,15 +688,33 @@ namespace Pulse.UI.ViewModels
         /// </summary>
         private void OnTopologyNodeSelected(Node node)
         {
+            _pendingTopologySelection = node;
+            if (_topologySelectionUpdateQueued) return;
+            _topologySelectionUpdateQueued = true;
+            Application.Current.Dispatcher.BeginInvoke(new Action(() =>
+            {
+                _topologySelectionUpdateQueued = false;
+                Node pending = _pendingTopologySelection;
+                _pendingTopologySelection = null;
+                ApplyTopologyNodeSelection(pending);
+            }), System.Windows.Threading.DispatcherPriority.Background);
+        }
+
+        private void ApplyTopologyNodeSelection(Node node)
+        {
             if (node == null)
             {
                 Inspector.Clear();
-                Metrics.LoadNode(null, _appController.CurrentData, _topologyAssignments, DeviceConfigService.Load());
+                ConfigurationSnapshot configuration = _configurationSnapshots.GetSnapshot();
+                Metrics.LoadNode(null, _appController.CurrentData, _topologyAssignments,
+                    configuration.DeviceConfig, configuration);
                 return;
             }
 
             Inspector.LoadNode(node, _appController.CurrentData);
-            Metrics.LoadNode(node, _appController.CurrentData, _topologyAssignments, DeviceConfigService.Load());
+            ConfigurationSnapshot currentConfiguration = _configurationSnapshots.GetSnapshot();
+            Metrics.LoadNode(node, _appController.CurrentData, _topologyAssignments,
+                currentConfiguration.DeviceConfig, currentConfiguration);
 
             // If the node has a Revit element, select it in the model
             if (node.RevitElementId.HasValue)
@@ -699,9 +843,12 @@ namespace Pulse.UI.ViewModels
                 _storageFacade.MigrateStorageToV2(doc);
 
                 // Parameter mappings are always loaded from local JSON (machine-wide).
-                var jsonStore = DeviceConfigService.Load();
-                if (jsonStore.ModuleSettings.TryGetValue(_appController.ActiveModule.ModuleId, out var jsonSettings))
+                var jsonStore = _configurationSnapshots.GetSnapshot().DeviceConfig;
+                if (jsonStore.ModuleSettings.TryGetValue(
+                    _appController.ActiveModule.ModuleId,
+                    out var storedSettings))
                 {
+                    var jsonSettings = storedSettings.Clone();
                     // Prune stale keys and merge in new defaults.
                     var defaults = _appController.ActiveModule.GetDefaultSettings();
                     var defaultKeySet = new HashSet<string>(
@@ -730,7 +877,7 @@ namespace Pulse.UI.ViewModels
                 _assignmentsService.Load(_storageFacade.ReadTopologyAssignments(doc));
                 _scService.OnStoreLoaded();
                 _roleService.OnStoreLoaded();
-                Inspector.DeviceStore = DeviceConfigService.Load();
+                Inspector.DeviceStore = _configurationSnapshots.GetSnapshot().DeviceConfig;
                 Inspector.AssignmentsStore = _topologyAssignments;
 
                 // Load BOQ settings
@@ -746,12 +893,14 @@ namespace Pulse.UI.ViewModels
         private void ExecuteOpenDeviceConfigurator()
         {
             var vm = new DeviceConfigViewModel();
+            bool saved = false;
+            vm.Saved += () => saved = true;
             var win = new DeviceConfiguratorWindow(vm)
             {
                 Owner = _ownerWindow
             };
             win.ShowDialog();
-            Diagram.DeviceConfigChanged?.Invoke();
+            if (saved) RequestRefresh(RefreshReason.SettingsChanged);
         }
 
         /// <summary>Open the Symbol Mapping dialog.</summary>
@@ -813,12 +962,26 @@ namespace Pulse.UI.ViewModels
                 settingsService:          _boqSettingsService,
                 initialSettings:          _boqSettings,
                 initialData:              _appController.CurrentData,
-                requestRefresh:           (onSuccess, onError) =>
+                requestRefresh:           (additionalParameters, onSuccess, onError) =>
                     _refreshPipeline.Execute(
+                        System.Threading.Interlocked.Increment(
+                            ref _standaloneRefreshRevision),
                         _appController.ActiveModule,
                         _appController.ActiveSettings,
-                        onSuccess,
-                        onError),
+                        _configurationSnapshots.GetSnapshot(
+                            checkForExternalChanges: true),
+                        _topologyAssignments,
+                        snapshot => onSuccess(snapshot.Data),
+                        onError,
+                        () => onError(new OperationCanceledException(
+                            "BOQ refresh was superseded.")),
+                        ParameterExtractionPlan.Create(
+                            _appController.ActiveSettings,
+                            _boqSettings,
+                            additionalParameters),
+                        coordinated: false,
+                        assignmentRevision: _assignmentsService.LatestRevision,
+                        routingRevision: _routingRevision),
                 categories:               _appController.ActiveSettings?.Categories?.AsReadOnly(),
                 fetchCategoryParameters:  (cat, onCompleted, onError) =>
                     _storageFacade.FetchCategoryParameters(cat, onCompleted, onError));
@@ -853,7 +1016,8 @@ namespace Pulse.UI.ViewModels
                 onComplete: fb =>
                 {
                     StatusText = fb.Message;
-                    if (fb.Success && fb.AssignedCount > 0) ExecuteRefresh();
+                    if (fb.Success && fb.AssignedCount > 0)
+                        RequestRefresh(RefreshReason.ModelChanged);
                 });
         }
 
@@ -872,7 +1036,8 @@ namespace Pulse.UI.ViewModels
                 onComplete: fb =>
                 {
                     StatusText = fb.Message;
-                    if (fb.Success && fb.AssignedCount > 0) ExecuteRefresh();
+                    if (fb.Success && fb.AssignedCount > 0)
+                        RequestRefresh(RefreshReason.ModelChanged);
                 });
         }
 
@@ -925,7 +1090,7 @@ namespace Pulse.UI.ViewModels
         /// </summary>
         private IBoqDataProvider CreateBoqDataProvider()
         {
-            var store = DeviceConfigService.Load();
+            var store = _configurationSnapshots.GetSnapshot().DeviceConfig;
             string moduleId = _appController.ActiveModule?.ModuleId;
             if (string.Equals(moduleId, "Lighting", StringComparison.OrdinalIgnoreCase))
                 return new LightingBoqDataProvider(_topologyAssignments, store);
@@ -963,7 +1128,7 @@ namespace Pulse.UI.ViewModels
                         if (count > 0)
                         {
                             StatusText = $"{label} written to Revit.";
-                            ExecuteRefresh();
+                            RequestRefresh(RefreshReason.ModelChanged);
                         }
                         else
                         {
@@ -991,7 +1156,7 @@ namespace Pulse.UI.ViewModels
                 : scNodeId;
             _scService.RenameSubCircuit(scId, newName);
             _assignmentsService.RequestSave();
-            ExecuteRefresh();
+            RequestRefresh(RefreshReason.AssignmentsChanged | RefreshReason.ModelChanged);
         }
 
         /// <summary>
@@ -1007,9 +1172,7 @@ namespace Pulse.UI.ViewModels
             var scDef = _scService.GetSubCircuit(scId);
             if (scDef != null) { scDef.VDropLimitPct = newPct; _scService.PersistToStore(); }
             _assignmentsService.RequestSave();
-            Application.Current?.Dispatcher?.BeginInvoke(
-                System.Windows.Threading.DispatcherPriority.DataBind,
-                (Action)(() => Metrics.RebuildMetrics()));
+            RequestRefresh(RefreshReason.AssignmentsChanged | RefreshReason.ModelChanged);
         }
 
         /// <summary>
@@ -1024,9 +1187,7 @@ namespace Pulse.UI.ViewModels
             var scDef = _scService.GetSubCircuit(scId);
             if (scDef != null) { scDef.CableTemperatureDegC = newTempC; _scService.PersistToStore(); }
             _assignmentsService.RequestSave();
-            Application.Current?.Dispatcher?.BeginInvoke(
-                System.Windows.Threading.DispatcherPriority.DataBind,
-                (Action)(() => Metrics.RebuildMetrics()));
+            RequestRefresh(RefreshReason.AssignmentsChanged | RefreshReason.ModelChanged);
         }
 
         /// <summary>
@@ -1041,9 +1202,7 @@ namespace Pulse.UI.ViewModels
             var scDef = _scService.GetSubCircuit(scId);
             if (scDef != null) { scDef.EolResistorOhms = newOhms; _scService.PersistToStore(); }
             _assignmentsService.RequestSave();
-            Application.Current?.Dispatcher?.BeginInvoke(
-                System.Windows.Threading.DispatcherPriority.DataBind,
-                (Action)(() => Metrics.RebuildMetrics()));
+            RequestRefresh(RefreshReason.AssignmentsChanged | RefreshReason.ModelChanged);
         }
 
         /// <summary>
@@ -1074,7 +1233,7 @@ namespace Pulse.UI.ViewModels
                     StatusText = $"'{option.Label}' added to {hostVm.Label}.";
                     hostVm.MarkSubDeviceAdded(option);
                     _assignmentsService.RequestSave();
-                    ExecuteRefresh();
+                    RequestRefresh(RefreshReason.AssignmentsChanged | RefreshReason.ModelChanged);
                 }
                 else
                 {
@@ -1122,7 +1281,7 @@ namespace Pulse.UI.ViewModels
                             StatusText = $"Sub-device '{option.Label}' → {newAddress} ({count}/3 params written). Refreshing…";
                             _pendingSubDeviceElementId = option.ElementId;
                             hostVm.MarkSubDeviceAdded(option);
-                            ExecuteRefresh();
+                            RequestRefresh(RefreshReason.ModelChanged);
                         }
                         else
                         {
@@ -1158,7 +1317,7 @@ namespace Pulse.UI.ViewModels
             {
                 StatusText = $"'{memberVm.Label}' removed from SubCircuit.";
                 _assignmentsService.RequestSave();
-                ExecuteRefresh();
+                RequestRefresh(RefreshReason.AssignmentsChanged | RefreshReason.ModelChanged);
             }
             else
             {
@@ -1207,7 +1366,7 @@ namespace Pulse.UI.ViewModels
                         {
                             StatusText = $"{intIds.Count} device(s) added to {subCircuitVm.Label}. Refreshing\u2026";
                             _assignmentsService.RequestSave();
-                            ExecuteRefresh();
+                            RequestRefresh(RefreshReason.AssignmentsChanged | RefreshReason.ModelChanged);
                         }
                         else
                         {
@@ -1306,7 +1465,7 @@ namespace Pulse.UI.ViewModels
                                         StatusText = $"Picked element → {newAddress} ({count}/3 params written). Refreshing…";
                                         _pendingSubDeviceElementId = pickedElementId;
                                         hostVm.IncrementSubDeviceCount();
-                                        ExecuteRefresh();
+                                        RequestRefresh(RefreshReason.ModelChanged);
                                     }
                                     else
                                     {
@@ -1377,7 +1536,7 @@ namespace Pulse.UI.ViewModels
                         StatusText = count > 0
                             ? $"Sub-device '{subDeviceVm.Label}' removed."
                             : "Remove failed \u2014 Loop/Address params could not be cleared.";
-                        ExecuteRefresh();
+                        RequestRefresh(RefreshReason.ModelChanged);
                     }));
                 },
                 ex =>
@@ -1418,7 +1577,7 @@ namespace Pulse.UI.ViewModels
                 _scService.CreateSubCircuit((int)rawId.Value);
                 _assignmentsService.RequestSave();
                 StatusText = "SubCircuit created. Refreshing\u2026";
-                ExecuteRefresh();
+                RequestRefresh(RefreshReason.AssignmentsChanged | RefreshReason.ModelChanged);
             }
             catch (Exception ex)
             {
@@ -1437,7 +1596,7 @@ namespace Pulse.UI.ViewModels
                 _scService.DeleteSubCircuit(subCircuitId);
                 _assignmentsService.RequestSave();
                 StatusText = "SubCircuit deleted. Refreshing\u2026";
-                ExecuteRefresh();
+                RequestRefresh(RefreshReason.AssignmentsChanged | RefreshReason.ModelChanged);
             }
             catch (Exception ex)
             {
@@ -1577,9 +1736,7 @@ namespace Pulse.UI.ViewModels
             // SubCircuit: wire is for voltage-drop calculation only — refresh metrics panel
             if (vm.NodeType == "SubCircuit")
             {
-                Application.Current?.Dispatcher?.BeginInvoke(
-                    System.Windows.Threading.DispatcherPriority.DataBind,
-                    (Action)(() => Metrics.RebuildMetrics()));
+                RequestRefresh(RefreshReason.AssignmentsChanged | RefreshReason.ModelChanged);
                 return;
             }
 
@@ -1685,8 +1842,12 @@ namespace Pulse.UI.ViewModels
                     loopKey,
                     waypoints: null,
                     clearOnly: true,
-                    onCompleted: count => Application.Current?.Dispatcher?.Invoke(() =>
-                        StatusText = $"Wire routing cleared for {loopVm.Label} ({count} lines removed)."),
+                    onCompleted: count => Application.Current?.Dispatcher?.BeginInvoke(new Action(() =>
+                    {
+                        StatusText = $"Wire routing cleared for {loopVm.Label} ({count} lines removed).";
+                        System.Threading.Interlocked.Increment(ref _routingRevision);
+                        RequestRefresh(RefreshReason.RoutingChanged);
+                    })),
                     onError: ex => Application.Current?.Dispatcher?.Invoke(() =>
                         StatusText = $"Could not clear wire routing: {ex.Message}"));
                 return;
@@ -1714,8 +1875,12 @@ namespace Pulse.UI.ViewModels
                 loopKey,
                 waypoints,
                 clearOnly: false,
-                onCompleted: count => Application.Current?.Dispatcher?.Invoke(() =>
-                    StatusText = $"Wire routing for {loopVm.Label}: {count} model line(s) drawn."),
+                onCompleted: count => Application.Current?.Dispatcher?.BeginInvoke(new Action(() =>
+                {
+                    StatusText = $"Wire routing for {loopVm.Label}: {count} model line(s) drawn.";
+                    System.Threading.Interlocked.Increment(ref _routingRevision);
+                    RequestRefresh(RefreshReason.RoutingChanged);
+                })),
                 onError: ex => Application.Current?.Dispatcher?.Invoke(() =>
                 {
                     loopVm.SetWireRoutingVisibleSilent(false);
@@ -1877,7 +2042,7 @@ namespace Pulse.UI.ViewModels
             _appController.ApplySettings(newSettings);
 
             // Auto-refresh so the new parameter mappings take effect immediately.
-            ExecuteRefresh();
+            RequestRefresh(RefreshReason.SettingsChanged);
 
             _storageFacade.SaveSettings(
                 newSettings,

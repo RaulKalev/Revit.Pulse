@@ -3,6 +3,9 @@ using System.Collections.Generic;
 using System.Linq;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
+using Pulse.Core.Coordination;
+using Pulse.Core.Diagnostics;
+using Pulse.Revit.Services;
 
 namespace Pulse.Revit.ExternalEvents
 {
@@ -15,92 +18,160 @@ namespace Pulse.Revit.ExternalEvents
     /// </summary>
     public class DrawWireRoutingHandler : IExternalEventHandler
     {
-        /// <summary>
-        /// Ordered waypoints for a single loop (in Revit internal units — feet).
-        /// Set this before raising the event.
-        /// </summary>
-        public List<(double X, double Y, double Z)> Waypoints { get; set; }
-
-        /// <summary>
-        /// Composite key identifying the loop ("panelName::loopName").
-        /// Used to name the per-loop line style subcategory.
-        /// </summary>
-        public string LoopKey { get; set; }
-
-        /// <summary>When true, only delete the lines for <see cref="LoopKey"/> without creating new ones.</summary>
-        public bool ClearOnly { get; set; }
-
-        /// <summary>Callback on success with count of lines drawn (negative = cleared).</summary>
-        public Action<int> OnCompleted { get; set; }
-
-        /// <summary>Callback on failure.</summary>
-        public Action<Exception> OnError { get; set; }
+        private readonly WireRoutingQueue _queue = new WireRoutingQueue();
+        private Action _requestNext;
 
         private const string TransactionName = "Pulse: Wire Routing";
 
         /// <summary>Prefix for per-loop line style subcategory names.</summary>
         private const string LineStylePrefix = "Pulse Wire – ";
 
+        internal bool HasPending => _queue.HasPending;
+
+        internal void ConfigureRequestNext(Action requestNext)
+        {
+            _requestNext = requestNext;
+        }
+
+        internal void Enqueue(WireRoutingRequest request)
+        {
+            _queue.Enqueue(request);
+        }
+
+        internal void RejectPending(Exception exception)
+        {
+            FailRequests(_queue.Drain().Requests, exception);
+        }
+
         public void Execute(UIApplication app)
         {
+            WireRoutingBatch batch = _queue.Drain();
+            if (batch.Requests.Count == 0)
+                return;
+
+            IReadOnlyList<WireRoutingRequest> failureTargets = batch.Requests;
+            PerformanceScope performance = PerformanceTrace.Start(
+                null,
+                "Routing.Wire.Batch");
+            performance.SetCounter("requests", batch.Requests.Count);
+            performance.SetCounter("coalescedLoops", batch.Operations.Count);
             try
             {
-                var doc = app.ActiveUIDocument?.Document;
+                Document doc = app.ActiveUIDocument?.Document;
                 if (doc == null)
                 {
-                    OnError?.Invoke(new InvalidOperationException("No active Revit document."));
+                    FailRequests(batch.Requests, new InvalidOperationException(
+                        "No active Revit document."));
                     return;
                 }
 
-                if (string.IsNullOrEmpty(LoopKey))
+                WireRoutingRequestPartition partition = batch.PartitionForDocument(
+                    RevitDocumentIdentity.From(doc));
+                performance.SetCounter("matchingRequests", partition.Matching.Count);
+                performance.SetCounter("rejectedDocuments", partition.Rejected.Count);
+                foreach (WireRoutingRequest request in partition.Rejected)
                 {
-                    OnError?.Invoke(new InvalidOperationException("LoopKey must be set."));
-                    return;
+                    InvokeError(request, new InvalidOperationException(
+                        "The active Revit document changed before wire routing executed."));
                 }
 
-                // Revit prohibits  \ : { } [ ] ; < > ? ` ~  in category names.
-                string safeKey = LoopKey
-                    .Replace("::", " - ")
-                    .Replace("\\", "_").Replace(":", "_")
-                    .Replace("{", "_").Replace("}", "_")
-                    .Replace("[", "_").Replace("]", "_")
-                    .Replace(";", "_").Replace("<", "_")
-                    .Replace(">", "_").Replace("?", "_")
-                    .Replace("`", "_").Replace("~", "_");
-                string subCatName = LineStylePrefix + safeKey;
+                var validRequests = new List<WireRoutingRequest>();
+                foreach (WireRoutingRequest request in partition.Matching)
+                {
+                    if (string.IsNullOrEmpty(request.LoopKey))
+                        InvokeError(request, new InvalidOperationException("LoopKey must be set."));
+                    else
+                        validRequests.Add(request);
+                }
+                if (validRequests.Count == 0)
+                    return;
+
+                failureTargets = validRequests;
+                var executionBatch = new WireRoutingBatch(validRequests);
+                var results = new Dictionary<string, int>(StringComparer.Ordinal);
+                performance.SetCounter("executedLoops", executionBatch.Operations.Count);
+                performance.SetCounter("transactions", 1);
 
                 using (var tx = new Transaction(doc, TransactionName))
                 {
                     tx.Start();
-
-                    // 1. Delete existing lines for this loop.
-                    int deleted = DeleteLinesBySubcategory(doc, subCatName);
-
-                    if (ClearOnly || Waypoints == null || Waypoints.Count < 2)
-                    {
-                        tx.Commit();
-                        OnCompleted?.Invoke(deleted > 0 ? -deleted : 0);
-                        return;
-                    }
-
-                    // 2. Resolve or create the per-loop line style.
-                    GraphicsStyle lineStyle = GetOrCreateLineStyle(doc, subCatName);
-
-                    // 3. Draw Manhattan-routed model lines.
-                    int linesDrawn = 0;
-                    for (int i = 1; i < Waypoints.Count; i++)
-                    {
-                        linesDrawn += DrawManhattanSegment(doc, Waypoints[i - 1], Waypoints[i], lineStyle);
-                    }
-
+                    foreach (WireRoutingRequest request in executionBatch.Operations)
+                        results[request.LoopKey] = ApplyRequest(doc, request);
                     tx.Commit();
-                    OnCompleted?.Invoke(linesDrawn);
                 }
+
+                foreach (WireRoutingRequest request in validRequests)
+                    InvokeCompleted(request, results[request.LoopKey]);
             }
             catch (Exception ex)
             {
-                OnError?.Invoke(ex);
+                FailRequests(failureTargets, ex);
             }
+            finally
+            {
+                performance.Dispose();
+                if (_queue.HasPending)
+                    _requestNext?.Invoke();
+            }
+        }
+
+        private static int ApplyRequest(Document doc, WireRoutingRequest request)
+        {
+            string safeKey = request.LoopKey
+                .Replace("::", " - ")
+                .Replace("\\", "_").Replace(":", "_")
+                .Replace("{", "_").Replace("}", "_")
+                .Replace("[", "_").Replace("]", "_")
+                .Replace(";", "_").Replace("<", "_")
+                .Replace(">", "_").Replace("?", "_")
+                .Replace("`", "_").Replace("~", "_");
+            string subCatName = LineStylePrefix + safeKey;
+
+            int deleted = DeleteLinesBySubcategory(doc, subCatName);
+            if (request.ClearOnly || request.Waypoints.Count < 2)
+                return deleted > 0 ? -deleted : 0;
+
+            GraphicsStyle lineStyle = GetOrCreateLineStyle(doc, subCatName);
+            int linesDrawn = 0;
+            for (int index = 1; index < request.Waypoints.Count; index++)
+            {
+                WireRoutingPoint from = request.Waypoints[index - 1];
+                WireRoutingPoint to = request.Waypoints[index];
+                linesDrawn += DrawManhattanSegment(
+                    doc,
+                    (from.X, from.Y, from.Z),
+                    (to.X, to.Y, to.Z),
+                    lineStyle);
+            }
+            return linesDrawn;
+        }
+
+        private static void InvokeCompleted(WireRoutingRequest request, int count)
+        {
+            try { request.OnCompleted?.Invoke(count); }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(
+                    $"[Pulse] Wire-routing callback failed: {ex.Message}");
+            }
+        }
+
+        private static void InvokeError(WireRoutingRequest request, Exception exception)
+        {
+            try { request.OnError?.Invoke(exception); }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(
+                    $"[Pulse] Wire-routing error callback failed: {ex.Message}");
+            }
+        }
+
+        private static void FailRequests(
+            IEnumerable<WireRoutingRequest> requests,
+            Exception exception)
+        {
+            foreach (WireRoutingRequest request in requests)
+                InvokeError(request, exception);
         }
 
         // ── Drawing helpers ─────────────────────────────────────────────────

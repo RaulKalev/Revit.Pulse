@@ -569,7 +569,7 @@ namespace Pulse.UI.ViewModels
             foreach (var ps in store.PaperSizes)
                 PaperSizes.Add(new PaperSizeConfigViewModel(ps));
 
-            var faConfig = DeviceConfigService.LoadModuleConfig<FireAlarmDeviceConfig>("FireAlarm");
+            var faConfig = DeviceConfigService.LoadModuleConfig<FireAlarmDeviceConfig>(store, "FireAlarm");
             foreach (var psu in faConfig.PsuUnits)
                 PsuUnits.Add(new PsuConfigViewModel(psu));
 
@@ -696,14 +696,14 @@ namespace Pulse.UI.ViewModels
             foreach (var vm in PaperSizes)
                 store.PaperSizes.Add(vm.ToModel());
 
-            DeviceConfigService.Save(store);
-
-            // Save PSU units into the FireAlarm module config blob
-            var faConfig = DeviceConfigService.LoadModuleConfig<FireAlarmDeviceConfig>("FireAlarm");
+            // Update PSU units in the same store so one save publishes one coherent revision.
+            var faConfig = DeviceConfigService.LoadModuleConfig<FireAlarmDeviceConfig>(store, "FireAlarm");
             faConfig.PsuUnits.Clear();
             foreach (var vm in PsuUnits)
                 faConfig.PsuUnits.Add(vm.ToModel());
-            DeviceConfigService.SaveModuleConfig("FireAlarm", faConfig);
+            DeviceConfigService.SetModuleConfig(store, "FireAlarm", faConfig);
+
+            DeviceConfigService.Save(store);
 
             Saved?.Invoke();
         }

@@ -42,18 +42,20 @@ namespace Pulse.UI.ViewModels
             for (int i = 0; i < sorted.Count; i++)
             {
                 var level     = sorted[i];
+                LevelState lineState = vm.GetLineState(level.Name);
                 string above  = level.Name;
                 string below  = (i > 0) ? sorted[i - 1].Name : null;
 
-                bool lineVis      = vm.GetLineState(level.Name) == LevelState.Visible;
+                bool lineVis      = lineState == LevelState.Visible;
                 bool textAboveVis = vm.GetTextAboveState(level.Name) == LevelState.Visible;
                 bool textBelowVis = below != null
-                                    && vm.GetTextBelowState(level.Name) == LevelState.Visible;
+                                    && vm.GetTextBelowState(below) == LevelState.Visible;
 
                 anchors.Add(new LevelAnchor(
                     level.Name, level.Elevation,
                     lineVis, textAboveVis, textBelowVis,
-                    above, below));
+                    above, below,
+                    includedInLayout: lineState != LevelState.Deleted));
             }
 
             return anchors;
@@ -118,6 +120,33 @@ namespace Pulse.UI.ViewModels
             var result = new List<DiagramOverlay>();
             ModuleData data = vm.OverlayData;
             if (data == null) return result;
+
+            if (vm.AnalysisSnapshot != null)
+            {
+                foreach (AnalysisOverlay overlay in vm.AnalysisSnapshot.Overlays)
+                {
+                    OverlayKind kind = string.Equals(
+                        overlay.Kind,
+                        "CapacityGauge",
+                        System.StringComparison.Ordinal)
+                        ? OverlayKind.CapacityGauge
+                        : string.Equals(
+                            overlay.Kind,
+                            "Info",
+                            System.StringComparison.Ordinal)
+                            ? OverlayKind.Info
+                            : OverlayKind.Warning;
+                    result.Add(new DiagramOverlay(
+                        kind,
+                        overlay.TargetKey,
+                        overlay.Message,
+                        overlay.Count,
+                        overlay.Severity,
+                        overlay.RevitElementId,
+                        overlay.Fraction));
+                }
+                return result;
+            }
 
             var nodeIndex = data.Nodes.ToDictionary(n => n.Id, System.StringComparer.OrdinalIgnoreCase);
             var parentByChild = data.Edges

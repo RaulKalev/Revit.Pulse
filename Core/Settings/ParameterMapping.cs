@@ -37,6 +37,14 @@ namespace Pulse.Core.Settings
             IsRequired = isRequired;
         }
 
+        public ParameterMapping Clone() => new ParameterMapping
+        {
+            LogicalName = LogicalName,
+            RevitParameterName = RevitParameterName,
+            IsRequired = IsRequired,
+            DefaultRevitParameterName = DefaultRevitParameterName
+        };
+
         public override string ToString() => $"{LogicalName} -> {RevitParameterName}";
     }
 }

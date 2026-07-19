@@ -14,19 +14,19 @@ namespace Pulse.Revit.ExternalEvents
     public class AssignToLineHandler : IExternalEventHandler
     {
         /// <summary>Name of the Revit parameter that stores the line identifier (e.g. "Dali siin").</summary>
-        public string LineParamName { get; set; }
+        internal string LineParamName { get; set; }
 
         /// <summary>Value to write to <see cref="LineParamName"/> (e.g. "1").</summary>
-        public string LineName { get; set; }
+        internal string LineName { get; set; }
 
         /// <summary>Name of the Revit parameter that stores the controller name (e.g. "Dali kontroller").</summary>
-        public string ControllerParamName { get; set; }
+        internal string ControllerParamName { get; set; }
 
         /// <summary>Value to write to <see cref="ControllerParamName"/> (e.g. "DALI-1").</summary>
-        public string ControllerName { get; set; }
+        internal string ControllerName { get; set; }
 
         /// <summary>Invoked on the UI thread after the write completes (success or partial).</summary>
-        public Action<AssignLineFeedback> OnComplete { get; set; }
+        internal Action<AssignLineFeedback> OnComplete { get; set; }
 
         public void Execute(UIApplication app)
         {

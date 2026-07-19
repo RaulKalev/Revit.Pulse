@@ -1,7 +1,9 @@
 using System;
 using Autodesk.Revit.UI;
+using Pulse.Core.Diagnostics;
 using Pulse.Core.Modules;
 using Pulse.Core.Settings;
+using Pulse.Core.Modules.Metrics;
 
 namespace Pulse.Revit.ExternalEvents
 {
@@ -12,38 +14,52 @@ namespace Pulse.Revit.ExternalEvents
     public class CollectDevicesHandler : IExternalEventHandler
     {
         /// <summary>The module collector to use.</summary>
-        public IModuleCollector Collector { get; set; }
+        internal IModuleCollector Collector { get; set; }
 
         /// <summary>The module settings (categories + parameter mapping).</summary>
-        public ModuleSettings Settings { get; set; }
+        internal ModuleSettings Settings { get; set; }
 
-        /// <summary>The topology builder to use after collection.</summary>
-        public ITopologyBuilder TopologyBuilder { get; set; }
+        /// <summary>Deduplicated parameter projection for this refresh.</summary>
+        internal ParameterExtractionPlan ExtractionPlan { get; set; }
 
-        /// <summary>The rule pack to evaluate after building topology.</summary>
-        public IRulePack RulePack { get; set; }
+        /// <summary>Document captured when the immutable refresh request was accepted.</summary>
+        internal string ExpectedDocumentIdentity { get; set; }
 
-        /// <summary>
-        /// Optional callback invoked after collection but before the topology build.
-        /// Use this to inject supplemental data into <see cref="ModuleData"/> (e.g. SubCircuits
-        /// from ExtensibleStorage) without changing the <see cref="ITopologyBuilder"/> interface.
-        /// Safe to leave null — no-op when absent.
-        /// </summary>
-        public Action<ModuleData> PreBuildHook { get; set; }
+        /// <summary>Client revision copied into the detached extraction result.</summary>
+        internal long RefreshRevision { get; set; }
+
+        /// <summary>Read-only configuration captured before raising the external event.</summary>
+        internal ConfigurationSnapshot Configuration { get; set; }
+
+        /// <summary>Detached assignments captured before raising the external event.</summary>
+        internal TopologyAssignmentsStore Assignments { get; set; }
+
+        /// <summary>Revision tuple for the shared analysis snapshot.</summary>
+        internal SystemAnalysisKey AnalysisKey { get; set; }
+        internal SystemAnalysisSnapshot ReusableAnalysis { get; set; }
 
         /// <summary>
         /// Callback invoked on the UI thread after collection completes.
         /// Receives the populated ModuleData.
         /// </summary>
-        public Action<ModuleData> OnCompleted { get; set; }
+        internal Action<RevitExtractionResult> OnCompleted { get; set; }
 
         /// <summary>
         /// Callback invoked if collection fails.
         /// </summary>
-        public Action<Exception> OnError { get; set; }
+        internal Action<Exception> OnError { get; set; }
+
+        /// <summary>Performance correlation supplied by <see cref="Services.RefreshPipeline"/>.</summary>
+        internal PerformanceSession PerformanceSession { get; set; }
+
+        /// <summary>Measures time between ExternalEvent.Raise and handler execution.</summary>
+        internal PerformanceScope ExternalEventWaitScope { get; set; } = PerformanceScope.Disabled;
 
         public void Execute(UIApplication app)
         {
+            ExternalEventWaitScope.Dispose();
+
+            using (PerformanceTrace.UseSession(PerformanceSession))
             try
             {
                 var doc = app.ActiveUIDocument?.Document;
@@ -53,32 +69,70 @@ namespace Pulse.Revit.ExternalEvents
                     return;
                 }
 
+                if (!string.IsNullOrEmpty(ExpectedDocumentIdentity)
+                    && !string.Equals(
+                        ExpectedDocumentIdentity,
+                        Services.RevitDocumentIdentity.From(doc),
+                        StringComparison.Ordinal))
+                {
+                    OnError?.Invoke(new InvalidOperationException(
+                        "The active Revit document changed before the refresh executed."));
+                    return;
+                }
+
                 // Create the Revit collector context
-                var context = new Services.RevitCollectorService(doc);
+                ParameterExtractionPlan extractionPlan = ExtractionPlan
+                    ?? ParameterExtractionPlan.Create(Settings);
+                var context = new Services.RevitCollectorService(
+                    doc,
+                    PerformanceSession,
+                    extractionPlan);
 
                 // Run the module collector
-                ModuleData data = Collector.Collect(context, Settings);
-
-                // Optional pre-build injection (e.g. SubCircuits from ExtensibleStorage)
-                PreBuildHook?.Invoke(data);
-
-                // Build topology graph
-                TopologyBuilder?.Build(data);
-
-                // Run rules
-                RulePack?.Evaluate(data);
+                ModuleData data;
+                using (PerformanceScope scope = PerformanceTrace.Start("Refresh.RevitExtraction"))
+                {
+                    if (scope.IsEnabled)
+                    {
+                        scope.SetCounter("categories", Settings?.GetDistinctCategories()?.Count ?? 0);
+                        scope.SetCounter("requestedParameters", extractionPlan.Count);
+                    }
+                    data = Collector.Collect(context, Settings);
+                    context.WritePerformanceCounters(scope);
+                }
 
                 // Collect project levels for the diagram
-                var levels = context.GetLevels();
-                data.Levels.AddRange(levels);
+                using (PerformanceScope scope = PerformanceTrace.Start("Refresh.LevelCollection"))
+                {
+                    var levels = context.GetLevels();
+                    data.Levels.AddRange(levels);
+                    scope.SetCounter("levels", levels.Count);
+                }
 
-                // Return results to the UI
-                OnCompleted?.Invoke(data);
+                // Return only detached DTOs. Topology and rule work continues off-thread.
+                OnCompleted?.Invoke(new RevitExtractionResult(
+                    RefreshRevision,
+                    data,
+                    Configuration,
+                    Assignments,
+                    AnalysisKey,
+                    ReusableAnalysis));
             }
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"[Pulse] CollectDevicesHandler error: {ex.Message}");
                 OnError?.Invoke(ex);
+            }
+            finally
+            {
+                ExternalEventWaitScope = PerformanceScope.Disabled;
+                PerformanceSession = null;
+                ExtractionPlan = null;
+                ExpectedDocumentIdentity = null;
+                Configuration = null;
+                Assignments = null;
+                AnalysisKey = null;
+                ReusableAnalysis = null;
             }
         }
 

@@ -30,6 +30,7 @@ namespace Pulse.Modules.FireAlarm.Metrics
             if (data == null) return string.Empty;
             var fa = data.GetPayload<FireAlarmPayload>();
             if (fa == null) return string.Empty;
+            SystemAnalysisSnapshot analysis = data.Analysis;
 
             var sb = new StringBuilder();
 
@@ -61,17 +62,34 @@ namespace Pulse.Modules.FireAlarm.Metrics
                     var cfg = deviceStore.ControlPanels.FirstOrDefault(c => c.Name == panelConfigName);
                     if (cfg != null)
                     {
+                        CapacityMetrics sharedCapacity = null;
+                        analysis?.CapacityByEntityId.TryGetValue(
+                            panel.EntityId,
+                            out sharedCapacity);
                         int loopCount = Math.Max(panel.Loops.Count, 1);
-                        int addrMax   = cfg.MaxAddresses > 0 ? cfg.MaxAddresses : cfg.AddressesPerLoop * loopCount;
-                        double maMax  = cfg.MaxMaPerLoop * loopCount;
-                        int addrUsed  = panel.Loops.Sum(l => l.Devices.Count);
-                        double maUsed = panel.Loops.Sum(l => l.Devices.Sum(d => d.CurrentDraw ?? 0));
+                        int addrMax = sharedCapacity?.AddressesMax
+                            ?? (cfg.MaxAddresses > 0
+                                ? cfg.MaxAddresses
+                                : cfg.AddressesPerLoop * loopCount);
+                        double maMax = sharedCapacity?.MaMax ?? cfg.MaxMaPerLoop * loopCount;
+                        int addrUsed = sharedCapacity?.AddressesUsed
+                            ?? panel.Loops.Sum(l => l.Devices.Count);
+                        double maUsed = sharedCapacity?.MaUsed
+                            ?? panel.Loops.Sum(l => l.Devices.Sum(d => d.CurrentDraw ?? 0));
 
                         sb.AppendLine($"  Addresses: {addrUsed} / {addrMax} ({(addrMax > 0 ? Math.Round((double)addrUsed / addrMax * 100) : 0)}%)");
                         sb.AppendLine($"  mA load:   {Math.Round(maUsed)} / {Math.Round(maMax)} mA ({(maMax > 0 ? Math.Round(maUsed / maMax * 100) : 0)}%)");
 
                         // Battery / PSU
-                        var batMetrics = SystemMetricsCalculator.ComputePanelBatteryMetrics(panel, fa, cfg);
+                        BatteryMetrics batMetrics;
+                        if (analysis == null
+                            || !analysis.BatteryByPanelId.TryGetValue(
+                                panel.EntityId,
+                                out batMetrics))
+                        {
+                            batMetrics = SystemMetricsCalculator.ComputePanelBatteryMetrics(
+                                panel, fa, cfg);
+                        }
                         if (batMetrics != null)
                         {
                             sb.AppendLine($"  Battery ({batMetrics.StandardSummary}):");
@@ -92,14 +110,18 @@ namespace Pulse.Modules.FireAlarm.Metrics
 
                 foreach (var loop in panel.Loops)
                 {
-                    AppendLoop(sb, loop, assignments, deviceStore, data, panel);
+                    AppendLoop(sb, loop, assignments, deviceStore, data, panel, analysis);
                 }
 
                 // Distribution for this panel
                 var panelDevices = panel.Loops.SelectMany(l => l.Devices).ToList();
                 if (panelDevices.Count > 0)
                 {
-                    AppendDistribution(sb, panelDevices, "  ");
+                    AppendDistribution(
+                        sb,
+                        analysis?.GetDistribution(panel.EntityId)
+                            ?? SystemMetricsCalculator.ComputeDistribution(panelDevices),
+                        "  ");
                 }
 
                 sb.AppendLine();
@@ -107,11 +129,13 @@ namespace Pulse.Modules.FireAlarm.Metrics
 
             // Health warnings
             sb.AppendLine("Health Issues:");
-            var issues = SystemMetricsCalculator.ComputeHealthIssues(data);
+            IReadOnlyList<HealthIssueItem> issues = analysis != null
+                ? analysis.GetHealth(SystemAnalysisSnapshot.SystemScopeId)
+                : SystemMetricsCalculator.ComputeHealthIssues(data);
             bool hasIssues = false;
             foreach (var issue in issues)
             {
-                if (issue.Count > 0)
+                if (issue.Count > 0 || issue.Status != HealthStatus.Ok)
                 {
                     hasIssues = true;
                     sb.AppendLine($"  - [{issue.Status.ToString().ToUpperInvariant()}] {issue.Description}: {issue.Count} occurrence(s)");
@@ -119,15 +143,17 @@ namespace Pulse.Modules.FireAlarm.Metrics
             }
 
             // Battery / PSU health issues
-            var batteryIssues = SystemMetricsCalculator.ComputeBatteryHealthIssues(data, assignments, deviceStore);
-            foreach (var issue in batteryIssues.Where(i => i.Status != Core.Modules.Metrics.HealthStatus.Ok))
+            var batteryIssues = analysis == null
+                ? SystemMetricsCalculator.ComputeBatteryHealthIssues(data, assignments, deviceStore)
+                : new List<HealthIssueItem>();
+            foreach (var issue in batteryIssues.Where(i => i.Status != HealthStatus.Ok))
             {
                 hasIssues = true;
                 sb.AppendLine($"  - [{issue.Status.ToString().ToUpperInvariant()}] {issue.Description}");
             }
 
             // Loop balance warnings (per panel)
-            foreach (var panel in fa.Panels)
+            foreach (var panel in analysis == null ? fa.Panels : new List<Panel>())
             {
                 foreach (var issue in SystemMetricsCalculator.ComputeLoopBalanceHealthIssues(
                     panel, assignments, deviceStore))
@@ -160,12 +186,20 @@ namespace Pulse.Modules.FireAlarm.Metrics
             TopologyAssignmentsStore assignments,
             DeviceConfigStore deviceStore,
             ModuleData data,
-            Panel parentPanel)
+            Panel parentPanel,
+            SystemAnalysisSnapshot analysis)
         {
             sb.AppendLine($"  Loop: {loop.DisplayName}");
             sb.AppendLine($"    Devices: {loop.Devices.Count}");
 
-            if (assignments.LoopAssignments.TryGetValue(loop.DisplayName, out string loopConfig)
+            CapacityMetrics sharedCapacity = null;
+            analysis?.CapacityByEntityId.TryGetValue(loop.EntityId, out sharedCapacity);
+            if (sharedCapacity != null)
+            {
+                sb.AppendLine($"    Addresses: {sharedCapacity.AddressesUsed} / {sharedCapacity.AddressesMax} ({Math.Round(sharedCapacity.AddressFraction * 100)}%)");
+                sb.AppendLine($"    mA load:   {Math.Round(sharedCapacity.MaUsed)} / {Math.Round(sharedCapacity.MaMax)} mA ({Math.Round(sharedCapacity.MaFraction * 100)}%)");
+            }
+            else if (assignments.LoopAssignments.TryGetValue(loop.DisplayName, out string loopConfig)
                 && !string.IsNullOrEmpty(loopConfig))
             {
                 var cfg = deviceStore.LoopModules.FirstOrDefault(m => m.Name == loopConfig);
@@ -181,8 +215,19 @@ namespace Pulse.Modules.FireAlarm.Metrics
             // Cable length
             try
             {
-                var cable = CableLengthCalculator.Calculate(loop, parentPanel);
-                sb.AppendLine($"    Cable length: {cable.TotalLengthMetres:F1} m");
+                CablingMetrics sharedCabling;
+                if (analysis != null
+                    && analysis.CablingByScopeId.TryGetValue(
+                        loop.EntityId,
+                        out sharedCabling))
+                {
+                    sb.AppendLine($"    Cable length: {sharedCabling.TotalLengthMetres:F1} m");
+                }
+                else
+                {
+                    var cable = CableLengthCalculator.Calculate(loop, parentPanel);
+                    sb.AppendLine($"    Cable length: {cable.TotalLengthMetres:F1} m");
+                }
             }
             catch { /* skip if routing fails */ }
 
@@ -206,7 +251,11 @@ namespace Pulse.Modules.FireAlarm.Metrics
             }
 
             // Distribution for this loop
-            AppendDistribution(sb, loop.Devices, "    ");
+            AppendDistribution(
+                sb,
+                analysis?.GetDistribution(loop.EntityId)
+                    ?? SystemMetricsCalculator.ComputeDistribution(loop.Devices),
+                "    ");
 
             sb.AppendLine();
         }
@@ -214,9 +263,18 @@ namespace Pulse.Modules.FireAlarm.Metrics
         private static void AppendDistribution(StringBuilder sb, IEnumerable<AddressableDevice> devices, string indent)
         {
             var groups = SystemMetricsCalculator.ComputeDistribution(devices);
-            if (groups.Count == 0) return;
+            AppendDistribution(sb, groups, indent);
+        }
+
+        private static void AppendDistribution(
+            StringBuilder sb,
+            IEnumerable<DistributionGroup> groups,
+            string indent)
+        {
+            var groupList = (groups ?? Enumerable.Empty<DistributionGroup>()).ToList();
+            if (groupList.Count == 0) return;
             sb.AppendLine($"{indent}Distribution:");
-            foreach (var g in groups)
+            foreach (var g in groupList)
                 sb.AppendLine($"{indent}  {g.Name}: {g.Count}");
         }
     }

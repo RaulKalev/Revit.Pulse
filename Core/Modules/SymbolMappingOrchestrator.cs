@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Pulse.Core.Settings;
 
 namespace Pulse.Core.Modules
@@ -14,6 +15,7 @@ namespace Pulse.Core.Modules
     public sealed class SymbolMappingOrchestrator
     {
         private List<CustomSymbolDefinition> _symbolLibrary;
+        private readonly IConfigurationSnapshotProvider _configurationSnapshots;
 
         /// <summary>Current in-memory symbol library (never null).</summary>
         public IReadOnlyList<CustomSymbolDefinition> Library => _symbolLibrary;
@@ -23,9 +25,14 @@ namespace Pulse.Core.Modules
         /// </summary>
         internal List<CustomSymbolDefinition> MutableLibrary => _symbolLibrary;
 
-        public SymbolMappingOrchestrator()
+        public SymbolMappingOrchestrator(
+            IConfigurationSnapshotProvider configurationSnapshots = null)
         {
-            _symbolLibrary = CustomSymbolLibraryService.Load();
+            _configurationSnapshots = configurationSnapshots
+                ?? ConfigurationSnapshotProvider.Shared;
+            _symbolLibrary = _configurationSnapshots.GetSnapshot().CustomSymbols
+                .Select(symbol => symbol.Clone())
+                .ToList();
         }
 
         /// <summary>

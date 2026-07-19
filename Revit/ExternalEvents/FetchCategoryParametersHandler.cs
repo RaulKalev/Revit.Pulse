@@ -15,13 +15,13 @@ namespace Pulse.Revit.ExternalEvents
     public class FetchCategoryParametersHandler : IExternalEventHandler
     {
         /// <summary>Revit category name to scan (e.g. "Fire Alarm Devices").</summary>
-        public string CategoryName { get; set; }
+        internal string CategoryName { get; set; }
 
         /// <summary>Invoked on the UI thread with the sorted list of discovered parameter names.</summary>
-        public Action<IReadOnlyList<string>> OnCompleted { get; set; }
+        internal Action<IReadOnlyList<string>> OnCompleted { get; set; }
 
         /// <summary>Invoked on the UI thread if the scan fails.</summary>
-        public Action<Exception> OnError { get; set; }
+        internal Action<Exception> OnError { get; set; }
 
         public void Execute(UIApplication app)
         {

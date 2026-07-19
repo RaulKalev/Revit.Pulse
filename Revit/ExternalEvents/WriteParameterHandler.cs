@@ -1,8 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
+using Pulse.Core.Coordination;
+using Pulse.Core.Diagnostics;
+using Pulse.Revit.Services;
 
 namespace Pulse.Revit.ExternalEvents
 {
@@ -12,43 +16,74 @@ namespace Pulse.Revit.ExternalEvents
     /// </summary>
     public class WriteParameterHandler : IExternalEventHandler
     {
-        /// <summary>
-        /// List of writes to perform: (elementId, parameterName, value).
-        /// Set this before raising the event.
-        /// </summary>
-        public List<(long ElementId, string ParameterName, string Value)> Writes { get; set; }
+        private readonly ParameterWriteQueue _queue = new ParameterWriteQueue();
+        private Action _requestNext;
 
-        /// <summary>Callback invoked (on the UI thread) after a successful write.</summary>
-        public Action<int> OnCompleted { get; set; }
+        internal bool HasPending => _queue.HasPending;
 
-        /// <summary>Callback invoked if the write fails.</summary>
-        public Action<Exception> OnError { get; set; }
+        internal void ConfigureRequestNext(Action requestNext)
+        {
+            _requestNext = requestNext;
+        }
+
+        public void Enqueue(ParameterWriteRequest request)
+        {
+            _queue.Enqueue(request);
+        }
+
+        internal void RejectPending(Exception exception)
+        {
+            FailAll(_queue.Drain(), exception);
+        }
 
         public void Execute(UIApplication app)
         {
+            ParameterWriteBatch batch = _queue.Drain();
+            if (batch.Requests.Count == 0)
+                return;
+            IReadOnlyList<ParameterWriteRequest> failureTargets = batch.Requests;
+            PerformanceScope performance = PerformanceTrace.Start(
+                null,
+                "Storage.ParameterWrite.Batch");
+            performance.SetCounter("requests", batch.Requests.Count);
+            performance.SetCounter("coalescedWrites", batch.Writes.Count);
+
             try
             {
                 var doc = app.ActiveUIDocument?.Document;
                 if (doc == null)
                 {
-                    OnError?.Invoke(new InvalidOperationException("No active Revit document."));
+                    FailAll(batch, new InvalidOperationException("No active Revit document."));
                     return;
                 }
 
-                if (Writes == null || Writes.Count == 0)
+                string activeIdentity = RevitDocumentIdentity.From(doc);
+                ParameterWriteRequestPartition partition =
+                    batch.PartitionForDocument(activeIdentity);
+                performance.SetCounter("matchingRequests", partition.Matching.Count);
+                performance.SetCounter("rejectedDocuments", partition.Rejected.Count);
+                foreach (ParameterWriteRequest request in partition.Rejected)
                 {
-                    OnCompleted?.Invoke(0);
-                    return;
+                    InvokeError(request, new InvalidOperationException(
+                        "The active Revit document changed before the parameter write executed."));
                 }
 
-                int count = 0;
+                if (partition.Matching.Count == 0)
+                    return;
+
+                failureTargets = partition.Matching;
+                var matchingBatch = new ParameterWriteBatchForExecution(partition.Matching);
+                performance.SetCounter("executedWrites", matchingBatch.Writes.Count);
+                performance.SetCounter("transactions", 1);
+
+                var successfulKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 using (var tx = new Transaction(doc, "Pulse: Write Config Parameter"))
                 {
                     tx.Start();
 
-                    foreach (var (elementId, paramName, value) in Writes)
+                    foreach (ParameterWrite write in matchingBatch.Writes)
                     {
-                        var element = doc.GetElement(new ElementId(elementId));
+                        var element = doc.GetElement(new ElementId(write.ElementId));
                         if (element == null) continue;
 
                         // Try instance parameter first, then the element type.
@@ -56,9 +91,9 @@ namespace Pulse.Revit.ExternalEvents
                         // return a type parameter that appears writable but whose Set()
                         // has no effect when called via the instance — the type element
                         // must be used directly for true type parameters.
-                        if (TryWriteParam(element, paramName, value))
+                        if (TryWriteParam(element, write.ParameterName, write.Value))
                         {
-                            count++;
+                            successfulKeys.Add(GetKey(write));
                             continue;
                         }
 
@@ -68,19 +103,33 @@ namespace Pulse.Revit.ExternalEvents
                         var typeElem = doc.GetElement(typeId);
                         if (typeElem == null) continue;
 
-                        if (TryWriteParam(typeElem, paramName, value))
-                            count++;
+                        if (TryWriteParam(typeElem, write.ParameterName, write.Value))
+                            successfulKeys.Add(GetKey(write));
                     }
 
                     tx.Commit();
                 }
+                performance.SetCounter("successfulWrites", successfulKeys.Count);
 
-                OnCompleted?.Invoke(count);
+                foreach (ParameterWriteRequest request in partition.Matching)
+                {
+                    int count = request.Writes
+                        .Select(GetKey)
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .Count(successfulKeys.Contains);
+                    InvokeCompleted(request, count);
+                }
             }
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"[Pulse] WriteParameterHandler error: {ex.Message}");
-                OnError?.Invoke(ex);
+                FailRequests(failureTargets, ex);
+            }
+            finally
+            {
+                performance.Dispose();
+                if (_queue.HasPending)
+                    _requestNext?.Invoke();
             }
         }
 
@@ -117,6 +166,57 @@ namespace Pulse.Revit.ExternalEvents
 
                 default:
                     return false;
+            }
+        }
+
+        private static string GetKey(ParameterWrite write)
+        {
+            return write.ElementId + "\u001f" + write.ParameterName;
+        }
+
+        private static void InvokeCompleted(ParameterWriteRequest request, int count)
+        {
+            try { request.OnCompleted?.Invoke(count); }
+            catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"[Pulse] Parameter callback failed: {ex.Message}"); }
+        }
+
+        private static void InvokeError(ParameterWriteRequest request, Exception exception)
+        {
+            try { request.OnError?.Invoke(exception); }
+            catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"[Pulse] Parameter error callback failed: {ex.Message}"); }
+        }
+
+        private static void FailAll(ParameterWriteBatch batch, Exception exception)
+        {
+            FailRequests(batch.Requests, exception);
+        }
+
+        private static void FailRequests(
+            IEnumerable<ParameterWriteRequest> requests,
+            Exception exception)
+        {
+            foreach (ParameterWriteRequest request in requests)
+                InvokeError(request, exception);
+        }
+
+        private sealed class ParameterWriteBatchForExecution
+        {
+            public IReadOnlyList<ParameterWrite> Writes { get; }
+
+            public ParameterWriteBatchForExecution(IReadOnlyList<ParameterWriteRequest> requests)
+            {
+                var latest = new Dictionary<string, ParameterWrite>(StringComparer.OrdinalIgnoreCase);
+                var order = new List<string>();
+                foreach (ParameterWriteRequest request in requests)
+                {
+                    foreach (ParameterWrite write in request.Writes)
+                    {
+                        string key = GetKey(write);
+                        if (!latest.ContainsKey(key)) order.Add(key);
+                        latest[key] = write;
+                    }
+                }
+                Writes = order.Select(key => latest[key]).ToList();
             }
         }
     }

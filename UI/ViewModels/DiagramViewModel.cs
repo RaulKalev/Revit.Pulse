@@ -2,8 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
+using Pulse.Core.Diagnostics;
 using Pulse.Core.Graph.Canvas;
 using Pulse.Core.Modules;
+using Pulse.Core.Modules.Metrics;
 using Pulse.Core.Settings;
 using Pulse.Core.SystemModel;
 using Pulse.Modules.FireAlarm;
@@ -83,6 +85,15 @@ namespace Pulse.UI.ViewModels
     /// </summary>
     public class DiagramViewModel : ViewModelBase
     {
+        private readonly IConfigurationSnapshotProvider _configurationSnapshots;
+        private ConfigurationSnapshot _configurationSnapshot;
+
+        public DiagramViewModel(IConfigurationSnapshotProvider configurationSnapshots = null)
+        {
+            _configurationSnapshots = configurationSnapshots
+                ?? ConfigurationSnapshotProvider.Shared;
+        }
+
         // ── Scene graph snapshot ─────────────────────────────────────────
 
         /// <summary>
@@ -94,15 +105,38 @@ namespace Pulse.UI.ViewModels
         internal ModuleData OverlayData { get; private set; }
         internal TopologyAssignmentsStore OverlayAssignments { get; private set; }
         internal DeviceConfigStore OverlayDeviceStore { get; private set; }
+        internal SystemAnalysisSnapshot AnalysisSnapshot { get; private set; }
 
         /// <summary>Raised when a clickable diagram overlay targets a Revit element.</summary>
         public Action<long> OverlayElementSelected { get; set; }
 
+        public void LoadConfigurationSnapshot(ConfigurationSnapshot snapshot)
+        {
+            _configurationSnapshot = snapshot ?? _configurationSnapshots.GetSnapshot();
+        }
+
+        private ConfigurationSnapshot GetCurrentConfigurationSnapshot()
+        {
+            ConfigurationSnapshot latest = _configurationSnapshots.GetSnapshot();
+            if (_configurationSnapshot == null
+                || latest.Revision != _configurationSnapshot.Revision)
+                _configurationSnapshot = latest;
+            return _configurationSnapshot;
+        }
+
         /// <summary>Rebuild the scene graph from current state.</summary>
         private void RebuildScene()
         {
-            Scene = DiagramSceneBuilder.Build(this);
-            OnPropertyChanged(nameof(Scene));
+            using (PerformanceScope scope = PerformanceTrace.Start("Diagram.SceneBuild"))
+            {
+                Scene = DiagramSceneBuilder.Build(this);
+                scope.SetCounter("levels", Scene.Levels.Count);
+                scope.SetCounter("panels", Scene.Panels.Count);
+                scope.SetCounter("overlays", Scene.Overlays.Count);
+                if (scope.IsEnabled)
+                    scope.SetCounter("loops", Scene.Panels.Sum(p => p.Loops.Count));
+                OnPropertyChanged(nameof(Scene));
+            }
         }
 
         /// <summary>
@@ -117,6 +151,7 @@ namespace Pulse.UI.ViewModels
             OverlayData = data;
             OverlayAssignments = assignments;
             OverlayDeviceStore = deviceStore;
+            AnalysisSnapshot = data?.Analysis;
             RebuildScene();
         }
 
@@ -419,9 +454,6 @@ namespace Pulse.UI.ViewModels
         /// <summary>Raised after FlipSelectedLoop() so the diagram redraws.</summary>
         public Action FlipStateChanged { get; set; }
 
-        /// <summary>Raised after the DeviceConfigurator is closed so the diagram redraws with new config.</summary>
-        public Action DeviceConfigChanged { get; set; }
-
         // LoadFlipStates is handled by LoadAssignments.
 
         /// <summary>True when the given loop should be drawn on the right side of its panel.</summary>
@@ -574,7 +606,7 @@ namespace Pulse.UI.ViewModels
         /// <summary>Returns the names of all defined wire types from the config store.</summary>
         public IReadOnlyList<string> GetAvailableWireNames()
         {
-            var store = DeviceConfigService.Load();
+            var store = GetCurrentConfigurationSnapshot().DeviceConfig;
             var names = new List<string>();
             if (store.Wires != null)
                 foreach (var w in store.Wires)
@@ -592,7 +624,7 @@ namespace Pulse.UI.ViewModels
             string wireName = GetLoopWire(panelName, loopName);
             if (string.IsNullOrEmpty(wireName)) return null;
 
-            var store = DeviceConfigService.Load();
+            var store = GetCurrentConfigurationSnapshot().DeviceConfig;
             if (store.Wires == null) return null;
 
             foreach (var w in store.Wires)

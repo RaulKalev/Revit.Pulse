@@ -11,14 +11,14 @@ namespace Pulse.Revit.ExternalEvents
     public class SelectElementHandler : IExternalEventHandler
     {
         /// <summary>The primary ElementId to select.</summary>
-        public long ElementIdToSelect { get; set; }
+        internal long ElementIdToSelect { get; set; }
 
         /// <summary>
         /// Additional ElementIds to include in the zoom bounding box.
         /// Only elements visible in the active view are included.
         /// The primary element is always zoomed to regardless.
         /// </summary>
-        public IList<long> ContextIds { get; set; }
+        internal IList<long> ContextIds { get; set; }
 
         public void Execute(UIApplication app)
         {

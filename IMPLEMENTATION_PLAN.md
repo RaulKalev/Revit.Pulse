@@ -5,6 +5,9 @@
 > turns the prioritised proposals into concrete, ordered work items with file-level
 > designs and acceptance criteria. Tick the checkboxes as items ship and mirror
 > status back into PulseProposals.md.
+>
+> Runtime performance and responsiveness work is tracked separately in
+> [PERFORMANCE_IMPLEMENTATION_PLAN.md](PERFORMANCE_IMPLEMENTATION_PLAN.md).
 
 **Sequencing logic:** Phase 1 deepens the validation engine (Pulse's core value),
 Phase 2 makes outputs shareable deliverables, Phase 3 locks in correctness with

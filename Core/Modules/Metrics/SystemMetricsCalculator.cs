@@ -294,11 +294,34 @@ namespace Pulse.Core.Modules.Metrics
             TopologyAssignmentsStore assignments,
             DeviceConfigStore deviceStore)
         {
-            var result = new List<HealthIssueItem>();
-            if (data == null || assignments == null || deviceStore == null) return result;
+            return ComputeSubCircuitVoltageDropResults(data, assignments, deviceStore)
+                .SelectMany(item => item.Issues)
+                .ToList();
+        }
 
-            foreach (var sc in data.GetPayload<Pulse.Modules.FireAlarm.FireAlarmPayload>()?.SubCircuits
-                              ?? System.Linq.Enumerable.Empty<SubCircuit>())
+        /// <summary>
+        /// Computes reusable voltage-drop values and their derived findings once per SubCircuit.
+        /// </summary>
+        public static List<SubCircuitVoltageDropResult> ComputeSubCircuitVoltageDropResults(
+            ModuleData data,
+            TopologyAssignmentsStore assignments,
+            DeviceConfigStore deviceStore)
+        {
+            return ComputeSubCircuitVoltageDropResults(
+                data,
+                data?.GetPayload<FireAlarmPayload>()?.SubCircuits,
+                deviceStore);
+        }
+
+        public static List<SubCircuitVoltageDropResult> ComputeSubCircuitVoltageDropResults(
+            ModuleData data,
+            IEnumerable<SubCircuit> subCircuits,
+            DeviceConfigStore deviceStore)
+        {
+            var results = new List<SubCircuitVoltageDropResult>();
+            if (data == null || subCircuits == null || deviceStore == null) return results;
+
+            foreach (var sc in subCircuits)
             {
                 // Must have a wire type assigned
                 if (string.IsNullOrEmpty(sc.WireTypeKey)) continue;
@@ -341,9 +364,14 @@ namespace Pulse.Core.Modules.Metrics
 
                 // ── V-drop: distributed per-segment when distance data exists,
                 //    otherwise worst-case (all load at far end) — same as the gauge.
-                double vDrop = ComputeDistributedVDrop(node, rPerMetre)
-                               ?? (maAlarm / 1000.0) * 2.0 * rPerMetre * cableLengthMetres;
+                double? distributedDrop = ComputeDistributedVDrop(node, rPerMetre);
+                double vDrop = distributedDrop
+                    ?? (maAlarm / 1000.0) * 2.0 * rPerMetre * cableLengthMetres;
                 double endVoltage = nomVolts - vDrop;
+                double vDropLimitV = sc.VDropLimitPct > 0
+                    ? nomVolts * (sc.VDropLimitPct / 100.0)
+                    : 0;
+                var issues = new List<HealthIssueItem>();
 
                 var affectedIds = sc.DeviceElementIds != null && sc.DeviceElementIds.Count > 0
                     ? sc.DeviceElementIds.Select(i => (long)i).ToList()
@@ -352,11 +380,9 @@ namespace Pulse.Core.Modules.Metrics
                 // ── Check 1: user-editable V-drop limit (% of nominal voltage) ──
                 if (sc.VDropLimitPct > 0)
                 {
-                    double vDropLimitV = nomVolts * (sc.VDropLimitPct / 100.0);
-
                     if (vDrop > vDropLimitV)
                     {
-                        result.Add(new HealthIssueItem
+                        issues.Add(new HealthIssueItem
                         {
                             RuleName    = "SubCircuitVDropLimit",
                             Description = $"NAC \"{sc.Name ?? sc.Id}\" V-drop {vDrop:F1} V exceeds the " +
@@ -369,7 +395,7 @@ namespace Pulse.Core.Modules.Metrics
                     }
                     else if (vDrop >= vDropLimitV * MetricsThresholds.WarningFraction)
                     {
-                        result.Add(new HealthIssueItem
+                        issues.Add(new HealthIssueItem
                         {
                             RuleName    = "SubCircuitVDropLimit",
                             Description = $"NAC \"{sc.Name ?? sc.Id}\" V-drop {vDrop:F1} V is approaching the " +
@@ -384,7 +410,7 @@ namespace Pulse.Core.Modules.Metrics
                 // ── Check 2: minimum device voltage at end of circuit ──
                 if (endVoltage < sc.MinDeviceVoltageV)
                 {
-                    result.Add(new HealthIssueItem
+                    issues.Add(new HealthIssueItem
                     {
                         RuleName    = "SubCircuitLowVoltage",
                         Description = $"NAC \"{sc.Name ?? sc.Id}\" end-of-line voltage " +
@@ -395,9 +421,19 @@ namespace Pulse.Core.Modules.Metrics
                         AffectedElementIds = affectedIds,
                     });
                 }
+
+                results.Add(new SubCircuitVoltageDropResult(
+                    sc.Id,
+                    cableLengthMetres,
+                    maAlarm,
+                    nomVolts,
+                    vDrop,
+                    vDropLimitV,
+                    distributedDrop.HasValue,
+                    issues.AsReadOnly()));
             }
 
-            return result;
+            return results;
         }
 
         /// <summary>

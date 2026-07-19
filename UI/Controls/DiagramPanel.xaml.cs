@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Specialized;
+using System.ComponentModel;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
@@ -12,6 +13,8 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 using MaterialDesignThemes.Wpf;
 using Microsoft.Win32;
+using Pulse.Core.Diagnostics;
+using Pulse.Core.Graph.Canvas;
 using Pulse.Core.Modules;
 using Pulse.Core.Settings;
 using Pulse.UI.Services;
@@ -63,6 +66,10 @@ namespace Pulse.UI.Controls
         private double _drawRange;
         private double _drawDrawH;
         private double _drawOriginY;
+        private double _pendingMoveElevation;
+        private double? _pendingDragY;
+        private bool _dragRenderScheduled;
+        private string _hoverHitId;
 
         // Popup target: level name + kind ("line" | "text-above" | "text-below")
         private string _popupTargetLevel;
@@ -73,9 +80,25 @@ namespace Pulse.UI.Controls
             new Dictionary<string, FrameworkElement>();
         private FrameworkElement _selectedVisual;
         private Brush            _selectedOriginalBrush;
+        private string           _highlightKey;
 
-        // Custom symbol library (loaded once per VM change)
-        private List<CustomSymbolDefinition> _symbolLibrary;
+        // ── Retained renderer ─────────────────────────────────────────────
+        // The legacy renderer remains available as a temporary parity fallback.
+        private static readonly bool UseLegacyRenderer = false;
+        private readonly DiagramLayoutEngine _layoutEngine = new DiagramLayoutEngine();
+        private readonly DiagramVisualHost _visualHost = new DiagramVisualHost();
+        private DiagramLayoutSnapshot _layoutSnapshot;
+        private DispatcherOperation _scheduledRender;
+        private DiagramDirtyLayers _pendingDirtyLayers = DiagramDirtyLayers.None;
+
+        private readonly IConfigurationSnapshotProvider _configurationSnapshots =
+            ConfigurationSnapshotProvider.Shared;
+        private bool _configurationSubscribed;
+        private bool _suppressPaperSelection;
+
+        // Session snapshots used by every redraw until a save/external change invalidates them.
+        private IReadOnlyList<CustomSymbolDefinition> _symbolLibrary;
+        private DeviceConfigStore _deviceStore = new DeviceConfigStore();
 
         // Canvas drawing settings (loaded from disk, editable via popup)
         private DiagramCanvasSettings _canvasSettings = new DiagramCanvasSettings();
@@ -130,28 +153,51 @@ namespace Pulse.UI.Controls
         {
             InitializeComponent();
             DataContextChanged += OnDataContextChanged;
-            Loaded   += (_, __) => { ApplyState(); LoadPaperSizes(); };
-            Unloaded += (_, __) => DeviceConfigService.ConfigSaved -= OnDeviceConfigSaved;
-            DeviceConfigService.ConfigSaved += OnDeviceConfigSaved;
+            Loaded += OnLoaded;
+            Unloaded += OnUnloaded;
 
             // Apply the zoom transform group to the canvas once on construction.
             var tg = new TransformGroup();
             tg.Children.Add(_zoomST);
             tg.Children.Add(_zoomTT);
             DiagramCanvas.RenderTransform = tg;
+            DiagramCanvas.Children.Add(_visualHost);
             LevelPopup.Closed += (_, __) => ClearHighlight();
             LoopPopup.Closed  += (_, __) =>
             {
                 if (_currentVm != null) _currentVm.SelectedLoopKey = null;
-                // Don't call DrawLevels here — FlipStateChanged/AddLine already triggers it.
-                // Only redraw if no action was taken (plain close/dismiss).
-                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, (System.Action)DrawLevels);
+                UpdateSelectionLayer();
             };
             PanelPopup.Closed += (_, __) =>
             {
                 _selectedPanelName = null;
-                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, (System.Action)DrawLevels);
+                UpdateSelectionLayer();
             };
+        }
+
+        private void OnLoaded(object sender, RoutedEventArgs e)
+        {
+            if (!_configurationSubscribed)
+            {
+                _configurationSnapshots.SnapshotChanged += OnConfigurationSnapshotChanged;
+                _configurationSubscribed = true;
+            }
+
+            ApplyConfigurationSnapshot();
+            ApplyState();
+            LoadPaperSizes();
+        }
+
+        private void OnUnloaded(object sender, RoutedEventArgs e)
+        {
+            if (_dragRenderScheduled)
+            {
+                CompositionTarget.Rendering -= OnDragCompositionFrame;
+                _dragRenderScheduled = false;
+            }
+            if (!_configurationSubscribed) return;
+            _configurationSnapshots.SnapshotChanged -= OnConfigurationSnapshotChanged;
+            _configurationSubscribed = false;
         }
 
         // ── Toggle ────────────────────────────────────────────────────────
@@ -235,7 +281,7 @@ namespace Pulse.UI.Controls
                         if (!_isExpanded)
                             ApplyCollapsedVisuals();
                         else
-                            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, (System.Action)DrawLevels);
+                            ScheduleFullRender();
                     };
                     cd.BeginAnimation(ColumnDefinition.WidthProperty, anim);
                     return;
@@ -247,7 +293,7 @@ namespace Pulse.UI.Controls
             if (_isExpanded)
             {
                 ApplyExpandedVisuals();
-                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, (System.Action)DrawLevels);
+                ScheduleFullRender();
             }
             else
             {
@@ -331,37 +377,53 @@ namespace Pulse.UI.Controls
         {
             if (_currentVm != null)
             {
-                _currentVm.Levels.CollectionChanged  -= OnLevelsChanged;
-                _currentVm.Panels.CollectionChanged  -= OnLevelsChanged;
+                _currentVm.PropertyChanged            -= OnDiagramViewModelPropertyChanged;
                 _currentVm.FlipStateChanged           = null;
-                _currentVm.DeviceConfigChanged        = null;
             }
 
             _currentVm = DataContext as DiagramViewModel;
 
             if (_currentVm != null)
             {
-                _currentVm.Levels.CollectionChanged  += OnLevelsChanged;
-                _currentVm.Panels.CollectionChanged  += OnLevelsChanged;
-                _currentVm.FlipStateChanged           = () => Dispatcher.BeginInvoke(
-                    DispatcherPriority.Loaded, (System.Action)DrawLevels);
-                _currentVm.DeviceConfigChanged        = () => Dispatcher.BeginInvoke(
-                    DispatcherPriority.Loaded, (System.Action)(() => { LoadPaperSizes(); DrawLevels(); }));
+                _currentVm.PropertyChanged            += OnDiagramViewModelPropertyChanged;
+                _currentVm.FlipStateChanged           = ScheduleFullRender;
             }
 
-            // Refresh symbol library whenever the data context changes
-            _symbolLibrary = CustomSymbolLibraryService.Load();
-            _canvasSettings = DiagramCanvasSettingsService.Load();
+            ApplyConfigurationSnapshot();
 
-            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, (System.Action)DrawLevels);
+            ScheduleFullRender();
         }
 
         private void OnLevelsChanged(object sender, NotifyCollectionChangedEventArgs e)
-            => Dispatcher.BeginInvoke(DispatcherPriority.Loaded, (System.Action)DrawLevels);
+            => ScheduleFullRender();
 
-        private void OnDeviceConfigSaved()
-            => Dispatcher.BeginInvoke(DispatcherPriority.Loaded,
-                (System.Action)(() => { LoadPaperSizes(); DrawLevels(); }));
+        private void OnDiagramViewModelPropertyChanged(object sender, PropertyChangedEventArgs e)
+        {
+            if (string.Equals(e.PropertyName, nameof(DiagramViewModel.Scene), StringComparison.Ordinal))
+                ScheduleFullRender();
+        }
+
+        private void ApplyConfigurationSnapshot()
+        {
+            ConfigurationSnapshot snapshot = _configurationSnapshots.GetSnapshot();
+            _symbolLibrary = snapshot.CustomSymbols;
+            _canvasSettings = snapshot.DiagramCanvas;
+            _deviceStore = snapshot.DeviceConfig;
+        }
+
+        private void OnConfigurationSnapshotChanged(
+            object sender,
+            ConfigurationSnapshotChangedEventArgs e)
+        {
+            if ((e.Kind & ConfigurationSnapshotKind.All) == 0) return;
+
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, (System.Action)(() =>
+            {
+                ApplyConfigurationSnapshot();
+                LoadPaperSizes();
+                ScheduleFullRender();
+            }));
+        }
 
         // ── SizeChanged ───────────────────────────────────────────────────
         // Intentionally NOT redrawing on resize — layout is fixed once drawn
@@ -445,14 +507,128 @@ namespace Pulse.UI.Controls
 
         private void DrawLevels()
         {
+            if (!UseLegacyRenderer)
+            {
+                RenderRetainedDiagram(DiagramDirtyLayers.All);
+                return;
+            }
+
+            using (PerformanceScope scope = PerformanceTrace.Start("Diagram.Render"))
+            {
+                DrawLevelsCore();
+                scope.SetCounter("uiElements", DiagramCanvas.Children.Count);
+                scope.SetCounter("diagramPrimitives", DiagramCanvas.Children.Count);
+                scope.SetCounter("indexedVisuals", _visualElements.Count);
+                scope.SetCounter("levels", _currentVm?.Levels?.Count ?? 0);
+                scope.SetCounter("panels", _currentVm?.Panels?.Count ?? 0);
+                if (scope.IsEnabled)
+                    scope.SetCounter("hitTestElements", DiagramCanvas.Children
+                        .OfType<UIElement>()
+                        .Count(element => element.IsHitTestVisible));
+            }
+        }
+
+        private void ScheduleFullRender()
+            => ScheduleRender(DiagramDirtyLayers.All);
+
+        private void ScheduleRender(DiagramDirtyLayers dirtyLayers)
+        {
+            _pendingDirtyLayers |= dirtyLayers;
+            if (_scheduledRender != null
+                && _scheduledRender.Status == DispatcherOperationStatus.Pending)
+                return;
+
+            _scheduledRender = Dispatcher.BeginInvoke(DispatcherPriority.Loaded,
+                new System.Action(() =>
+                {
+                    DiagramDirtyLayers pending = _pendingDirtyLayers;
+                    _pendingDirtyLayers = DiagramDirtyLayers.None;
+                    _scheduledRender = null;
+                    RenderRetainedDiagram(pending);
+                }));
+        }
+
+        private void RenderRetainedDiagram(DiagramDirtyLayers dirtyLayers)
+        {
+            using (PerformanceScope scope = PerformanceTrace.Start("Diagram.Render"))
+            {
+                if (_currentVm == null || DiagramContent.ActualWidth < 1 || DiagramContent.ActualHeight < 1)
+                {
+                    _layoutSnapshot = null;
+                    _visualHost.SetSnapshot(null, DiagramDirtyLayers.All);
+                    return;
+                }
+
+                using (PerformanceScope layoutScope = PerformanceTrace.Start("Diagram.Layout"))
+                {
+                    var request = new DiagramLayoutRequest(
+                        _currentVm.Scene,
+                        _canvasSettings,
+                        _deviceStore?.PaperSizes,
+                        _symbolLibrary,
+                        DiagramContent.ActualWidth,
+                        DiagramContent.ActualHeight);
+                    _layoutSnapshot = _layoutEngine.Build(request);
+                    layoutScope.SetCounter("primitives", _layoutSnapshot.PrimitiveCount);
+                    layoutScope.SetCounter("hitRegions", _layoutSnapshot.HitRegions.Count);
+                }
+
+                if (!DiagramCanvas.Children.Contains(_visualHost))
+                    DiagramCanvas.Children.Add(_visualHost);
+                Canvas.SetLeft(_visualHost, 0);
+                Canvas.SetTop(_visualHost, 0);
+                Panel.SetZIndex(_visualHost, 0);
+                DiagramCanvas.Width = _layoutSnapshot.Width;
+                DiagramCanvas.Height = _layoutSnapshot.Height;
+                _visualHost.SetSnapshot(_layoutSnapshot,
+                    dirtyLayers & ~DiagramDirtyLayers.Selection);
+                UpdateSelectionLayer();
+
+                _loopSideGroupsCache.Clear();
+                foreach (KeyValuePair<string, IReadOnlyList<string>> pair in _layoutSnapshot.LoopSideGroups)
+                    _loopSideGroupsCache[pair.Key] = pair.Value.ToList();
+
+                _hasPaper = _layoutSnapshot.PaperBounds.HasValue;
+                if (_hasPaper)
+                {
+                    DiagramRect paper = _layoutSnapshot.PaperBounds.Value;
+                    _paperLeft = paper.X;
+                    _paperTop = paper.Y;
+                    _paperW = paper.Width;
+                    _paperH = paper.Height;
+                }
+                _drawMinElev = _layoutSnapshot.MinimumElevation;
+                _drawRange = _layoutSnapshot.ElevationRange;
+                _drawDrawH = _layoutSnapshot.DrawHeight;
+                _drawOriginY = _layoutSnapshot.DrawTop;
+                UpdateRestoreButton();
+
+                scope.SetCounter("uiElements", 1);
+                scope.SetCounter("diagramPrimitives", _layoutSnapshot.PrimitiveCount);
+                scope.SetCounter("indexedVisuals", _visualHost.VisualLayerCount);
+                scope.SetCounter("hitTestElements", _layoutSnapshot.HitRegions.Count);
+                scope.SetCounter("levels", _currentVm.Scene.Levels.Count);
+                scope.SetCounter("panels", _currentVm.Scene.Panels.Count);
+            }
+        }
+
+        private void UpdateSelectionLayer()
+        {
+            if (UseLegacyRenderer || _visualHost == null) return;
+            using (PerformanceScope scope = PerformanceTrace.Start("Diagram.SelectionRender"))
+            {
+                _visualHost.UpdateSelection(_selectedPanelName,
+                    _currentVm?.SelectedLoopKey, _highlightKey);
+                scope.SetCounter("baseVisuals", _visualHost.VisualLayerCount - 1);
+                scope.SetCounter("selectionVisuals", 1);
+            }
+        }
+
+        private void DrawLevelsCore()
+        {
             ClearHighlight();
             _visualElements.Clear();
             DiagramCanvas.Children.Clear();
-
-            // Reload symbol library and canvas settings on each draw so that changes
-            // made since the last refresh (new symbols, mapping edits) are always reflected.
-            _symbolLibrary  = CustomSymbolLibraryService.Load();
-            _canvasSettings = DiagramCanvasSettingsService.Load();
 
             if (_currentVm == null || _currentVm.Levels.Count == 0) return;
 
@@ -485,10 +661,9 @@ namespace Pulse.UI.Controls
             // The paper fits the viewport at fitFactor preserving aspect ratio.
             // All content (level lines, panels, devices) is confined to the paper's inner margin.
             const double paperPad  = 10.0;
-            var paperStore = DeviceConfigService.Load();
             var selPaper   = string.IsNullOrEmpty(_canvasSettings.SelectedPaperSizeId)
                                  ? null
-                                 : paperStore.PaperSizes
+                                 : _deviceStore.PaperSizes
                                              .FirstOrDefault(p => p.Id == _canvasSettings.SelectedPaperSizeId);
             bool   hasPaper      = selPaper != null && selPaper.WidthMm > 0 && selPaper.HeightMm > 0;
             _hasPaper = hasPaper;
@@ -1774,15 +1949,40 @@ namespace Pulse.UI.Controls
 
             if (_currentVm == null) return;
 
-            var tag = (e.OriginalSource as FrameworkElement)?.Tag as string;
+            DiagramHitRegion retainedHit = UseLegacyRenderer || _layoutSnapshot == null
+                ? null
+                : _visualHost.HitTestRegion(e.GetPosition(_visualHost));
+            var tag = retainedHit?.ActionKey
+                ?? (e.OriginalSource as FrameworkElement)?.Tag as string;
             if (string.IsNullOrEmpty(tag)) return;
+
+            // ── Overlay click → select the corresponding Revit element ───
+            if (tag.StartsWith("overlay::", StringComparison.Ordinal))
+            {
+                if (retainedHit?.RevitElementId != null)
+                    _currentVm.SelectOverlayElement(retainedHit.RevitElementId.Value);
+                e.Handled = true;
+                return;
+            }
+
+            // ── Panel click → selection layer + editor popup ─────────────
+            if (tag.StartsWith("panel::", StringComparison.Ordinal))
+            {
+                _selectedPanelName = tag.Substring(7);
+                UpdateSelectionLayer();
+                DiagramRect bounds = retainedHit?.Bounds ?? default(DiagramRect);
+                ShowPanelEditPopup(_selectedPanelName,
+                    bounds.X + bounds.Width / 2, bounds.Y);
+                e.Handled = true;
+                return;
+            }
 
             // ── Loop wire click → show loop popup ─────────────────────────
             if (tag.StartsWith("loop::", StringComparison.Ordinal))
             {
                 _popupLoopKey = tag.Substring(6); // "panelName::loopName"
                 _currentVm.SelectedLoopKey = _popupLoopKey;
-                DrawLevels();
+                UpdateSelectionLayer();
 
                 int dbl2      = _popupLoopKey.IndexOf("::", StringComparison.Ordinal);
                 string pName  = dbl2 >= 0 ? _popupLoopKey.Substring(0, dbl2)  : _popupLoopKey;
@@ -1865,9 +2065,12 @@ namespace Pulse.UI.Controls
             _popupTargetLevel = tag.Substring(0, sep);
             _popupTargetKind  = tag.Substring(sep + 1); // "line" | "text-above" | "text-below"
 
-            // Highlight the clicked element
-            if (_visualElements.TryGetValue(tag, out var visual))
+            // Highlight the clicked element without rebuilding base layout.
+            _highlightKey = tag;
+            if (UseLegacyRenderer && _visualElements.TryGetValue(tag, out var visual))
                 HighlightElement(visual);
+            else
+                UpdateSelectionLayer();
 
             var state = GetStateForKind(_popupTargetLevel, _popupTargetKind);
             ConfigurePopup(_popupTargetLevel, _popupTargetKind, state);
@@ -1898,13 +2101,19 @@ namespace Pulse.UI.Controls
 
         private void ClearHighlight()
         {
-            if (_selectedVisual == null) return;
+            _highlightKey = null;
+            if (_selectedVisual == null)
+            {
+                UpdateSelectionLayer();
+                return;
+            }
             if (_selectedVisual is Line ln)
                 ln.Stroke          = _selectedOriginalBrush;
             else if (_selectedVisual is TextBlock tb)
                 tb.Foreground      = _selectedOriginalBrush;
             _selectedVisual        = null;
             _selectedOriginalBrush = null;
+            UpdateSelectionLayer();
         }
 
         private LevelState GetStateForKind(string levelName, string kind)
@@ -2089,7 +2298,6 @@ namespace Pulse.UI.Controls
             };
             DiagramCanvasSettingsService.Save(_canvasSettings);
             PanelPopup.IsOpen = false;
-            DrawLevels();
         }
 
         private static StackPanel MakeButtonContent(PackIconKind iconKind, string label)
@@ -2121,7 +2329,7 @@ namespace Pulse.UI.Controls
             var next = cur == LevelState.Visible ? LevelState.Hidden : LevelState.Visible;
             SetStateForKind(_popupTargetLevel, _popupTargetKind, next);
 
-            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, (System.Action)DrawLevels);
+            ScheduleFullRender();
         }
 
         private void PopupMove_Click(object sender, RoutedEventArgs e)
@@ -2134,11 +2342,18 @@ namespace Pulse.UI.Controls
 
             _movingLevel      = lev;
             _moveOriginalElev = lev.Elevation;
+            _pendingMoveElevation = lev.Elevation;
             _inMoveMode       = true;
             DiagramContent.Cursor = Cursors.SizeNS;
             DiagramContent.CaptureMouse();
             DiagramContent.Focus();
-            DrawLevels();
+            if (_layoutSnapshot != null)
+            {
+                double initialY = _layoutSnapshot.DrawTop
+                    + (1.0 - (lev.Elevation - _layoutSnapshot.MinimumElevation)
+                    / _layoutSnapshot.ElevationRange) * _layoutSnapshot.DrawHeight;
+                _visualHost.UpdateDragFeedback(initialY);
+            }
         }
 
         private void DiagramContent_MouseMove(object sender, MouseEventArgs e)
@@ -2153,7 +2368,21 @@ namespace Pulse.UI.Controls
                 return;
             }
 
-            if (!_inMoveMode || _movingLevel == null || _drawRange < 0.001) return;
+            if (!_inMoveMode || _movingLevel == null || _drawRange < 0.001)
+            {
+                if (!UseLegacyRenderer && _layoutSnapshot != null)
+                {
+                    DiagramHitRegion hit = _visualHost.HitTestRegion(e.GetPosition(_visualHost));
+                    string hitId = hit?.Id;
+                    if (!string.Equals(hitId, _hoverHitId, StringComparison.Ordinal))
+                    {
+                        _hoverHitId = hitId;
+                        DiagramContent.Cursor = hit == null ? Cursors.Arrow : Cursors.Hand;
+                        DiagramContent.ToolTip = hit?.ToolTip;
+                    }
+                }
+                return;
+            }
 
             // Convert mouse position (DiagramContent space) → canvas space (undo zoom transform)
             Point mouse   = e.GetPosition(DiagramContent);
@@ -2181,9 +2410,34 @@ namespace Pulse.UI.Controls
             if (lo > double.MinValue) newElev = Math.Max(lo + gap, newElev);
             if (hi < double.MaxValue) newElev = Math.Min(hi - gap, newElev);
 
-            if (Math.Abs(newElev - _movingLevel.Elevation) < 1e-9) return;
-            _movingLevel.Elevation = newElev;
-            DrawLevels();
+            if (Math.Abs(newElev - _pendingMoveElevation) < 1e-9) return;
+            _pendingMoveElevation = newElev;
+            double feedbackY = _drawOriginY
+                + (1.0 - (newElev - _drawMinElev) / _drawRange) * _drawDrawH;
+            ScheduleDragFeedback(feedbackY);
+        }
+
+        private void ScheduleDragFeedback(double canvasY)
+        {
+            _pendingDragY = canvasY;
+            if (_dragRenderScheduled) return;
+            _dragRenderScheduled = true;
+            CompositionTarget.Rendering += OnDragCompositionFrame;
+        }
+
+        private void OnDragCompositionFrame(object sender, EventArgs e)
+        {
+            CompositionTarget.Rendering -= OnDragCompositionFrame;
+            _dragRenderScheduled = false;
+            if (_inMoveMode)
+            {
+                using (PerformanceScope scope = PerformanceTrace.Start("Diagram.DragFrame"))
+                {
+                    _visualHost.UpdateDragFeedback(_pendingDragY);
+                    scope.SetCounter("baseVisuals", _visualHost.VisualLayerCount - 1);
+                    scope.SetCounter("feedbackVisuals", 1);
+                }
+            }
         }
 
         private void DiagramContent_PreviewKeyDown(object sender, KeyEventArgs e)
@@ -2205,14 +2459,22 @@ namespace Pulse.UI.Controls
         {
             if (!_inMoveMode) return;
             _inMoveMode = false;
-            if (!commit && _movingLevel != null)
-                _movingLevel.Elevation = _moveOriginalElev;
-            else if (commit && _movingLevel != null)
+            if (commit && _movingLevel != null)
+            {
+                _movingLevel.Elevation = _pendingMoveElevation;
                 _currentVm?.PersistLevelElevationOffset(_movingLevel.Name, _movingLevel.Elevation);
+            }
+            _pendingDragY = null;
+            if (_dragRenderScheduled)
+            {
+                CompositionTarget.Rendering -= OnDragCompositionFrame;
+                _dragRenderScheduled = false;
+            }
+            _visualHost.UpdateDragFeedback(null);
             _movingLevel = null;
             DiagramContent.ReleaseMouseCapture();
             DiagramContent.Cursor = Cursors.Arrow;
-            DrawLevels();
+            ScheduleFullRender();
         }
 
         private void PopupDelete_Click(object sender, RoutedEventArgs e)
@@ -2222,7 +2484,7 @@ namespace Pulse.UI.Controls
 
             SetStateForKind(_popupTargetLevel, _popupTargetKind, LevelState.Deleted);
 
-            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, (System.Action)DrawLevels);
+            ScheduleFullRender();
         }
 
         // ── Restore panel ─────────────────────────────────────────────────
@@ -2238,22 +2500,30 @@ namespace Pulse.UI.Controls
 
         private void LoadPaperSizes()
         {
-            var sizes = DeviceConfigService.Load().PaperSizes;
-            PaperSizeCombo.ItemsSource = sizes;
+            _suppressPaperSelection = true;
+            try
+            {
+                var sizes = _deviceStore.PaperSizes;
+                PaperSizeCombo.ItemsSource = sizes;
 
-            if (!string.IsNullOrEmpty(_canvasSettings.SelectedPaperSizeId))
-                PaperSizeCombo.SelectedValue = _canvasSettings.SelectedPaperSizeId;
-            else if (sizes.Count > 0)
-                PaperSizeCombo.SelectedIndex = 0;
+                if (!string.IsNullOrEmpty(_canvasSettings.SelectedPaperSizeId))
+                    PaperSizeCombo.SelectedValue = _canvasSettings.SelectedPaperSizeId;
+                else if (sizes.Count > 0)
+                    PaperSizeCombo.SelectedIndex = 0;
+            }
+            finally
+            {
+                _suppressPaperSelection = false;
+            }
         }
 
         private void PaperSizeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (_suppressPaperSelection) return;
             if (PaperSizeCombo.SelectedItem is PaperSizeConfig selected)
             {
                 _canvasSettings.SelectedPaperSizeId = selected.Id;
                 DiagramCanvasSettingsService.Save(_canvasSettings);
-                DrawLevels();
             }
         }
 
@@ -2280,7 +2550,7 @@ namespace Pulse.UI.Controls
             try
             {
                 DiagramExportService.SavePng(
-                    DiagramCanvas,
+                    UseLegacyRenderer ? (FrameworkElement)DiagramCanvas : _visualHost,
                     bounds,
                     paper,
                     dpi,
@@ -2305,7 +2575,7 @@ namespace Pulse.UI.Controls
             try
             {
                 DiagramExportService.Print(
-                    DiagramCanvas,
+                    UseLegacyRenderer ? (FrameworkElement)DiagramCanvas : _visualHost,
                     bounds,
                     paper,
                     DiagramContent.Background,
@@ -2394,7 +2664,6 @@ namespace Pulse.UI.Controls
 
             DiagramCanvasSettingsService.Save(_canvasSettings);
             CanvasSettingsPopup.IsOpen = false;
-            DrawLevels();
         }
 
         private void RestoreButton_Click(object sender, RoutedEventArgs e)
@@ -2440,7 +2709,7 @@ namespace Pulse.UI.Controls
                     BuildRestoreList();
                     if (_currentVm.GetNonVisibleItems().Count == 0)
                         RestorePopup.IsOpen = false;
-                    Dispatcher.BeginInvoke(DispatcherPriority.Loaded, (System.Action)DrawLevels);
+                    ScheduleFullRender();
                 };
 
                 DockPanel.SetDock(restoreBtn, Dock.Right);

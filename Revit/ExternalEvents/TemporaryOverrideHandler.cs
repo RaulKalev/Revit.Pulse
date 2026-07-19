@@ -10,17 +10,17 @@ namespace Pulse.Revit.ExternalEvents
     public class TemporaryOverrideHandler : IExternalEventHandler
     {
         /// <summary>ElementId values to highlight. Set before raising the event.</summary>
-        public List<long> ElementIds { get; set; } = new List<long>();
+        internal List<long> ElementIds { get; set; } = new List<long>();
 
         /// <summary>Override color (R, G, B). Defaults to orange.</summary>
-        public byte ColorR { get; set; } = 255;
-        public byte ColorG { get; set; } = 140;
-        public byte ColorB { get; set; } = 0;
+        internal byte ColorR { get; set; } = 255;
+        internal byte ColorG { get; set; } = 140;
+        internal byte ColorB { get; set; } = 0;
 
         /// <summary>
         /// Reference to the override service, so the same instance can be used for reset.
         /// </summary>
-        public Services.TemporaryOverrideService OverrideService { get; set; }
+        internal Services.TemporaryOverrideService OverrideService { get; set; }
 
         public void Execute(UIApplication app)
         {

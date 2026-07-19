@@ -27,7 +27,7 @@ namespace Pulse.Modules.Lighting
             List<string> paramNames = settings.GetAllRevitParameterNames();
 
             // Collect elements from each configured category
-            foreach (string category in settings.Categories)
+            foreach (string category in settings.GetDistinctCategories())
             {
                 var elements = collectorContext.GetElements(category, paramNames);
                 ProcessElements(elements, settings, payload);

@@ -1,11 +1,12 @@
 using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
 using System.Linq;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Threading;
 using Microsoft.Win32;
+using Pulse.Core.Collections;
+using Pulse.Core.Diagnostics;
 using Pulse.Core.Graph;
 using Pulse.Core.Modules;
 using Pulse.Core.Modules.Metrics;
@@ -97,7 +98,9 @@ namespace Pulse.UI.ViewModels
         private ModuleData _lastData;
         private TopologyAssignmentsStore _lastAssignments = new TopologyAssignmentsStore();
         private DeviceConfigStore        _lastDeviceStore = new DeviceConfigStore();
+        private ConfigurationSnapshot    _lastConfigurationSnapshot;
         private CapacityMetrics          _lastCap;
+        private SystemAnalysisSnapshot   _analysis;
 
         /// <summary>
         /// FA SubCircuit service — provides typed access to SubCircuits stored as a JSON blob.
@@ -349,15 +352,15 @@ namespace Pulse.UI.ViewModels
             private set => SetField(ref _showRemainingVoltGauge, value);
         }
 
-        public ObservableCollection<ScMemberRowViewModel> ScMembers { get; }
-            = new ObservableCollection<ScMemberRowViewModel>();
+        public BulkObservableCollection<ScMemberRowViewModel> ScMembers { get; }
+            = new BulkObservableCollection<ScMemberRowViewModel>();
 
         // ──────────────────────────────────────────────────────────────────────
         // HEALTH STATUS SECTION
         // ──────────────────────────────────────────────────────────────────────
 
-        public ObservableCollection<HealthIssueRowViewModel> HealthIssues { get; }
-            = new ObservableCollection<HealthIssueRowViewModel>();
+        public BulkObservableCollection<HealthIssueRowViewModel> HealthIssues { get; }
+            = new BulkObservableCollection<HealthIssueRowViewModel>();
 
         private int _totalHealthIssueCount;
         public  int TotalHealthIssueCount
@@ -377,8 +380,8 @@ namespace Pulse.UI.ViewModels
         // DISTRIBUTION SECTION
         // ──────────────────────────────────────────────────────────────────────
 
-        public ObservableCollection<DistributionGroup> DistributionGroups { get; }
-            = new ObservableCollection<DistributionGroup>();
+        public BulkObservableCollection<DistributionGroup> DistributionGroups { get; }
+            = new BulkObservableCollection<DistributionGroup>();
 
         private bool _isDistributionSectionExpanded = true;
         public  bool IsDistributionSectionExpanded
@@ -391,8 +394,8 @@ namespace Pulse.UI.ViewModels
         // CABLING & SPATIAL SECTION
         // ──────────────────────────────────────────────────────────────────────
 
-        public ObservableCollection<LoopCablingInfo> LoopCablingInfos { get; }
-            = new ObservableCollection<LoopCablingInfo>();
+        public BulkObservableCollection<LoopCablingInfo> LoopCablingInfos { get; }
+            = new BulkObservableCollection<LoopCablingInfo>();
 
         private string _totalCableLengthDisplay = "—";
         public  string TotalCableLengthDisplay
@@ -550,12 +553,15 @@ namespace Pulse.UI.ViewModels
             Node node,
             ModuleData data,
             TopologyAssignmentsStore assignments,
-            DeviceConfigStore deviceStore)
+            DeviceConfigStore deviceStore,
+            ConfigurationSnapshot configurationSnapshot = null)
         {
             _selectedNode  = node;
             _lastData      = data;
             _lastAssignments = assignments ?? new TopologyAssignmentsStore();
             _lastDeviceStore = deviceStore  ?? new DeviceConfigStore();
+            _lastConfigurationSnapshot = configurationSnapshot;
+            _analysis = data?.Analysis;
 
             if (node == null || data == null)
             {
@@ -565,23 +571,7 @@ namespace Pulse.UI.ViewModels
                 return;
             }
 
-            var fa = data?.GetPayload<FireAlarmPayload>();
-            _selectedPanel = node.NodeType == "Panel"
-                ? fa?.Panels.Find(p => p.EntityId == node.Id)
-                : null;
-
-            _selectedLoop  = node.NodeType == "Loop"
-                ? fa?.Loops.Find(l => l.EntityId == node.Id)
-                : node.NodeType == "Device"
-                ? fa?.Loops.Find(l => l.Devices.Any(d => d.EntityId == node.Id))
-                : null;
-
-            if (_selectedLoop != null && _selectedPanel == null)
-            {
-                // Resolve parent panel for the selected loop
-                _selectedPanel = fa?.Panels.FirstOrDefault(
-                    p => p.Loops.Any(l => l.EntityId == _selectedLoop.EntityId));
-            }
+            ResolveSelectionFromAnalysis(node);
 
             Rebuild();
         }
@@ -593,29 +583,75 @@ namespace Pulse.UI.ViewModels
         public void Refresh(
             ModuleData data,
             TopologyAssignmentsStore assignments,
-            DeviceConfigStore deviceStore)
+            DeviceConfigStore deviceStore,
+            ConfigurationSnapshot configurationSnapshot = null)
         {
             _lastData        = data;
             _lastAssignments = assignments ?? new TopologyAssignmentsStore();
             _lastDeviceStore = deviceStore  ?? new DeviceConfigStore();
+            _lastConfigurationSnapshot = configurationSnapshot;
+            _analysis = data?.Analysis;
 
             // If we had a node selected, rehydrate it from the fresh data
             if (_selectedNode != null && data != null)
             {
-                var fa = data.GetPayload<FireAlarmPayload>();
-                var freshPanel = _selectedPanel != null
-                    ? fa?.Panels.Find(p => p.EntityId == _selectedPanel.EntityId)
-                    : null;
-                var freshLoop  = _selectedLoop != null
-                    ? fa?.Loops.Find(l => l.EntityId == _selectedLoop.EntityId)
-                    : _selectedNode.NodeType == "Device"
-                    ? fa?.Loops.Find(l => l.Devices.Any(d => d.EntityId == _selectedNode.Id))
-                    : null;
-                _selectedPanel = freshPanel;
-                _selectedLoop  = freshLoop;
+                ResolveSelectionFromAnalysis(_selectedNode);
             }
 
             Rebuild();
+        }
+
+        private void ResolveSelectionFromAnalysis(Node node)
+        {
+            _selectedPanel = null;
+            _selectedLoop = null;
+            if (node == null) return;
+
+            if (_analysis != null)
+            {
+                if (node.NodeType == "Panel")
+                    _analysis.PanelsById.TryGetValue(node.Id, out _selectedPanel);
+                else if (node.NodeType == "Loop")
+                    _analysis.LoopsById.TryGetValue(node.Id, out _selectedLoop);
+                else
+                {
+                    string currentId = node.Id;
+                    var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    while (!string.IsNullOrEmpty(currentId) && visited.Add(currentId))
+                    {
+                        if (_analysis.LoopsById.TryGetValue(currentId, out _selectedLoop))
+                            break;
+                        if (!_analysis.ParentByChildId.TryGetValue(currentId, out currentId))
+                            break;
+                    }
+                }
+
+                if (_selectedLoop != null)
+                {
+                    string parentId;
+                    if (_analysis.ParentByChildId.TryGetValue(
+                            _selectedLoop.EntityId,
+                            out parentId))
+                    {
+                        _analysis.PanelsById.TryGetValue(parentId, out _selectedPanel);
+                    }
+                }
+                return;
+            }
+
+            FireAlarmPayload fireAlarm = _lastData?.GetPayload<FireAlarmPayload>();
+            _selectedPanel = node.NodeType == "Panel"
+                ? fireAlarm?.Panels.Find(panel => panel.EntityId == node.Id)
+                : null;
+            _selectedLoop = node.NodeType == "Loop"
+                ? fireAlarm?.Loops.Find(loop => loop.EntityId == node.Id)
+                : node.NodeType == "Device"
+                    ? fireAlarm?.Loops.Find(loop => loop.Devices.Any(
+                        device => device.EntityId == node.Id))
+                    : null;
+            if (_selectedLoop != null && _selectedPanel == null)
+                _selectedPanel = fireAlarm?.Panels.FirstOrDefault(panel =>
+                    panel.Loops.Any(loop => loop.EntityId == _selectedLoop.EntityId));
         }
 
         // ──────────────────────────────────────────────────────────────────────
@@ -628,7 +664,24 @@ namespace Pulse.UI.ViewModels
         /// </summary>
         public void RebuildMetrics() => Rebuild();
 
+        public void UseAnalysisSnapshot(SystemAnalysisSnapshot analysis)
+        {
+            _analysis = analysis;
+        }
+
         private void Rebuild()
+        {
+            using (PerformanceScope scope = PerformanceTrace.Start("UI.MetricsRebuild"))
+            {
+                RebuildCore();
+                scope.SetCounter("healthRows", HealthIssues.Count);
+                scope.SetCounter("distributionRows", DistributionGroups.Count);
+                scope.SetCounter("cablingRows", LoopCablingInfos.Count);
+                scope.SetCounter("subCircuitMembers", ScMembers.Count);
+            }
+        }
+
+        private void RebuildCore()
         {
             if (_lastData == null || _selectedNode == null)
             {
@@ -777,7 +830,7 @@ namespace Pulse.UI.ViewModels
                     {
                         int totalDevices = 0;
                         double maNorm = 0, maAlrm = 0, hostMaMax = 0;
-                        ScMembers.Clear();
+                        var memberRows = new List<ScMemberRowViewModel>();
                         foreach (var sc in hosted)
                         {
                             var scNode = _lastData.Nodes.FirstOrDefault(n => n.Id == "subcircuit::" + sc.Id);
@@ -803,9 +856,10 @@ namespace Pulse.UI.ViewModels
                                     || membSc != sc.Id) continue;
                                 string draw2     = mn2.Properties.TryGetValue("CurrentDraw",      out string d2) ? d2 : "—";
                                 string alarmDrw2 = mn2.Properties.TryGetValue("CurrentDrawAlarm", out string a2) ? a2 : draw2;
-                                ScMembers.Add(new ScMemberRowViewModel(mn2.Label, draw2, alarmDrw2));
+                                memberRows.Add(new ScMemberRowViewModel(mn2.Label, draw2, alarmDrw2));
                             }
                         }
+                        ScMembers.ReplaceAll(memberRows);
                         // Resolve ScMaMax from the assigned PSU config (OutputCurrentA → mA).
                         // Fall back to OutputCurrentMaxMa from graph node, then 125% heuristic.
                         if (hostMaMax <= 0)
@@ -813,7 +867,7 @@ namespace Pulse.UI.ViewModels
                             _lastAssignments.SubCircuitPsuAssignments.TryGetValue(hosted[0].Id, out string psuName);
                             if (!string.IsNullOrEmpty(psuName))
                             {
-                                var faDevCfg = DeviceConfigService.LoadModuleConfig<FireAlarmDeviceConfig>(_lastDeviceStore, "FireAlarm");
+                                var faDevCfg = GetFireAlarmDeviceConfig();
                                 var psuCfg   = faDevCfg?.PsuUnits.FirstOrDefault(p =>
                                     string.Equals(p.Name, psuName, System.StringComparison.OrdinalIgnoreCase));
                                 if (psuCfg != null && psuCfg.OutputCurrentA > 0)
@@ -843,7 +897,7 @@ namespace Pulse.UI.ViewModels
                 ChildDeviceCount = devCount;
 
                 // Populate member device list from scmember:: nodes in topology data
-                ScMembers.Clear();
+                var subCircuitMemberRows = new List<ScMemberRowViewModel>();
                 string scRawId = _selectedNode.Id.StartsWith("subcircuit::")
                     ? _selectedNode.Id.Substring("subcircuit::".Length)
                     : _selectedNode.Id;
@@ -854,8 +908,9 @@ namespace Pulse.UI.ViewModels
                         || membSc != scRawId) continue;
                     string draw      = mn.Properties.TryGetValue("CurrentDraw",      out string d)  ? d  : "—";
                     string alarmDraw  = mn.Properties.TryGetValue("CurrentDrawAlarm", out string da) ? da : draw;
-                    ScMembers.Add(new ScMemberRowViewModel(mn.Label, draw, alarmDraw));
+                    subCircuitMemberRows.Add(new ScMemberRowViewModel(mn.Label, draw, alarmDraw));
                 }
+                ScMembers.ReplaceAll(subCircuitMemberRows);
 
                 double maNormal = 0, maAlarm = 0;
                 if (_selectedNode.Properties.TryGetValue("TotalMaNormal", out string normalStr))
@@ -888,6 +943,23 @@ namespace Pulse.UI.ViewModels
                 ShowCurrentGauges = ScMaMax > 0;
 
                 // ── Voltage-drop calculation ────────────────────────────────────────
+                SubCircuitVoltageDropResult sharedVoltageDrop;
+                if (_analysis != null
+                    && _analysis.VoltageDropBySubCircuitId.TryGetValue(
+                        scRawId,
+                        out sharedVoltageDrop))
+                {
+                    ScVDropVolts = sharedVoltageDrop.VoltageDrop;
+                    ScNominalVoltage = sharedVoltageDrop.NominalVoltage;
+                    ScVDropMax = sharedVoltageDrop.VoltageDropLimit > 0
+                        ? sharedVoltageDrop.VoltageDropLimit
+                        : sharedVoltageDrop.NominalVoltage * (16.7 / 100.0);
+                    ScRemainingVolts = sharedVoltageDrop.RemainingVoltage;
+                    ShowRemainingVoltGauge = sharedVoltageDrop.NominalVoltage > 0;
+                    ShowVDropGauge = true;
+                }
+                else if (_analysis == null)
+                {
                 // Cable length is stored on the node as metres (set by topology builder)
                 double cableLengthMetres = 0;
                 _selectedNode.Properties.TryGetValue("CableLength", out string clStr);
@@ -1012,6 +1084,7 @@ namespace Pulse.UI.ViewModels
                         }
                     }
                 }
+                }
 
                 ShowSubCircuitMetrics = true;
                 IsCapacityEmpty       = false;
@@ -1028,7 +1101,10 @@ namespace Pulse.UI.ViewModels
 
             // ── Panel / Loop path ─────────────────────────────────────────────
             CapacityMetrics cap = null;
-            if (_selectedLoop != null)
+            string capacityId = _selectedLoop?.EntityId ?? _selectedPanel?.EntityId;
+            if (_analysis != null && !string.IsNullOrEmpty(capacityId))
+                _analysis.CapacityByEntityId.TryGetValue(capacityId, out cap);
+            else if (_selectedLoop != null)
                 cap = SystemMetricsCalculator.ComputeForLoop(_selectedLoop, _lastAssignments, _lastDeviceStore);
             else if (_selectedPanel != null)
                 cap = SystemMetricsCalculator.ComputeForPanel(_selectedPanel, _lastAssignments, _lastDeviceStore);
@@ -1070,56 +1146,54 @@ namespace Pulse.UI.ViewModels
              || _selectedNode?.NodeType == "SubCircuitMember"
              || IsSubDeviceNode(_selectedNode))
             {
-                HealthIssues.Clear();
-                var scIssues = SystemMetricsCalculator.ComputeSubCircuitVDropIssues(
-                    _lastData, _lastAssignments, _lastDeviceStore);
-                foreach (var item in scIssues)
-                    HealthIssues.Add(new HealthIssueRowViewModel(item, HighlightElementsRequested));
+                IReadOnlyList<HealthIssueItem> scIssues = _analysis != null
+                    ? _analysis.GetHealth(SystemAnalysisSnapshotBuilder.AllSubCircuitsScopeId)
+                    : SystemMetricsCalculator.ComputeSubCircuitVDropIssues(
+                        _lastData, _lastAssignments, _lastDeviceStore);
+                HealthIssues.ReplaceAll(scIssues.Select(item =>
+                    new HealthIssueRowViewModel(item, HighlightElementsRequested)));
                 TotalHealthIssueCount = scIssues.Count;
                 return;
             }
 
-            var items = SystemMetricsCalculator.ComputeHealthIssues(
-                _lastData,
-                panel: _selectedPanel,
-                loop:  _selectedLoop);
+            string healthScope = _selectedLoop?.EntityId
+                ?? _selectedPanel?.EntityId
+                ?? SystemAnalysisSnapshot.SystemScopeId;
+            IReadOnlyList<HealthIssueItem> items = _analysis != null
+                ? _analysis.GetHealth(healthScope)
+                : SystemMetricsCalculator.ComputeHealthIssues(
+                    _lastData,
+                    panel: _selectedPanel,
+                    loop: _selectedLoop);
 
-            HealthIssues.Clear();
+            var healthRows = new List<HealthIssueRowViewModel>();
             foreach (var item in items)
             {
-                HealthIssues.Add(new HealthIssueRowViewModel(
+                healthRows.Add(new HealthIssueRowViewModel(
                     item,
                     HighlightElementsRequested));
             }
 
-            // Append capacity warnings derived from the gauges
-            foreach (var item in SystemMetricsCalculator.ComputeCapacityHealthIssues(_lastCap))
-                HealthIssues.Add(new HealthIssueRowViewModel(item, HighlightElementsRequested));
-
-            // Append battery / PSU health issues (panel context only)
-            if (_selectedPanel != null)
+            // Snapshot slices already contain capacity, battery, V-drop, and balance findings.
+            if (_analysis == null)
             {
-                foreach (var item in SystemMetricsCalculator.ComputeBatteryHealthIssues(
-                    _lastData, _lastAssignments, _lastDeviceStore))
+                foreach (var item in SystemMetricsCalculator.ComputeCapacityHealthIssues(_lastCap))
+                    healthRows.Add(new HealthIssueRowViewModel(item, HighlightElementsRequested));
+                if (_selectedPanel != null)
                 {
-                    HealthIssues.Add(new HealthIssueRowViewModel(item, HighlightElementsRequested));
-                }
-
-                // Append SubCircuit V-drop issues so an over-limit NAC surfaces at
-                // panel level without the SubCircuit node being selected.
-                foreach (var item in SystemMetricsCalculator.ComputeSubCircuitVDropIssues(
-                    _lastData, _lastAssignments, _lastDeviceStore))
-                {
-                    HealthIssues.Add(new HealthIssueRowViewModel(item, HighlightElementsRequested));
-                }
-
-                // Append loop balance warnings
-                foreach (var item in SystemMetricsCalculator.ComputeLoopBalanceHealthIssues(
-                    _selectedPanel, _lastAssignments, _lastDeviceStore))
-                {
-                    HealthIssues.Add(new HealthIssueRowViewModel(item, HighlightElementsRequested));
+                    foreach (var item in SystemMetricsCalculator.ComputeBatteryHealthIssues(
+                        _lastData, _lastAssignments, _lastDeviceStore))
+                        healthRows.Add(new HealthIssueRowViewModel(item, HighlightElementsRequested));
+                    foreach (var item in SystemMetricsCalculator.ComputeSubCircuitVDropIssues(
+                        _lastData, _lastAssignments, _lastDeviceStore))
+                        healthRows.Add(new HealthIssueRowViewModel(item, HighlightElementsRequested));
+                    foreach (var item in SystemMetricsCalculator.ComputeLoopBalanceHealthIssues(
+                        _selectedPanel, _lastAssignments, _lastDeviceStore))
+                        healthRows.Add(new HealthIssueRowViewModel(item, HighlightElementsRequested));
                 }
             }
+
+            HealthIssues.ReplaceAll(healthRows);
 
             TotalHealthIssueCount = HealthIssues.Sum(r => r.Count > 0 ? r.Count : (r.Status != HealthStatus.Ok ? 1 : 0));
         }
@@ -1131,21 +1205,27 @@ namespace Pulse.UI.ViewModels
             // SubCircuit has no panel/loop context — skip full-system distribution scan
             if (_selectedNode?.NodeType == "SubCircuit")
             {
-                DistributionGroups.Clear();
+                DistributionGroups.ReplaceAll(Array.Empty<DistributionGroup>());
                 return;
             }
 
-            IEnumerable<AddressableDevice> devices;
-            if (_selectedLoop != null)
-                devices = _selectedLoop.Devices;
-            else if (_selectedPanel != null)
-                devices = _selectedPanel.Loops.SelectMany(l => l.Devices);
+            string distributionScope = _selectedLoop?.EntityId
+                ?? _selectedPanel?.EntityId
+                ?? SystemAnalysisSnapshot.SystemScopeId;
+            IReadOnlyList<DistributionGroup> groups;
+            if (_analysis != null)
+                groups = _analysis.GetDistribution(distributionScope);
             else
-                devices = _lastData?.GetPayload<FireAlarmPayload>()?.Devices ?? new List<AddressableDevice>();
-
-            var groups = SystemMetricsCalculator.ComputeDistribution(devices);
-            DistributionGroups.Clear();
-            foreach (var g in groups) DistributionGroups.Add(g);
+            {
+                IEnumerable<AddressableDevice> devices = _selectedLoop != null
+                    ? (IEnumerable<AddressableDevice>)_selectedLoop.Devices
+                    : _selectedPanel != null
+                        ? _selectedPanel.Loops.SelectMany(loop => loop.Devices)
+                        : _lastData?.GetPayload<FireAlarmPayload>()?.Devices
+                            ?? new List<AddressableDevice>();
+                groups = SystemMetricsCalculator.ComputeDistribution(devices);
+            }
+            DistributionGroups.ReplaceAll(groups);
         }
 
         // ── Cabling ───────────────────────────────────────────────────────────
@@ -1155,15 +1235,20 @@ namespace Pulse.UI.ViewModels
             if (_selectedPanel == null)
             {
                 ShowCablingSection = false;
-                LoopCablingInfos.Clear();
+                LoopCablingInfos.ReplaceAll(Array.Empty<LoopCablingInfo>());
                 TotalCableLengthDisplay = "—";
                 LongestLoopDisplay      = "—";
                 return;
             }
 
-            var cabling = SystemMetricsCalculator.ComputeCabling(_selectedPanel, _selectedLoop);
-            LoopCablingInfos.Clear();
-            foreach (var info in cabling.LoopInfos) LoopCablingInfos.Add(info);
+            string cablingScope = _selectedLoop?.EntityId ?? _selectedPanel.EntityId;
+            CablingMetrics cabling;
+            if (_analysis == null
+                || !_analysis.CablingByScopeId.TryGetValue(cablingScope, out cabling))
+            {
+                cabling = SystemMetricsCalculator.ComputeCabling(_selectedPanel, _selectedLoop);
+            }
+            LoopCablingInfos.ReplaceAll(cabling.LoopInfos);
             TotalCableLengthDisplay = cabling.TotalLengthDisplay;
             LongestLoopDisplay      = cabling.LoopInfos.Count > 1
                 ? $"{cabling.LongestLoopName}  ({cabling.LongestLoopDisplay})"
@@ -1172,6 +1257,15 @@ namespace Pulse.UI.ViewModels
         }
 
         // ── Battery / PSU ─────────────────────────────────────────────────────
+
+        private FireAlarmDeviceConfig GetFireAlarmDeviceConfig()
+        {
+            return _lastConfigurationSnapshot != null
+                ? _lastConfigurationSnapshot.GetModuleConfig<FireAlarmDeviceConfig>("FireAlarm")
+                : DeviceConfigService.LoadModuleConfig<FireAlarmDeviceConfig>(
+                    _lastDeviceStore,
+                    "FireAlarm");
+        }
 
         private void BuildBattery()
         {
@@ -1188,13 +1282,21 @@ namespace Pulse.UI.ViewModels
                 _lastAssignments.SubCircuitPsuAssignments.TryGetValue(hosted[0].Id, out string psuName);
                 if (string.IsNullOrEmpty(psuName)) { ShowBatterySection = false; return; }
 
-                var faDevCfg = DeviceConfigService.LoadModuleConfig<FireAlarmDeviceConfig>(_lastDeviceStore, "FireAlarm");
+                var faDevCfg = GetFireAlarmDeviceConfig();
                 var psuCfg   = faDevCfg?.PsuUnits.FirstOrDefault(p =>
                     string.Equals(p.Name, psuName, System.StringComparison.OrdinalIgnoreCase));
                 if (psuCfg == null) { ShowBatterySection = false; return; }
 
-                var psuFa      = _lastData?.GetPayload<FireAlarmPayload>();
-                var psuMetrics = SystemMetricsCalculator.ComputePsuBatteryMetrics(hosted, psuFa, psuCfg);
+                var psuFa = _lastData?.GetPayload<FireAlarmPayload>();
+                BatteryMetrics psuMetrics;
+                if (_analysis == null
+                    || !_analysis.BatteryByPsuHostElementId.TryGetValue(
+                        _selectedNode.RevitElementId.Value,
+                        out psuMetrics))
+                {
+                    psuMetrics = SystemMetricsCalculator.ComputePsuBatteryMetrics(
+                        hosted, psuFa, psuCfg);
+                }
                 if (psuMetrics == null) { ShowBatterySection = false; return; }
 
                 BatteryCapacitySummary       = psuMetrics.RecommendedCapacitySummary;
@@ -1205,12 +1307,19 @@ namespace Pulse.UI.ViewModels
                 BatteryRecommendedSummary    = string.Empty;
                 BatteryCapacityStatus        = psuMetrics.CapacityStatus;
                 BatteryPsuStatus             = psuMetrics.PsuStatus;
-                var circuitReports = hosted
-                    .Select(circuit => new BatteryReportCircuit(
-                        circuit,
-                        SystemMetricsCalculator.ComputePsuBatteryMetrics(
-                            new[] { circuit }, psuFa, psuCfg)))
-                    .ToList();
+                var circuitReports = hosted.Select(circuit =>
+                {
+                    BatteryMetrics circuitMetrics;
+                    if (_analysis == null
+                        || !_analysis.BatteryBySubCircuitId.TryGetValue(
+                            circuit.Id,
+                            out circuitMetrics))
+                    {
+                        circuitMetrics = SystemMetricsCalculator.ComputePsuBatteryMetrics(
+                            new[] { circuit }, psuFa, psuCfg);
+                    }
+                    return new BatteryReportCircuit(circuit, circuitMetrics);
+                }).Where(report => report.Metrics != null).ToList();
                 _batteryReportText           = BatteryReportBuilder.BuildPsuReport(psuName, circuitReports, psuMetrics);
                 _batteryReportFileStem       = $"Pulse_Battery_PSU_{SanitizeFileName(psuName)}";
                 ShowBatterySection           = true;
@@ -1240,7 +1349,15 @@ namespace Pulse.UI.ViewModels
             }
 
             var fa = _lastData?.GetPayload<FireAlarmPayload>();
-            var metrics = SystemMetricsCalculator.ComputePanelBatteryMetrics(_selectedPanel, fa, cfg);
+            BatteryMetrics metrics;
+            if (_analysis == null
+                || !_analysis.BatteryByPanelId.TryGetValue(
+                    _selectedPanel.EntityId,
+                    out metrics))
+            {
+                metrics = SystemMetricsCalculator.ComputePanelBatteryMetrics(
+                    _selectedPanel, fa, cfg);
+            }
             if (metrics == null)
             {
                 ShowBatterySection = false;
@@ -1284,7 +1401,7 @@ namespace Pulse.UI.ViewModels
             MaNormal               = 0;
             ScMaMax                = 0;
             ChildDeviceCount       = 0;
-            ScMembers.Clear();
+            ScMembers.ReplaceAll(Array.Empty<ScMemberRowViewModel>());
             ShowVDropGauge         = false;
             ScVDropVolts           = 0;
             ScVDropMax             = 4.0;
@@ -1294,10 +1411,10 @@ namespace Pulse.UI.ViewModels
             AddressSummary  = MaSummary    = string.Empty;
             RemainingAddressesSummary = RemainingMaSummary = string.Empty;
             AddressCapacityStatus = MaCapacityStatus = CapacityStatus.Normal;
-            HealthIssues.Clear();
+            HealthIssues.ReplaceAll(Array.Empty<HealthIssueRowViewModel>());
             TotalHealthIssueCount = 0;
-            DistributionGroups.Clear();
-            LoopCablingInfos.Clear();
+            DistributionGroups.ReplaceAll(Array.Empty<DistributionGroup>());
+            LoopCablingInfos.ReplaceAll(Array.Empty<LoopCablingInfo>());
             TotalCableLengthDisplay = "—";
             LongestLoopDisplay      = "—";
             ShowCablingSection      = false;
@@ -1417,8 +1534,13 @@ namespace Pulse.UI.ViewModels
 
             // Re-derive element IDs directly from the rule results so we don't need
             // to expose them on HealthIssueRowViewModel.
-            var items  = SystemMetricsCalculator.ComputeHealthIssues(
-                _lastData, _selectedPanel, _selectedLoop);
+            string scopeId = _selectedLoop?.EntityId
+                ?? _selectedPanel?.EntityId
+                ?? SystemAnalysisSnapshot.SystemScopeId;
+            IEnumerable<HealthIssueItem> items = _analysis != null
+                ? _analysis.GetHealth(scopeId)
+                : SystemMetricsCalculator.ComputeHealthIssues(
+                    _lastData, _selectedPanel, _selectedLoop);
             var allIds = items
                 .SelectMany(i => i.AffectedElementIds)
                 .Distinct()

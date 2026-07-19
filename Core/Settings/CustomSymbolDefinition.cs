@@ -115,5 +115,17 @@ namespace Pulse.Core.Settings
         /// <summary>All drawn primitives that make up the symbol.</summary>
         [JsonProperty("elements")]
         public List<SymbolElement> Elements { get; set; } = new List<SymbolElement>();
+
+        public CustomSymbolDefinition Clone() => new CustomSymbolDefinition
+        {
+            Id = Id,
+            Name = Name,
+            ViewboxWidthMm = ViewboxWidthMm,
+            ViewboxHeightMm = ViewboxHeightMm,
+            SnapOriginXMm = SnapOriginXMm,
+            SnapOriginYMm = SnapOriginYMm,
+            Elements = new List<SymbolElement>((Elements ?? new List<SymbolElement>())
+                .Select(element => element.Clone()))
+        };
     }
 }

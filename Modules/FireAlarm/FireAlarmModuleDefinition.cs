@@ -10,6 +10,7 @@ namespace Pulse.Modules.FireAlarm
     /// Implements optional feature interfaces to declare full capability support.
     /// </summary>
     public class FireAlarmModuleDefinition : IModuleDefinition,
+        IProvidesDataHydration,
         IProvidesDiagramFeatures,
         IProvidesWiringFeatures,
         IProvidesSymbolMapping,
@@ -62,6 +63,7 @@ namespace Pulse.Modules.FireAlarm
         }
 
         public IModuleCollector CreateCollector() => new FireAlarmCollector();
+        public IModuleDataHydrator CreateDataHydrator() => new FireAlarmDataHydrator();
         public ITopologyBuilder CreateTopologyBuilder() => new FireAlarmTopologyBuilder();
         public IRulePack CreateRulePack() => new FireAlarmRulePack();
 

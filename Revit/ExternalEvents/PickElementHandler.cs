@@ -14,17 +14,17 @@ namespace Pulse.Revit.ExternalEvents
     public class PickElementHandler : IExternalEventHandler
     {
         /// <summary>Status message shown in the Revit status bar while picking.</summary>
-        public string PromptMessage { get; set; } = "Select an element to assign";
+        internal string PromptMessage { get; set; } = "Select an element to assign";
 
         /// <summary>Invoked (on the Revit API thread) when the user picks an element.
         /// Use <c>Dispatcher.BeginInvoke</c> to marshal back to the UI thread.</summary>
-        public Action<long> OnPicked { get; set; }
+        internal Action<long> OnPicked { get; set; }
 
         /// <summary>Invoked when the user presses Escape / cancels the pick.</summary>
-        public Action OnCancelled { get; set; }
+        internal Action OnCancelled { get; set; }
 
         /// <summary>Invoked on unexpected errors.</summary>
-        public Action<Exception> OnError { get; set; }
+        internal Action<Exception> OnError { get; set; }
 
         public void Execute(UIApplication app)
         {

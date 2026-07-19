@@ -71,11 +71,19 @@ namespace Pulse.Core.Tests
         {
             var service = new TopologyAssignmentsService();
             TopologyAssignmentsStore saved = null;
-            service.SaveRequested = store => saved = store;
+            service.SaveRequested = (store, onSaved, onError) =>
+            {
+                saved = store;
+                onSaved();
+            };
+            service.Store.PanelAssignments["Panel A"] = "Config A";
 
             service.RequestSave();
 
-            Assert.Same(service.Store, saved);
+            Assert.Null(saved);
+            Assert.True(service.FlushPending());
+            Assert.NotSame(service.Store, saved);
+            Assert.Equal("Config A", saved.PanelAssignments["Panel A"]);
         }
     }
 }

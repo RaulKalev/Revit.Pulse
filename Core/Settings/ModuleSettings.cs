@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Pulse.Core.Settings
 {
@@ -42,15 +43,31 @@ namespace Pulse.Core.Settings
         /// </summary>
         public List<string> GetAllRevitParameterNames()
         {
-            var names = new List<string>();
-            foreach (var mapping in ParameterMappings)
-            {
-                if (!string.IsNullOrWhiteSpace(mapping.RevitParameterName))
-                {
-                    names.Add(mapping.RevitParameterName);
-                }
-            }
-            return names;
+            return (ParameterMappings ?? new List<ParameterMapping>())
+                .Where(mapping => mapping != null && !string.IsNullOrWhiteSpace(mapping.RevitParameterName))
+                .Select(mapping => mapping.RevitParameterName.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
         }
+
+        /// <summary>Configured category names, normalized and deduplicated for one collection pass.</summary>
+        public List<string> GetDistinctCategories()
+        {
+            return (Categories ?? new List<string>())
+                .Where(category => !string.IsNullOrWhiteSpace(category))
+                .Select(category => category.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+
+        public ModuleSettings Clone() => new ModuleSettings
+        {
+            ModuleId = ModuleId,
+            SchemaVersion = SchemaVersion,
+            Categories = new List<string>(Categories ?? new List<string>()),
+            ParameterMappings = (ParameterMappings ?? new List<ParameterMapping>())
+                .Select(mapping => mapping.Clone())
+                .ToList()
+        };
     }
 }

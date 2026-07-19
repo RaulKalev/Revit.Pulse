@@ -95,8 +95,11 @@ PulseFireAlarm.Execute() / PulseLighting.Execute()  ← IExternalCommand entry p
                  │
                  ├─ Capability guards wired (Diagram, Wiring, SymbolMapping, ConfigAssignment)
                  │
-                 ├─ DeviceConfigService.Load()            ← reads device-config.json
-                 │    └─ PulseAppController.ApplySettings() → parameter mappings applied
+                 ├─ ConfigurationSnapshotProvider.Shared.GetSnapshot()
+                 │    ├─ DeviceConfigService.Load()       ← once per invalidated revision
+                 │    ├─ CustomSymbolLibraryService.Load()
+                 │    ├─ DiagramCanvasSettingsService.Load()
+                 │    └─ PulseAppController.ApplySettings() → cloned parameter mappings applied
                  │
                  ├─ StorageFacade.ReadDiagramSettings(doc) → DiagramViewModel.LoadVisibility
                  ├─ StorageFacade.ReadTopologyAssignments(doc) → TopologyAssignmentsService.Load
@@ -108,22 +111,43 @@ PulseFireAlarm.Execute() / PulseLighting.Execute()  ← IExternalCommand entry p
 ### 2.2 Refresh Cycle
 
 ```
-RefreshPipeline.Execute(module, settings, onCompleted, onError)
+RefreshCoordinator.Request(reason)
   │
-  ├─ CollectDevicesHandler.Execute(UIApplication)      ← Revit API thread
-  │    ├─ module.CreateCollector().Collect(context)
-  │    ├─ module.CreateTopologyBuilder().Build(entities)
-  │    ├─ module.CreateRulePack().Rules.Evaluate(entities)
-  │    └─ callback → ModuleData result
-  │
-  └─ MainViewModel.OnDataCollected(data)               ← Dispatcher thread
-       ├─ PulseAppController.OnRefreshCompleted(data)
-       ├─ DiagramViewModel.LoadLevels / LoadPanels
-       ├─ TopologyViewModel.LoadFromModuleData
-       │    └─ CanvasGraphBuilder.Build() → TopologyViewModel.CanvasGraph
-       ├─ InspectorViewModel.LoadNode
-       └─ StatusStrip counts
+  └─ RefreshPipeline.Execute(captured services + snapshots)
+       │
+       ├─ CollectDevicesHandler.Execute(UIApplication) ← Revit API thread
+       │    ├─ module.CreateCollector().Collect(context)
+       │    ├─ context.GetLevels()
+       │    └─ callback → RevitExtractionResult
+       │
+       ├─ Task.Run                                     ← worker thread, Revit-free
+       │    ├─ IModuleDataHydrator.Hydrate(data, config, assignments)
+       │    ├─ ITopologyBuilder.Build(data)
+       │    ├─ IRulePack.Evaluate(data)
+       │    ├─ CanvasGraphBuilder.Build(data)
+       │    ├─ TopologyProjectionBuilder.Build(data)
+       │    └─ AnalysisResult → UiRefreshSnapshot
+       │
+       └─ Dispatcher.BeginInvoke                       ← exactly one final callback
+            └─ MainViewModel.OnDataCollected(snapshot)
+                 ├─ apply compare-and-swap assignment cleanups
+                 ├─ PulseAppController.OnRefreshCompleted(data)
+                 ├─ DiagramViewModel.LoadLevels / LoadPanels
+                 ├─ TopologyViewModel.LoadFromModuleData
+                 │    ├─ consume staged ModuleData.CanvasGraph
+                 │    └─ retain stable node view-models by ID
+                 ├─ InspectorViewModel.LoadNode
+                 └─ StatusStrip counts
 ```
+
+`RevitExtractionResult`, `AnalysisResult`, and `UiRefreshSnapshot` expose only
+Core/module DTOs—never Revit API or WPF objects. `ModuleData` uses single-writer
+construction: collection writes it on the Revit thread, the worker exclusively
+adds hydration/topology/rule results, and UI consumers receive it only after all
+worker stages complete. A newer collection request cancels the active analysis;
+the refresh coordinator suppresses stale completion without displaying an error.
+Fire Alarm SubCircuit cleanup is computed against the detached assignment copy
+and is persisted only if the live blob still equals the captured value.
 
 ### 2.3 Selection & Highlight
 
@@ -281,20 +305,24 @@ Write (sync path — flush on re-entry):
 ### 5.1 Purpose
 
 The **DiagramScene** is a logical, position-free snapshot of what the
-diagram canvas should render.  It sits between the ViewModel data
-(`PanelInfo`, `LoopDrawInfo`) and the WPF rendering layer (`DrawLevels`).
+diagram canvas should render. It sits between the ViewModel data
+(`PanelInfo`, `LoopDrawInfo`) and the deterministic layout engine.
 
 ```
 DiagramViewModel data → DiagramSceneBuilder.Build() → DiagramScene
                                                           ↓
-                                              (future) LayoutEngine
+                                               DiagramLayoutEngine
                                                           ↓
-                                               WPF DrawLevels renderer
+                                               DiagramLayoutSnapshot
+                                                          ↓
+                                               DiagramVisualHost layers
 ```
 
-`DrawLevels()` still renders imperatively, but it consumes the scene's active
-overlay list after calculating panel and loop anchors. A future layout engine
-can move the remaining positioning out of the renderer.
+`DiagramLayoutEngine` contains no WPF or Revit references. It calculates paper,
+level, panel, loop, wire, device, custom-symbol, overlay, and hit-region
+coordinates with stable primitive IDs. The old imperative `DrawLevelsCore()`
+implementation remains behind a temporary fallback flag until live visual and
+export parity are accepted.
 
 ### 5.2 Scene Types
 
@@ -308,6 +336,9 @@ can move the remaining positioning out of the renderer.
 | `DeviceSlot` | Single device: address, type, resolved symbol key |
 | `DiagramOverlay` | Warning/capacity annotation with count, severity, target Revit id, and optional utilisation fraction |
 | `OverlayKind` | Enum: Warning, CapacityGauge, Info |
+| `DiagramLayoutRequest` | Scene, configuration, symbols, paper choices, and viewport inputs |
+| `DiagramLayoutSnapshot` | Immutable positioned primitives, paper bounds, hit regions, and loop-side groups |
+| `DiagramVisualHost` | Six retained `DrawingVisual` layers plus central spatial hit testing |
 
 The scene is rebuilt via `DiagramSceneBuilder.Build(vm)` at the end of
 every data/overlay mutation and exposed as `DiagramViewModel.Scene`.
@@ -319,7 +350,24 @@ capacity chip when address or current utilisation reaches Warning. The persisted
 `DiagramCanvasSettings.ShowWarnings` toggle controls rendering, so PNG/print
 exports automatically match the canvas.
 
-### 5.3 Canvas Graph Model (Hybrid Canvas Readiness)
+### 5.3 Retained Layers and Invalidation
+
+The visual host owns one stable `DrawingVisual` for background, levels,
+entities, wires, overlays, and selection/drag feedback. Hit regions remain pure
+data and are resolved centrally by the host. Full data or configuration changes
+replace the immutable layout snapshot once; panel/loop/level selection redraws
+only the selection visual. Pan and zoom modify the existing transform only.
+
+Level dragging records the latest pointer position and redraws one feedback
+line at `DispatcherPriority.Render`. The level elevation and full layout are
+updated once when the user commits the drag. Collection notifications from
+levels, panels, SubCircuits, and overlays are coalesced through one scheduled
+scene render.
+
+PNG and print/PDF export render `DiagramVisualHost` directly with its logical
+paper bounds, so viewport pan and zoom remain excluded from output.
+
+### 5.4 Canvas Graph Model (Hybrid Canvas Readiness)
 
 The **CanvasGraphModel** (`Core/Graph/Canvas/CanvasGraphModel.cs`) is a
 topology-oriented internal model that sits between `ModuleData` and the
@@ -330,13 +378,16 @@ ModuleData → CanvasGraphBuilder.Build() → CanvasGraphModel
                                               │
                     ┌─────────────────────────┼───────────────────────┐
                     ▼                         ▼                       ▼
-          TopologyViewModel           (future) CanvasRenderer    CanvasOverlay list
-          (TreeView projection)       (visual drag/drop)         (warnings, capacity)
+          TopologyViewModel           Diagram renderer           CanvasOverlay list
+          (retained card projection)  (retained visuals)         (warnings, capacity)
 ```
 
-The TreeView remains the **only** active renderer.  `TopologyViewModel`
-holds a `CanvasGraph` property that is rebuilt on every
-`LoadFromModuleData()` call.
+`CanvasGraphModel` is staged on the analysis worker and consumed by
+`TopologyViewModel`; the UI does not rebuild it. `TopologyProjectionBuilder`
+creates stable hierarchy records, and the view-model retains matching rows by
+node ID. The topology currently uses its original nested card templates. A
+flattened recycling-list prototype was rolled back because it did not preserve
+the established visual design; virtualization remains future work.
 
 #### Canvas Graph Types
 
@@ -489,10 +540,17 @@ MetricsPanelViewModel.BuildBattery()
 Core and Fire Alarm domain types; Revit API packages remain compile-only and no
 Revit API DLL is copied to the test output.
 
-The 51-test suite covers battery and capacity calculations, every Fire Alarm
+The 98-test suite covers battery and capacity calculations, every Fire Alarm
 rule, SubCircuit V-drop health rows, Manhattan cable routing, device-role blob
 round-trips, legacy topology-assignment migrations, report content, paper-sized
-PNG rendering, and formatted XLSX round-trips. Core must not import
+PNG rendering, formatted XLSX round-trips, and the performance-tracing
+configuration-snapshot, extraction-plan, precedence, and value-formatting
+primitives. It also verifies staged refresh ordering, cancellation, stage-specific
+errors, DTO framework safety, shared-analysis parity and selective invalidation,
+refresh request merging and stale-result suppression,
+parameter and wire-routing queue coalescing, callback ownership, document
+partitioning, assignment-save debounce, failure retention, and close flushes.
+Core must not import
 `Autodesk.Revit.*`; Revit document access and synchronous ES flushes belong in
 `UI` / `Revit` services.
 
@@ -501,7 +559,92 @@ CI runs the Release test suite on `windows-latest` and separately builds the
 
 ---
 
-## 10. How to Add a Module
+## 10. Performance Diagnostics
+
+`Core/Diagnostics/PerformanceTrace.cs` provides optional, Revit-free timing:
+
+```
+PerformanceSession (one refresh revision)
+  └─ PerformanceScope (one measured operation)
+       └─ PerformanceOperation (immutable elapsed time + aggregate counters)
+            └─ IPerformanceSink
+                 └─ CompositePerformanceSink
+                      ├─ LoggerPerformanceSink → existing ILogger
+                      └─ BufferedFilePerformanceSink → %APPDATA%/Pulse/pulse-performance.log
+```
+
+Tracing is disabled by default. `MainViewModel` enables it only when
+`PULSE_PERF_TRACE=1`, `true`, or `yes` was set before Revit started. Disabled
+calls return a singleton no-op scope; loops must record aggregate counters rather
+than allocate or log once per element. The refresh pipeline correlates ExternalEvent
+wait, Revit extraction, worker hydration/build/rules, final UI application, diagram,
+metrics, configuration I/O, and routing-scan operations by revision.
+
+### 10.1 Shared System Analysis
+
+`SystemAnalysisSnapshotBuilder` runs after topology and rules inside the Revit-free
+worker stage. It invokes `SystemMetricsCalculator` as the single formula source and
+publishes one `SystemAnalysisSnapshot` on `ModuleData.Analysis`, keyed by:
+
+```text
+(dataRevision, assignmentRevision, configurationRevision, routingRevision)
+```
+
+The snapshot indexes panels, loops, devices, Revit element IDs, graph parents,
+capacity, battery, health, distribution, calculated/routed cable lengths,
+SubCircuit voltage drop, and diagram overlays. `MetricsPanelViewModel` selection
+therefore performs stable-ID lookups and view-model projection only. Diagram, BOQ,
+battery reports, and the system-check prompt consume the same published results.
+
+Assignment-only rebuilds retain distribution, cabling geometry, and entity indexes.
+SubCircuit wire changes recompute only voltage-dependent health; routing refreshes
+reuse capacity, battery, distribution, rules, and overlays while updating routed
+lengths, voltage drop, and indexes from the new extraction.
+
+See `PERFORMANCE_TEST.md` for the operation reference and repeatable baseline
+worksheet. No customer model paths or element values are emitted by the
+performance sink.
+
+`ConfigurationSnapshotProvider.Shared` owns the process-session cache for
+`DeviceConfigStore`, custom symbols, and diagram canvas settings. A successful
+save invalidates only its corresponding component and increments one monotonic
+configuration revision. Explicit Refresh checks file timestamps for external
+edits. `MainViewModel` captures one snapshot before raising the refresh event and
+passes it to topology, diagram, inspector, metrics, BOQ, and report consumers.
+Module-config blobs are parsed once per snapshot store/module/type tuple through
+the `DeviceConfigService` weak cache. Editors continue to load mutable working
+copies and publish one coherent save.
+
+`ParameterExtractionPlan` combines deduplicated module mappings with configured
+BOQ fields before an ExternalEvent is raised. One `RevitExtractionContext` then
+owns category, type-parameter, family/type display, and host-level caches for
+that refresh. Instance parameters are enumerated once per element, type
+parameters once per unique type, and only requested values are materialized into
+the Revit-free `ElementData` result. The separate 30-element BOQ parameter scan
+remains discovery-only; selecting a new field requests a scoped refresh before
+the BOQ rows are repopulated.
+
+`Core/Coordination/RefreshCoordinator.cs` is the single refresh state machine.
+It applies diagram-, metrics-, and assignment-only projections locally, merges
+collection reasons across a 75 ms debounce window, retains requests received
+during an active run, and uses monotonic revisions to prevent stale results from
+replacing newer UI state. `Revit/Services/RefreshPipeline.cs` serializes the
+remaining Revit collection requests and validates the captured document identity.
+
+ExternalEvent writers own immutable request queues rather than exposing mutable
+pending payloads. Parameter writes coalesce by element/parameter key and execute
+one transaction per drained batch. Assignment, diagram, BOQ, and module-settings
+saves retain only the latest serialized snapshot while preserving every request
+callback. Assignment edits are detached and debounced for 350 ms; persistence is
+acknowledged only after the Revit save callback, and a failed revision remains
+available for a safe flush. Wire-routing requests remain a separate transaction
+responsibility, coalescing only repeated work for the same loop. Every queued
+model request carries a process-stable document identity and refuses to execute
+against another active document.
+
+---
+
+## 11. How to Add a Module
 
 1. Create `Modules/YourModule/` with a class implementing `IModuleDefinition`.
 2. Declare `Capabilities` flags for the features your module supports.

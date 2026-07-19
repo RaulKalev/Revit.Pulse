@@ -16,17 +16,17 @@ namespace Pulse.Revit.ExternalEvents
     public class PickMultipleElementsHandler : IExternalEventHandler
     {
         /// <summary>Status message shown in the Revit status bar while picking.</summary>
-        public string PromptMessage { get; set; } = "Select elements (finish to confirm)";
+        internal string PromptMessage { get; set; } = "Select elements (finish to confirm)";
 
         /// <summary>Invoked (on the Revit API thread) with the list of picked element IDs.
         /// Use <c>Dispatcher.BeginInvoke</c> to marshal back to the UI thread.</summary>
-        public Action<List<long>> OnPicked { get; set; }
+        internal Action<List<long>> OnPicked { get; set; }
 
         /// <summary>Invoked when the user presses Escape / cancels without selecting anything.</summary>
-        public Action OnCancelled { get; set; }
+        internal Action OnCancelled { get; set; }
 
         /// <summary>Invoked on unexpected errors.</summary>
-        public Action<Exception> OnError { get; set; }
+        internal Action<Exception> OnError { get; set; }
 
         public void Execute(UIApplication app)
         {

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using Newtonsoft.Json;
+using Pulse.Core.Diagnostics;
 
 namespace Pulse.Core.Settings
 {
@@ -102,33 +103,48 @@ namespace Pulse.Core.Settings
     /// </summary>
     public static class DiagramCanvasSettingsService
     {
+        public static event Action ConfigSaved;
+
         private static readonly string StorePath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             "Pulse",
             "diagram-canvas-settings.json");
 
+        internal static DateTime GetLastWriteTimeUtc()
+            => File.Exists(StorePath) ? File.GetLastWriteTimeUtc(StorePath) : DateTime.MinValue;
+
         public static DiagramCanvasSettings Load()
         {
+            using (PerformanceScope performance = PerformanceTrace.Start("Config.DiagramCanvas.Load"))
+            {
             try
             {
                 if (File.Exists(StorePath))
                 {
                     var json = File.ReadAllText(StorePath);
+                    performance.SetCounter("bytes", json.Length);
                     return JsonConvert.DeserializeObject<DiagramCanvasSettings>(json)
                            ?? new DiagramCanvasSettings();
                 }
             }
             catch { /* fall through */ }
             return new DiagramCanvasSettings();
+            }
         }
 
         public static void Save(DiagramCanvasSettings settings)
         {
+            using (PerformanceScope performance = PerformanceTrace.Start("Config.DiagramCanvas.Save"))
+            {
             if (settings == null) throw new ArgumentNullException(nameof(settings));
             var dir = Path.GetDirectoryName(StorePath);
             if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
                 Directory.CreateDirectory(dir);
-            File.WriteAllText(StorePath, JsonConvert.SerializeObject(settings, Formatting.Indented));
+            string json = JsonConvert.SerializeObject(settings, Formatting.Indented);
+            performance.SetCounter("bytes", json.Length);
+            File.WriteAllText(StorePath, json);
+            ConfigSaved?.Invoke();
+            }
         }
     }
 }

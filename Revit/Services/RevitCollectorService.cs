@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Autodesk.Revit.DB;
+using Pulse.Core.Diagnostics;
 using Pulse.Core.Modules;
 
 namespace Pulse.Revit.Services
@@ -13,10 +14,23 @@ namespace Pulse.Revit.Services
     public class RevitCollectorService : ICollectorContext
     {
         private readonly Document _doc;
+        private readonly PerformanceSession _performanceSession;
+        private readonly RevitExtractionContext _context;
+        private readonly ParameterExtractionPlan _extractionPlan;
+        private readonly Dictionary<string, CollectionCacheEntry> _collectionCache =
+            new Dictionary<string, CollectionCacheEntry>(StringComparer.OrdinalIgnoreCase);
+        private long _collectorCacheHits;
+        private long _collectorExecutions;
 
-        public RevitCollectorService(Document doc)
+        public RevitCollectorService(
+            Document doc,
+            PerformanceSession performanceSession = null,
+            ParameterExtractionPlan extractionPlan = null)
         {
             _doc = doc ?? throw new ArgumentNullException(nameof(doc));
+            _performanceSession = performanceSession;
+            _context = new RevitExtractionContext(_doc);
+            _extractionPlan = extractionPlan ?? ParameterExtractionPlan.Empty;
         }
 
         /// <summary>
@@ -24,110 +38,199 @@ namespace Pulse.Revit.Services
         /// </summary>
         public IReadOnlyList<ElementData> GetElements(string categoryName, IReadOnlyList<string> parameterNames)
         {
-            var results = new List<ElementData>();
-
-            // Resolve the BuiltInCategory from the category name
-            Category category = FindCategory(categoryName);
-            if (category == null)
+            string operationName = PerformanceTrace.IsEnabled
+                ? "Revit.GetElements." + (categoryName ?? "Unknown")
+                : null;
+            using (PerformanceScope performance = PerformanceTrace.Start(
+                _performanceSession,
+                operationName))
             {
+                ParameterExtractionPlan activePlan = _extractionPlan.WithAdditional(parameterNames);
+                performance.SetCounter("requestedParameters", activePlan.Count);
+
+                string cacheKey = (categoryName ?? string.Empty).Trim();
+                CollectionCacheEntry cached;
+                if (_collectionCache.TryGetValue(cacheKey, out cached)
+                    && cached.Plan.Covers(activePlan))
+                {
+                    _collectorCacheHits++;
+                    performance.SetCounter("collectorCacheHit", 1);
+                    performance.SetCounter("elements", cached.Elements.Count);
+                    return cached.Elements;
+                }
+
+                RevitExtractionStatistics before = _context.Statistics;
+                var results = new List<ElementData>();
+                var elementIds = new HashSet<long>();
+                var uniqueTypeIds = new HashSet<long>();
+
+                Category category = _context.ResolveCategory(categoryName);
+                if (category == null)
+                {
+                    _collectionCache[cacheKey] = new CollectionCacheEntry(activePlan, results);
+                    WriteExtractionCounters(performance, before, _context.Statistics, 0, 0);
+                    return results;
+                }
+
+                _collectorExecutions++;
+                var collector = new FilteredElementCollector(_doc)
+                    .OfCategoryId(category.Id)
+                    .WhereElementIsNotElementType();
+
+                foreach (Element element in collector)
+                {
+                    long elementId = element.Id.Value;
+                    if (!elementIds.Add(elementId))
+                        continue;
+
+                    ElementData data = ExtractElement(element, categoryName, activePlan, uniqueTypeIds);
+                    results.Add(data);
+                }
+
+                _collectionCache[cacheKey] = new CollectionCacheEntry(activePlan, results);
+                WriteExtractionCounters(
+                    performance,
+                    before,
+                    _context.Statistics,
+                    results.Count,
+                    uniqueTypeIds.Count);
                 return results;
             }
+        }
 
-            var collector = new FilteredElementCollector(_doc)
-                .OfCategoryId(category.Id)
-                .WhereElementIsNotElementType();
+        /// <summary>Add cumulative per-refresh extraction counters to the parent trace scope.</summary>
+        internal void WritePerformanceCounters(PerformanceScope performance)
+        {
+            RevitExtractionStatistics statistics = _context.Statistics;
+            performance.SetCounter("collectorExecutions", _collectorExecutions);
+            performance.SetCounter("collectorCacheHits", _collectorCacheHits);
+            performance.SetCounter("typeCacheHits", statistics.TypeCacheHits);
+            performance.SetCounter("typeCacheMisses", statistics.TypeCacheMisses);
+            performance.SetCounter("typePlanExtensions", statistics.TypePlanExtensions);
+            performance.SetCounter("levelCacheHits", statistics.LevelCacheHits);
+            performance.SetCounter("levelCacheMisses", statistics.LevelCacheMisses);
+            performance.SetCounter("categoryCacheHits", statistics.CategoryCacheHits);
+            performance.SetCounter("categoryCacheMisses", statistics.CategoryCacheMisses);
+            performance.SetCounter("enumeratedInstanceParameters", statistics.EnumeratedInstanceParameters);
+            performance.SetCounter("enumeratedTypeParameters", statistics.EnumeratedTypeParameters);
+            performance.SetCounter("materializedInstanceParameters", statistics.MaterializedInstanceParameters);
+            performance.SetCounter("materializedTypeParameters", statistics.MaterializedTypeParameters);
+            performance.SetCounter("requestedValues", statistics.RequestedValues);
+        }
 
-            foreach (Element element in collector)
+        private ElementData ExtractElement(
+            Element element,
+            string categoryName,
+            ParameterExtractionPlan plan,
+            ISet<long> uniqueTypeIds)
+        {
+            var data = new ElementData
             {
-                var data = new ElementData
-                {
-                    ElementId = element.Id.Value
-                };
+                ElementId = element.Id.Value,
+                Parameters = new Dictionary<string, string>(
+                    plan.Count + 10,
+                    StringComparer.OrdinalIgnoreCase)
+            };
+            data.Parameters["_CategoryName"] = categoryName ?? string.Empty;
+            data.Parameters["_Name"] = element.Name ?? string.Empty;
 
-                // Inject the Revit category name so BOQ and other consumers can
-                // display the correct category rather than a mapped type value.
-                data.Parameters["_CategoryName"] = categoryName ?? string.Empty;
-
-                // Always expose the element's built-in Name (family type name) so
-                // matchers can use it without requiring a configured parameter.
-                data.Parameters["_Name"] = element.Name ?? string.Empty;
-
-                // Expose the Revit family name so BOQ and other consumers can display it.
-                if (element is FamilyInstance fiFamilyInst)
-                    data.Parameters["_FamilyName"] = fiFamilyInst.Symbol?.Family?.Name ?? string.Empty;
-
-                // Inject the elevation (feet) and name of the element's host level,
-                // plus the element's own "Elevation from Level" offset parameter.
-                if (element is FamilyInstance fi && fi.LevelId != ElementId.InvalidElementId)
-                {
-                    if (_doc.GetElement(fi.LevelId) is Level hostLevel)
-                    {
-                        data.Parameters["_LevelElevation"] =
-                            hostLevel.Elevation.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                        data.Parameters["_LevelName"] = hostLevel.Name ?? string.Empty;
-                    }
-
-                    // "Elevation from Level" – try several built-in candidates so that
-                    // floor-based, wall-based and face-based families are all handled.
-                    Parameter offsetParam =
-                        fi.get_Parameter(BuiltInParameter.FAMILY_BASE_LEVEL_OFFSET_PARAM)
-                        ?? fi.get_Parameter(BuiltInParameter.INSTANCE_FREE_HOST_OFFSET_PARAM)
-                        ?? fi.LookupParameter("Elevation from Level");
-                    if (offsetParam != null && offsetParam.StorageType == StorageType.Double)
-                        data.Parameters["_ElevationFromLevel"] =
-                            offsetParam.AsDouble().ToString(System.Globalization.CultureInfo.InvariantCulture);
-                }
-
-                // Inject the element's XYZ location point for cable-length calculations.
-                if (element.Location is LocationPoint locPoint)
-                {
-                    XYZ pt = locPoint.Point;
-                    data.Parameters["_LocationX"] = pt.X.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                    data.Parameters["_LocationY"] = pt.Y.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                    data.Parameters["_LocationZ"] = pt.Z.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                }
-
-
-                foreach (string paramName in parameterNames)
-                {
-                    string value = GetParameterValue(element, paramName);
-                    data.Parameters[paramName] = value ?? string.Empty;
-                }
-
-                // Also collect ALL instance + type parameters so that BOQ columns added
-                // via the parameter picker are populated even if not in parameterNames.
-                foreach (Parameter p in element.Parameters)
-                {
-                    string name = p.Definition?.Name;
-                    if (!string.IsNullOrWhiteSpace(name) && !name.StartsWith("_")
-                        && !data.Parameters.ContainsKey(name))
-                    {
-                        data.Parameters[name] = GetParameterAsString(p) ?? string.Empty;
-                    }
-                }
-
-                var allTypeId = element.GetTypeId();
-                if (allTypeId != null && allTypeId != ElementId.InvalidElementId)
-                {
-                    Element typeElem = element.Document.GetElement(allTypeId);
-                    if (typeElem != null)
-                    {
-                        foreach (Parameter p in typeElem.Parameters)
-                        {
-                            string name = p.Definition?.Name;
-                            if (!string.IsNullOrWhiteSpace(name) && !name.StartsWith("_")
-                                && !data.Parameters.ContainsKey(name))
-                            {
-                                data.Parameters[name] = GetParameterAsString(p) ?? string.Empty;
-                            }
-                        }
-                    }
-                }
-
-                results.Add(data);
+            Dictionary<string, string> instanceValues =
+                _context.ExtractInstanceParameters(element, plan);
+            RevitExtractionContext.TypeSnapshot typeSnapshot = _context.ResolveType(element, plan);
+            if (typeSnapshot != null)
+            {
+                ElementId typeId = element.GetTypeId();
+                if (typeId != null && typeId != ElementId.InvalidElementId)
+                    uniqueTypeIds.Add(typeId.Value);
+                data.Parameters["_FamilyName"] = typeSnapshot.FamilyName;
+                if (element is FamilyInstance && !string.IsNullOrEmpty(typeSnapshot.TypeName))
+                    data.Parameters["_Name"] = typeSnapshot.TypeName;
             }
 
-            return results;
+            plan.ResolveInto(
+                data.Parameters,
+                instanceValues,
+                typeSnapshot?.Values);
+            _context.AddRequestedValueCount(plan.Count);
+
+            FamilyInstance familyInstance = element as FamilyInstance;
+            if (familyInstance != null)
+                AddFamilyInstanceMetadata(data, familyInstance);
+
+            LocationPoint locationPoint = element.Location as LocationPoint;
+            if (locationPoint != null)
+            {
+                XYZ point = locationPoint.Point;
+                data.Parameters["_LocationX"] = point.X.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                data.Parameters["_LocationY"] = point.Y.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                data.Parameters["_LocationZ"] = point.Z.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            }
+
+            return data;
+        }
+
+        private void AddFamilyInstanceMetadata(ElementData data, FamilyInstance familyInstance)
+        {
+            if (familyInstance.LevelId == ElementId.InvalidElementId)
+                return;
+
+            RevitExtractionContext.LevelSnapshot level = _context.ResolveLevel(familyInstance.LevelId);
+            if (level != null)
+            {
+                data.Parameters["_LevelElevation"] = level.Elevation.ToString(
+                    System.Globalization.CultureInfo.InvariantCulture);
+                data.Parameters["_LevelName"] = level.Name;
+            }
+
+            // Stable built-in parameters cover the supported family-hosting modes;
+            // localized display-name lookup remains the final compatibility fallback.
+            Parameter offsetParameter =
+                familyInstance.get_Parameter(BuiltInParameter.FAMILY_BASE_LEVEL_OFFSET_PARAM)
+                ?? familyInstance.get_Parameter(BuiltInParameter.INSTANCE_FREE_HOST_OFFSET_PARAM)
+                ?? familyInstance.LookupParameter("Elevation from Level");
+            if (offsetParameter != null && offsetParameter.StorageType == StorageType.Double)
+            {
+                data.Parameters["_ElevationFromLevel"] = offsetParameter.AsDouble().ToString(
+                    System.Globalization.CultureInfo.InvariantCulture);
+            }
+        }
+
+        private static void WriteExtractionCounters(
+            PerformanceScope performance,
+            RevitExtractionStatistics before,
+            RevitExtractionStatistics after,
+            int elementCount,
+            int uniqueTypeCount)
+        {
+            RevitExtractionStatistics delta = RevitExtractionStatistics.Difference(after, before);
+            performance.SetCounter("elements", elementCount);
+            performance.SetCounter("uniqueTypes", uniqueTypeCount);
+            performance.SetCounter("typeCacheHits", delta.TypeCacheHits);
+            performance.SetCounter("typeCacheMisses", delta.TypeCacheMisses);
+            performance.SetCounter("typePlanExtensions", delta.TypePlanExtensions);
+            performance.SetCounter("levelCacheHits", delta.LevelCacheHits);
+            performance.SetCounter("levelCacheMisses", delta.LevelCacheMisses);
+            performance.SetCounter("categoryCacheHits", delta.CategoryCacheHits);
+            performance.SetCounter("categoryCacheMisses", delta.CategoryCacheMisses);
+            performance.SetCounter("enumeratedInstanceParameters", delta.EnumeratedInstanceParameters);
+            performance.SetCounter("enumeratedTypeParameters", delta.EnumeratedTypeParameters);
+            performance.SetCounter("materializedInstanceParameters", delta.MaterializedInstanceParameters);
+            performance.SetCounter("materializedTypeParameters", delta.MaterializedTypeParameters);
+            performance.SetCounter("requestedValues", delta.RequestedValues);
+        }
+
+        private sealed class CollectionCacheEntry
+        {
+            public ParameterExtractionPlan Plan { get; }
+            public IReadOnlyList<ElementData> Elements { get; }
+
+            public CollectionCacheEntry(
+                ParameterExtractionPlan plan,
+                IReadOnlyList<ElementData> elements)
+            {
+                Plan = plan;
+                Elements = elements;
+            }
         }
 
         /// <summary>
@@ -135,21 +238,7 @@ namespace Pulse.Revit.Services
         /// </summary>
         private Category FindCategory(string categoryName)
         {
-            if (string.IsNullOrWhiteSpace(categoryName))
-            {
-                return null;
-            }
-
-            var categories = _doc.Settings.Categories;
-            foreach (Category cat in categories)
-            {
-                if (string.Equals(cat.Name, categoryName, StringComparison.OrdinalIgnoreCase))
-                {
-                    return cat;
-                }
-            }
-
-            return null;
+            return _context.ResolveCategory(categoryName);
         }
 
         /// <summary>
@@ -157,7 +246,11 @@ namespace Pulse.Revit.Services
         /// </summary>
         public IReadOnlyList<LevelInfo> GetLevels()
         {
-            return new FilteredElementCollector(_doc)
+            using (PerformanceScope performance = PerformanceTrace.Start(
+                _performanceSession,
+                "Revit.GetLevels"))
+            {
+                var levels = new FilteredElementCollector(_doc)
                 .OfClass(typeof(Level))
                 .Cast<Level>()
                 .OrderBy(l => l.Elevation)
@@ -167,42 +260,9 @@ namespace Pulse.Revit.Services
                     Elevation = l.Elevation
                 })
                 .ToList();
-        }
-
-        /// <summary>
-        /// Extract a parameter value from an element as a string.
-        /// Checks instance parameters first, then type parameters.
-        /// </summary>
-        private static string GetParameterValue(Element element, string parameterName)
-        {
-            if (string.IsNullOrWhiteSpace(parameterName))
-            {
-                return null;
+                performance.SetCounter("levels", levels.Count);
+                return levels;
             }
-
-            // Try instance parameter
-            Parameter param = element.LookupParameter(parameterName);
-            if (param != null && param.HasValue)
-            {
-                return GetParameterAsString(param);
-            }
-
-            // Try type parameter
-            ElementId typeId = element.GetTypeId();
-            if (typeId != null && typeId != ElementId.InvalidElementId)
-            {
-                Element typeElement = element.Document.GetElement(typeId);
-                if (typeElement != null)
-                {
-                    Parameter typeParam = typeElement.LookupParameter(parameterName);
-                    if (typeParam != null && typeParam.HasValue)
-                    {
-                        return GetParameterAsString(typeParam);
-                    }
-                }
-            }
-
-            return null;
         }
 
         /// <summary>
@@ -252,42 +312,6 @@ namespace Pulse.Revit.Services
         }
 
         /// <summary>
-        /// Extract a parameter value from an element as a string.
-        /// Checks instance parameters first, then type parameters.
-        /// </summary>
-        private static string GetParameterAsString(Parameter param)
-        {
-            switch (param.StorageType)
-            {
-                case StorageType.String:
-                    return param.AsString();
-                case StorageType.Integer:
-                    return param.AsInteger().ToString();
-                case StorageType.Double:
-                    // AsValueString() returns the project-display-unit value (e.g. "24 V", "0.4 mA",
-                    // "1.50 m") rather than the Revit-internal-unit raw double, which avoids incorrect
-                    // values for typed parameters such as ElectricalPotential, Length, Illuminance, etc.
-                    // We strip any trailing unit label so downstream code can parse a plain number.
-                    string vs = param.AsValueString();
-                    if (!string.IsNullOrWhiteSpace(vs))
-                    {
-                        // Extract the leading numeric token (supports optional sign, integer or decimal,
-                        // both '.' and ',' as decimal separator).
-                        var m = System.Text.RegularExpressions.Regex.Match(
-                            vs.Trim(), @"^[+-]?\d+([.,]\d+)?");
-                        if (m.Success)
-                            return m.Value.Replace(",", ".");
-                    }
-                    // Fallback: raw double in InvariantCulture (Number-type shared params, no units).
-                    return param.AsDouble().ToString(System.Globalization.CultureInfo.InvariantCulture);
-                case StorageType.ElementId:
-                    return param.AsElementId().Value.ToString();
-                default:
-                    return param.AsValueString();
-            }
-        }
-
-        /// <summary>
         /// Scans all model lines in the document whose line-style subcategory name starts with
         /// "Pulse Wire – " (drawn by Pulse's wire routing feature) and returns the total length
         /// in metres for each, keyed by the sanitized composite key (subcategory name minus the
@@ -295,9 +319,14 @@ namespace Pulse.Revit.Services
         /// </summary>
         public Dictionary<string, double> GetRoutedWireLengths()
         {
+            using (PerformanceScope performance = PerformanceTrace.Start(
+                _performanceSession,
+                "Revit.RoutedWireScan"))
+            {
             const string Prefix = "Pulse Wire \u2013 "; // en-dash, same as LineStylePrefix
             const double FeetToMetres = 0.3048;
             var result = new Dictionary<string, double>(StringComparer.Ordinal);
+            long curveElementCount = 0;
 
             var collector = new FilteredElementCollector(_doc)
                 .OfClass(typeof(CurveElement))
@@ -305,6 +334,7 @@ namespace Pulse.Revit.Services
 
             foreach (Element elem in collector)
             {
+                curveElementCount++;
                 if (!(elem is ModelLine ml)) continue;
 
                 var gs = ml.LineStyle as GraphicsStyle;
@@ -323,7 +353,10 @@ namespace Pulse.Revit.Services
                     result[key] = metres;
             }
 
+            performance.SetCounter("curveElements", curveElementCount);
+            performance.SetCounter("routingKeys", result.Count);
             return result;
+            }
         }
     }
 }

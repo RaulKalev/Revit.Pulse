@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using Pulse.Core.Graph;
 using Pulse.Core.Rules;
+using Pulse.Core.Modules.Metrics;
+using Pulse.Core.Graph.Canvas;
 
 namespace Pulse.Core.Modules
 {
@@ -28,6 +30,18 @@ namespace Pulse.Core.Modules
         /// Cast with <see cref="GetPayload{T}"/> — returns null for a non-matching module.
         /// </summary>
         public object Payload { get; set; }
+
+        /// <summary>
+        /// Complete shared analysis built after topology and rules. Null during collection and
+        /// worker construction; published together with this data after all stages complete.
+        /// </summary>
+        public SystemAnalysisSnapshot Analysis { get; internal set; }
+
+        /// <summary>Canvas-ready graph staged on the analysis worker and published with this data.</summary>
+        public CanvasGraphModel CanvasGraph { get; internal set; } = CanvasGraphModel.Empty;
+
+        /// <summary>Stable structural topology projection staged with the refresh result.</summary>
+        public TopologyProjectionSnapshot TopologyProjection { get; internal set; }
 
         /// <summary>
         /// Returns the <see cref="Payload"/> cast to <typeparamref name="T"/>,

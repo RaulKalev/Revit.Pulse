@@ -1,5 +1,3 @@
-using System;
-using Autodesk.Revit.UI;
 using Pulse.Core.Boq;
 using Pulse.Revit.Storage;
 
@@ -9,40 +7,17 @@ namespace Pulse.Revit.ExternalEvents
     /// ExternalEvent handler that persists BOQ settings to Revit Extensible Storage.
     /// Must run on the Revit API thread — raise the associated ExternalEvent from the WPF thread.
     /// </summary>
-    public class SaveBoqSettingsHandler : IExternalEventHandler
+    public class SaveBoqSettingsHandler : QueuedSnapshotSaveHandler<BoqSettings>
     {
-        /// <summary>The settings to save. Set this before raising the event.</summary>
-        public BoqSettings Settings { get; set; }
+        protected override string OperationName => "Storage.BoqSettings.Save";
 
-        /// <summary>Callback invoked after a successful save.</summary>
-        public Action OnSaved { get; set; }
-
-        /// <summary>Callback invoked if the save fails.</summary>
-        public Action<Exception> OnError { get; set; }
-
-        public void Execute(UIApplication app)
+        protected override void Write(
+            Autodesk.Revit.DB.Document document,
+            BoqSettings snapshot)
         {
-            try
-            {
-                var doc = app.ActiveUIDocument?.Document;
-                if (doc == null)
-                {
-                    OnError?.Invoke(new InvalidOperationException("No active Revit document."));
-                    return;
-                }
-
-                if (Settings == null) return;
-
-                var service = new ExtensibleStorageService(doc);
-                service.WriteBoqSettings(Settings);
-                OnSaved?.Invoke();
-            }
-            catch (Exception ex)
-            {
-                OnError?.Invoke(ex);
-            }
+            new ExtensibleStorageService(document).WriteBoqSettings(snapshot);
         }
 
-        public string GetName() => "Pulse: Save BOQ Settings";
+        public override string GetName() => "Pulse: Save BOQ Settings";
     }
 }

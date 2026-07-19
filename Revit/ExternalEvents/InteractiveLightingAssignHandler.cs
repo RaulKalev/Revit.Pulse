@@ -15,22 +15,22 @@ namespace Pulse.Revit.ExternalEvents
     public class InteractiveLightingAssignHandler : IExternalEventHandler
     {
         /// <summary>Name of the Revit parameter that stores the line identifier.</summary>
-        public string LineParamName { get; set; }
+        internal string LineParamName { get; set; }
 
         /// <summary>Value to write to <see cref="LineParamName"/>.</summary>
-        public string LineName { get; set; }
+        internal string LineName { get; set; }
 
         /// <summary>Name of the Revit parameter that stores the controller name.</summary>
-        public string ControllerParamName { get; set; }
+        internal string ControllerParamName { get; set; }
 
         /// <summary>Value to write to <see cref="ControllerParamName"/>.</summary>
-        public string ControllerName { get; set; }
+        internal string ControllerName { get; set; }
 
         /// <summary>Status bar message shown while picking.</summary>
-        public string PromptMessage { get; set; } = "Select lighting fixtures to assign to line (Finish / Escape to confirm)";
+        internal string PromptMessage { get; set; } = "Select lighting fixtures to assign to line (Finish / Escape to confirm)";
 
         /// <summary>Invoked on the UI thread after the operation completes (success, cancel, or error).</summary>
-        public Action<AssignLineFeedback> OnComplete { get; set; }
+        internal Action<AssignLineFeedback> OnComplete { get; set; }
 
         public void Execute(UIApplication app)
         {

@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Linq;
 using System.Windows.Input;
+using Pulse.Core.Collections;
+using Pulse.Core.Diagnostics;
 using Pulse.Core.Graph;
 using Pulse.Core.Graph.Canvas;
 using Pulse.Core.Modules;
@@ -21,6 +23,14 @@ namespace Pulse.UI.ViewModels
     /// </summary>
     public class TopologyViewModel : ViewModelBase
     {
+        private readonly IConfigurationSnapshotProvider _configurationSnapshots;
+
+        public TopologyViewModel(IConfigurationSnapshotProvider configurationSnapshots = null)
+        {
+            _configurationSnapshots = configurationSnapshots
+                ?? ConfigurationSnapshotProvider.Shared;
+        }
+
         /// <summary>
         /// Internal canvas graph model rebuilt on every refresh.
         /// Consumed by the TreeView projection (this class) and, in the future,
@@ -31,12 +41,26 @@ namespace Pulse.UI.ViewModels
         /// <summary>
         /// Root-level nodes displayed in the TreeView (typically panels).
         /// </summary>
-        public ObservableCollection<TopologyNodeViewModel> RootNodes { get; } = new ObservableCollection<TopologyNodeViewModel>();
+        public BulkObservableCollection<TopologyNodeViewModel> RootNodes { get; }
+            = new BulkObservableCollection<TopologyNodeViewModel>();
+
+        /// <summary>
+        /// Flattened expanded projection consumed by the recycling topology list.
+        /// The collection contains only rows which can currently be seen.
+        /// </summary>
+        public BulkObservableCollection<TopologyNodeViewModel> VisibleRows { get; }
+            = new BulkObservableCollection<TopologyNodeViewModel>();
 
         /// <summary>
         /// All nodes (flat list for searching).
         /// </summary>
         private List<TopologyNodeViewModel> _allNodes = new List<TopologyNodeViewModel>();
+        private readonly HashSet<TopologyNodeViewModel> _subscribedNodes
+            = new HashSet<TopologyNodeViewModel>();
+        private bool _isApplyingProjection;
+        private int _lastRetainedCount;
+        private int _lastAddedCount;
+        private int _lastRemovedCount;
 
         /// <summary>
         /// Node IDs that must be expanded on the next <see cref="RestoreExpandState"/> call,
@@ -95,6 +119,7 @@ namespace Pulse.UI.ViewModels
         /// MainViewModel handles the ExternalEvent write.
         /// </summary>
         public event Action<TopologyNodeViewModel> WireAssigned;
+        public event Action WireAnalysisInvalidated;
 
         /// <summary>
         /// Fired when the user picks a PSU in a SubCircuit PSU combobox.
@@ -212,52 +237,82 @@ namespace Pulse.UI.ViewModels
         /// Load the topology from collected module data.
         /// Builds a tree of TopologyNodeViewModel instances.
         /// </summary>
-        public void LoadFromModuleData(ModuleData data)
+        public void LoadFromModuleData(
+            ModuleData data,
+            ConfigurationSnapshot configuration = null)
         {
-            RootNodes.Clear();
-            _allNodes.Clear();
-
-            // Rebuild internal canvas graph model (consumed by future canvas renderer)
-            CanvasGraph = CanvasGraphBuilder.Build(data);
-
-            if (data == null) return;
-
-            // Build lookup of nodes by id
-            var nodeMap = new Dictionary<string, Node>();
-            foreach (var node in data.Nodes)
+            using (PerformanceScope scope = PerformanceTrace.Start("UI.TopologyProjection"))
             {
-                nodeMap[node.Id] = node;
+                LoadFromModuleDataCore(data, configuration);
+                scope.SetCounter("sourceNodes", data?.Nodes?.Count ?? 0);
+                scope.SetCounter("sourceEdges", data?.Edges?.Count ?? 0);
+                scope.SetCounter("rootNodes", RootNodes.Count);
+                scope.SetCounter("viewModels", _allNodes.Count);
+                scope.SetCounter("visibleRows", VisibleRows.Count);
+                scope.SetCounter("retained", _lastRetainedCount);
+                scope.SetCounter("added", _lastAddedCount);
+                scope.SetCounter("removed", _lastRemovedCount);
+            }
+        }
+
+        /// <summary>
+        /// Applies extended ListBox selection without collapsing it to the active row.
+        /// Metrics and Revit selection follow the last selected row once per gesture.
+        /// </summary>
+        public void SelectRows(IReadOnlyList<TopologyNodeViewModel> rows)
+        {
+            var selected = new HashSet<TopologyNodeViewModel>(
+                rows ?? Array.Empty<TopologyNodeViewModel>());
+            foreach (TopologyNodeViewModel node in _allNodes)
+                node.IsSelected = selected.Contains(node);
+
+            TopologyNodeViewModel active = rows != null && rows.Count > 0
+                ? rows[rows.Count - 1]
+                : null;
+            _selectedNode = active;
+            OnPropertyChanged(nameof(SelectedNode));
+            NodeSelected?.Invoke(active?.GraphNode);
+        }
+
+        private void LoadFromModuleDataCore(
+            ModuleData data,
+            ConfigurationSnapshot configuration)
+        {
+            var previousById = _allNodes
+                .GroupBy(n => n.GraphNode.Id, StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+            string selectedId = _selectedNode?.GraphNode?.Id;
+            _allNodes = new List<TopologyNodeViewModel>();
+            CanvasGraph = data?.CanvasGraph ?? CanvasGraphModel.Empty;
+
+            if (data == null)
+            {
+                ApplyRetainedProjection(new List<TopologyNodeViewModel>(), previousById, selectedId);
+                return;
             }
 
-            // Build adjacency list (parent -> children)
+            TopologyProjectionSnapshot projection = data.TopologyProjection
+                ?? TopologyProjectionBuilder.Build(data);
+            var nodeMap = projection.NodesById.ToDictionary(
+                pair => pair.Key,
+                pair => pair.Value.Node,
+                StringComparer.Ordinal);
             var children = new Dictionary<string, List<string>>();
-            var hasParent = new HashSet<string>();
-
-            foreach (var edge in data.Edges)
+            foreach (TopologyProjectionNode projectedNode in projection.NodesById.Values)
             {
-                if (!children.TryGetValue(edge.SourceId, out var list))
-                {
-                    list = new List<string>();
-                    children[edge.SourceId] = list;
-                }
-                list.Add(edge.TargetId);
-                hasParent.Add(edge.TargetId);
+                children[projectedNode.StableId] = projectedNode.ChildIds.ToList();
             }
-
-            // Root nodes are those without a parent
-            var rootIds = data.Nodes
-                .Where(n => !hasParent.Contains(n.Id))
-                .Select(n => n.Id)
-                .ToList();
+            IReadOnlyList<string> rootIds = projection.RootIds;
 
             Action<TopologyNodeViewModel> onSelect = node => SelectedNode = node;
 
-            // Load device config for combobox options and initial assignments
-            _deviceStore = DeviceConfigService.Load();
+            // Use the refresh-stable config snapshot for combobox options and assignments.
+            configuration = configuration ?? _configurationSnapshots.GetSnapshot();
+            _deviceStore = configuration.DeviceConfig;
             var panelOptions = _deviceStore.ControlPanels.Select(p => p.Name).ToList();
             var loopOptions  = _deviceStore.LoopModules.Select(m => m.Name).ToList();
             var wireOptions  = _deviceStore.Wires.Select(w => w.Name).ToList();
-            var faDevCfg     = DeviceConfigService.LoadModuleConfig<FireAlarmDeviceConfig>(_deviceStore, "FireAlarm");
+            var faDevCfg     = configuration.GetModuleConfig<FireAlarmDeviceConfig>("FireAlarm");
             var psuOptions   = faDevCfg?.PsuUnits.Select(p => p.Name).ToList() ?? new List<string>();
 
             Action<TopologyNodeViewModel> onAssignConfig = vm =>
@@ -297,6 +352,7 @@ namespace Pulse.UI.ViewModels
                     else
                         _assignmentsStore.LoopWireAssignments[key] = vm.AssignedWire;
                 }
+                WireAnalysisInvalidated?.Invoke();
                 AssignmentsSaveRequested?.Invoke();
 
                 WireAssigned?.Invoke(vm);
@@ -401,7 +457,7 @@ namespace Pulse.UI.ViewModels
                 ? (vm, hex) => LightingLineColorChangeRequested?.Invoke(vm, hex)
                 : (Action<TopologyNodeViewModel, string>)null;
 
-            // Build the tree recursively
+            var candidateRoots = new List<TopologyNodeViewModel>();
             foreach (string rootId in rootIds)
             {
                 if (nodeMap.TryGetValue(rootId, out var rootNode))
@@ -426,9 +482,124 @@ namespace Pulse.UI.ViewModels
                                           onAssignInteractive: onAssignInteractive,
                                           onHighlightLine: onHighlightLine,
                                           onColorChange: onColorChange);
-                    RootNodes.Add(vm);
+                    candidateRoots.Add(vm);
                 }
             }
+
+            ApplyRetainedProjection(candidateRoots, previousById, selectedId);
+        }
+
+        private void ApplyRetainedProjection(
+            IReadOnlyList<TopologyNodeViewModel> candidateRoots,
+            IDictionary<string, TopologyNodeViewModel> previousById,
+            string selectedId)
+        {
+            _isApplyingProjection = true;
+            try
+            {
+                _lastRetainedCount = 0;
+                _lastAddedCount = 0;
+                var retainedRoots = new List<TopologyNodeViewModel>(candidateRoots.Count);
+                for (int i = 0; i < candidateRoots.Count; i++)
+                    retainedRoots.Add(RetainNode(candidateRoots[i], previousById, ref _lastRetainedCount, ref _lastAddedCount));
+
+                var retainedAll = new List<TopologyNodeViewModel>();
+                for (int i = 0; i < retainedRoots.Count; i++)
+                    AppendPreorder(retainedRoots[i], 0, retainedAll);
+                _allNodes = retainedAll;
+                _lastRemovedCount = Math.Max(0, previousById.Count - _lastRetainedCount);
+
+                foreach (TopologyNodeViewModel node in _subscribedNodes)
+                    node.PropertyChanged -= OnNodeProjectionPropertyChanged;
+                _subscribedNodes.Clear();
+                foreach (TopologyNodeViewModel node in _allNodes)
+                {
+                    node.PropertyChanged += OnNodeProjectionPropertyChanged;
+                    _subscribedNodes.Add(node);
+                }
+
+                RootNodes.ReplaceAll(retainedRoots);
+                _selectedNode = selectedId == null
+                    ? null
+                    : _allNodes.FirstOrDefault(n => n.GraphNode.Id == selectedId);
+                OnPropertyChanged(nameof(SelectedNode));
+            }
+            finally
+            {
+                _isApplyingProjection = false;
+            }
+            RebuildVisibleRows();
+        }
+
+        private static TopologyNodeViewModel RetainNode(
+            TopologyNodeViewModel candidate,
+            IDictionary<string, TopologyNodeViewModel> previousById,
+            ref int retainedCount,
+            ref int addedCount)
+        {
+            TopologyNodeViewModel retained;
+            if (previousById.TryGetValue(candidate.GraphNode.Id, out TopologyNodeViewModel previous)
+                && string.Equals(previous.NodeType, candidate.NodeType, StringComparison.Ordinal)
+                && previous.IsSubDevice == candidate.IsSubDevice
+                && previous.IsLightingLine == candidate.IsLightingLine)
+            {
+                retained = previous;
+                retained.UpdateProjection(candidate);
+                retainedCount++;
+            }
+            else
+            {
+                retained = candidate;
+                addedCount++;
+            }
+
+            var retainedChildren = new List<TopologyNodeViewModel>(candidate.Children.Count);
+            for (int i = 0; i < candidate.Children.Count; i++)
+                retainedChildren.Add(RetainNode(candidate.Children[i], previousById, ref retainedCount, ref addedCount));
+            retained.ReplaceChildren(retainedChildren);
+            if (retained.NodeType == "Device" && retained.Children.Count > 0
+                && !previousById.ContainsKey(retained.GraphNode.Id))
+                retained.IsExpanded = true;
+            return retained;
+        }
+
+        private static void AppendPreorder(
+            TopologyNodeViewModel node,
+            int depth,
+            ICollection<TopologyNodeViewModel> result)
+        {
+            node.Depth = depth;
+            result.Add(node);
+            foreach (TopologyNodeViewModel child in node.Children)
+                AppendPreorder(child, depth + 1, result);
+        }
+
+        private void OnNodeProjectionPropertyChanged(object sender, PropertyChangedEventArgs e)
+        {
+            if (_isApplyingProjection) return;
+            if (e.PropertyName == nameof(TopologyNodeViewModel.IsExpanded)
+                || e.PropertyName == nameof(TopologyNodeViewModel.IsVisible))
+                RebuildVisibleRows();
+        }
+
+        private void RebuildVisibleRows()
+        {
+            if (_isApplyingProjection) return;
+            var visible = new List<TopologyNodeViewModel>();
+            foreach (TopologyNodeViewModel root in RootNodes)
+                AppendVisible(root, visible);
+            VisibleRows.ReplaceAll(visible);
+        }
+
+        private static void AppendVisible(
+            TopologyNodeViewModel node,
+            ICollection<TopologyNodeViewModel> visible)
+        {
+            if (!node.IsVisible) return;
+            visible.Add(node);
+            if (!node.IsExpanded) return;
+            foreach (TopologyNodeViewModel child in node.Children)
+                AppendVisible(child, visible);
         }
 
         /// <summary>
@@ -645,11 +816,17 @@ namespace Pulse.UI.ViewModels
         /// </summary>
         public void FilterToEntities(HashSet<string> entityIds)
         {
-            foreach (var node in _allNodes)
+            _isApplyingProjection = true;
+            try
             {
-                bool visible = entityIds.Contains(node.GraphNode.Id) || HasVisibleDescendant(node, entityIds);
-                node.IsVisible = visible;
+                foreach (var node in _allNodes)
+                {
+                    bool visible = entityIds.Contains(node.GraphNode.Id) || HasVisibleDescendant(node, entityIds);
+                    node.IsVisible = visible;
+                }
             }
+            finally { _isApplyingProjection = false; }
+            RebuildVisibleRows();
         }
 
         /// <summary>
@@ -657,10 +834,14 @@ namespace Pulse.UI.ViewModels
         /// </summary>
         public void ClearFilter()
         {
-            foreach (var node in _allNodes)
+            _isApplyingProjection = true;
+            try
             {
-                node.IsVisible = true;
+                foreach (var node in _allNodes)
+                    node.IsVisible = true;
             }
+            finally { _isApplyingProjection = false; }
+            RebuildVisibleRows();
         }
 
         private bool HasVisibleDescendant(TopologyNodeViewModel vm, HashSet<string> entityIds)
@@ -706,15 +887,21 @@ namespace Pulse.UI.ViewModels
                     idSet.Add(id);
                 _scheduledExpandIds.Clear();
             }
-            foreach (var node in _allNodes)
+            _isApplyingProjection = true;
+            try
             {
-                if (idSet.Contains(node.GraphNode.Id))
-                    node.IsExpanded = true;
-                else if (node.NodeType == "Device" && node.Children.Count > 0)
-                    node.IsExpanded = true; // keep auto-expand set by BuildNodeTree
-                else
-                    node.IsExpanded = false;
+                foreach (var node in _allNodes)
+                {
+                    if (idSet.Contains(node.GraphNode.Id))
+                        node.IsExpanded = true;
+                    else if (node.NodeType == "Device" && node.Children.Count > 0)
+                        node.IsExpanded = true; // keep auto-expand set by BuildNodeTree
+                    else
+                        node.IsExpanded = false;
+                }
             }
+            finally { _isApplyingProjection = false; }
+            RebuildVisibleRows();
         }
 
         /// <summary>
@@ -789,7 +976,7 @@ namespace Pulse.UI.ViewModels
     /// </summary>
     public class TopologyNodeViewModel : ViewModelBase
     {
-        public Node GraphNode { get; }
+        public Node GraphNode { get; private set; }
 
         public string Label => GraphNode.Label;
         public string NodeType => GraphNode.NodeType;
@@ -832,19 +1019,33 @@ namespace Pulse.UI.ViewModels
         public ICommand SelectCommand { get; }
 
         /// <summary>Config names available for this node type (Panel → panel configs, Loop → loop modules).</summary>
-        public ObservableCollection<string> AvailableConfigs { get; } = new ObservableCollection<string>();
+        public BulkObservableCollection<string> AvailableConfigs { get; } = new BulkObservableCollection<string>();
 
         /// <summary>Wire type names available (Loop nodes only).</summary>
-        public ObservableCollection<string> AvailableWires { get; } = new ObservableCollection<string>();
+        public BulkObservableCollection<string> AvailableWires { get; } = new BulkObservableCollection<string>();
 
         /// <summary>PSU names available for assignment (SubCircuit nodes only).</summary>
-        public ObservableCollection<string> AvailablePsus { get; } = new ObservableCollection<string>();
+        public BulkObservableCollection<string> AvailablePsus { get; } = new BulkObservableCollection<string>();
 
         /// <summary>RevitElementIds of all leaf Device descendants — used for Revit parameter writes.</summary>
         public List<long> DescendantDeviceElementIds { get; } = new List<long>();
 
         /// <summary>Label of the direct parent node (e.g. panel name for a loop node).</summary>
-        public string ParentLabel { get; }
+        public string ParentLabel { get; private set; }
+
+        private int _depth;
+        /// <summary>Zero-based indentation in the flattened visible-row projection.</summary>
+        public int Depth
+        {
+            get => _depth;
+            internal set
+            {
+                if (SetField(ref _depth, value))
+                    OnPropertyChanged(nameof(Indent));
+            }
+        }
+
+        public System.Windows.Thickness Indent => new System.Windows.Thickness(Depth * 16, 0, 0, 0);
 
         private readonly Action<TopologyNodeViewModel> _onAssignConfig;
         private readonly Action<TopologyNodeViewModel> _onAssignWire;
@@ -992,20 +1193,39 @@ namespace Pulse.UI.ViewModels
             OnPropertyChanged(nameof(AssignedWire));
         }
 
-        public ObservableCollection<TopologyNodeViewModel> Children { get; } = new ObservableCollection<TopologyNodeViewModel>();
+        public BulkObservableCollection<TopologyNodeViewModel> Children { get; }
+            = new BulkObservableCollection<TopologyNodeViewModel>();
+
+        public bool HasChildren => Children.Count > 0;
+        public bool HasConfigOptions => AvailableConfigs.Count > 0;
+        public bool HasWireOptions => AvailableWires.Count > 0;
+        public bool HasPsuOptions => AvailablePsus.Count > 0;
+        public bool HasWireRouting => NodeType == "Loop" || NodeType == "SubCircuit";
+        public bool CanOpenAddSlot => (NodeType == "Device" && !IsSubDevice) || IsSubCircuit;
+        public bool CanPickFromRevit => NodeType == "Device" && !IsSubDevice;
+        public bool CanAddSubCircuit => NodeType == "Device" && IsSubDevice;
+        public bool ShowPickFromRevit => CanPickFromRevit && IsAddSlotOpen;
+        public bool ShowPickMultipleForSubCircuit => IsSubCircuit && IsAddSlotOpen;
 
         // ── Sub-device assignment slot (Device nodes only) ────────────────────
 
         /// <summary>Unassigned devices available to assign beneath this device.</summary>
-        public ObservableCollection<UnassignedDeviceOption> AvailableUnassigned { get; }
-            = new ObservableCollection<UnassignedDeviceOption>();
+        public BulkObservableCollection<UnassignedDeviceOption> AvailableUnassigned { get; }
+            = new BulkObservableCollection<UnassignedDeviceOption>();
 
         private bool _isAddSlotOpen;
         /// <summary>Whether the add-slot combobox row is visible beneath this device row.</summary>
         public bool IsAddSlotOpen
         {
             get => _isAddSlotOpen;
-            set => SetField(ref _isAddSlotOpen, value);
+            set
+            {
+                if (SetField(ref _isAddSlotOpen, value))
+                {
+                    OnPropertyChanged(nameof(ShowPickFromRevit));
+                    OnPropertyChanged(nameof(ShowPickMultipleForSubCircuit));
+                }
+            }
         }
 
         /// <summary>Toggles the add-slot row open/closed.</summary>
@@ -1088,7 +1308,62 @@ namespace Pulse.UI.ViewModels
         /// True when this Device node is a sub-device (direct child of another Device).
         /// Controls visibility of the Add SubCircuit ("⎇") button on this row.
         /// </summary>
-        public bool IsSubDevice { get; }
+        public bool IsSubDevice { get; private set; }
+
+        internal void ReplaceChildren(IReadOnlyList<TopologyNodeViewModel> children)
+        {
+            Children.ReplaceAll(children);
+            OnPropertyChanged(nameof(HasChildren));
+        }
+
+        /// <summary>
+        /// Copies refresh-derived values while preserving expansion, selection and transient UI state.
+        /// Commands and callbacks remain stable because they route through this owning view-model.
+        /// </summary>
+        internal void UpdateProjection(TopologyNodeViewModel candidate)
+        {
+            GraphNode = candidate.GraphNode;
+            ParentLabel = candidate.ParentLabel;
+            IsSubDevice = candidate.IsSubDevice;
+            WarningCount = candidate.WarningCount;
+            SubInfo = candidate.SubInfo;
+            AvailableConfigs.ReplaceAll(candidate.AvailableConfigs);
+            AvailableWires.ReplaceAll(candidate.AvailableWires);
+            AvailablePsus.ReplaceAll(candidate.AvailablePsus);
+            AvailableUnassigned.ReplaceAll(candidate.AvailableUnassigned);
+            DescendantDeviceElementIds.Clear();
+            DescendantDeviceElementIds.AddRange(candidate.DescendantDeviceElementIds);
+            _assignedConfig = candidate._assignedConfig;
+            _assignedWire = candidate._assignedWire;
+            _assignedPsu = candidate._assignedPsu;
+            _vDropLimitPct = candidate._vDropLimitPct;
+            _isWireRoutingVisible = candidate._isWireRoutingVisible;
+            _lineColorHex = candidate._lineColorHex;
+            OnPropertyChanged(nameof(GraphNode));
+            OnPropertyChanged(nameof(Label));
+            OnPropertyChanged(nameof(NodeType));
+            OnPropertyChanged(nameof(ParentLabel));
+            OnPropertyChanged(nameof(IsSubDevice));
+            OnPropertyChanged(nameof(IsSubCircuitMember));
+            OnPropertyChanged(nameof(IsSubCircuit));
+            OnPropertyChanged(nameof(Icon));
+            OnPropertyChanged(nameof(HasConfigOptions));
+            OnPropertyChanged(nameof(HasWireOptions));
+            OnPropertyChanged(nameof(HasPsuOptions));
+            OnPropertyChanged(nameof(HasWireRouting));
+            OnPropertyChanged(nameof(CanOpenAddSlot));
+            OnPropertyChanged(nameof(CanPickFromRevit));
+            OnPropertyChanged(nameof(CanAddSubCircuit));
+            OnPropertyChanged(nameof(ShowPickFromRevit));
+            OnPropertyChanged(nameof(ShowPickMultipleForSubCircuit));
+            OnPropertyChanged(nameof(AssignedConfig));
+            OnPropertyChanged(nameof(AssignedWire));
+            OnPropertyChanged(nameof(AssignedPsu));
+            OnPropertyChanged(nameof(VDropLimitPct));
+            OnPropertyChanged(nameof(IsWireRoutingVisible));
+            OnPropertyChanged(nameof(LineColorHex));
+            OnPropertyChanged(nameof(NextSubAddress));
+        }
 
         public TopologyNodeViewModel(
             Node graphNode,

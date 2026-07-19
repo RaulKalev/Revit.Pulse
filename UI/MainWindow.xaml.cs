@@ -76,6 +76,7 @@ namespace Pulse.UI
         {
             SavePlacement();
             _viewModel.SaveExpandState();
+            _viewModel.FlushPendingAssignments();
         }
 
         private void UpdateMetricsSplitter(bool expanded, double height, bool animate = false)
