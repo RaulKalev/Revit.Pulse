@@ -44,6 +44,9 @@ Every item must pass before the commit is considered safe.
 - [ ] Paper size selection from Device Configurator reflects in diagram.
 - [ ] Level line visibility toggles (hide/delete/restore) work and persist in ES.
 - [ ] Level elevation offset drag updates the level position and persists to assignments.
+- [ ] A3 Landscape at 300 DPI exports a 4961 × 3508 PNG; 150 DPI exports 2481 × 1754.
+- [ ] PNG export includes the currently visible level lines, labels, symbols, and canvas settings, independent of interactive zoom/pan.
+- [ ] **Print** opens the system dialog; Microsoft Print to PDF creates a correctly scaled A3 landscape PDF.
 
 ## 5. Diagram ↔ Topology Wire Sync
 - [ ] Assigning a wire in the **topology** combobox updates the diagram canvas immediately.
@@ -109,6 +112,11 @@ Every item must pass before the commit is considered safe.
 - [ ] Clicking the row highlights the SubCircuit's devices in Revit.
 - [ ] Raising the SubCircuit's V-drop limit in the topology card clears the row on next selection change.
 
+## 10e. Battery / PSU Report Export
+- [ ] On a selected FACP, **Copy report** matches the Battery section values and four-line formula exactly.
+- [ ] **Save report…** writes readable UTF-8 text with the configured and recommended capacities.
+- [ ] On a selected PSU host, the report includes rated output/status and every assigned SubCircuit with its wire, device count, and loads.
+
 ## 11. Symbol Designer
 - [ ] Drawing tools: Line, Polyline, Circle, Rectangle all function.
 - [ ] Undo/Redo works (Ctrl+Z / Ctrl+Y).
@@ -165,5 +173,8 @@ Every item must pass before the commit is considered safe.
 - [ ] Grouping and sorting rules are **preserved** when pressing Refresh — not cleared.
 - [ ] Adding a sorting rule sorts grid rows in the chosen direction after Apply.
 - [ ] Custom Column editor opens and the new formula column appears in the grid.
+- [ ] Export CSV still writes the visible columns in the active sorted/grouped row order.
+- [ ] Export XLSX opens cleanly in desktop Excel with the same rows and columns.
+- [ ] The XLSX header is frozen and filterable; group rows are bold; quantity/length cells are numeric; column widths are readable.
 - [ ] Export Settings writes a valid JSON file; Import Settings restores that state.
 - [ ] Closing the BOQ window auto-saves settings; re-opening shows last saved state.

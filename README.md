@@ -66,14 +66,14 @@ WPF user interface using Material Design:
 | `MainWindow` | Borderless window shell with title bar, resize grips, theme support |
 | `TopologyView` | TreeView control — Panel → Loop → Device hierarchy; SubCircuit cards with wire assignment, routing toggle, add/delete device controls |
 | `InspectorPanel` | Entity details, properties (including editable V-Drop limit for SubCircuits), warnings, capacity gauges |
-| `DiagramPanel` | Schematic wiring diagram canvas |
+| `DiagramPanel` | Schematic wiring diagram canvas with paper-sized PNG and print/PDF export |
 | `SystemMetricsPanel` | 6-section System Intelligence Dashboard (capacity gauges, health status, device distribution, cabling & spatial, quick actions) |
 | `StatusStrip` | Bottom bar with status text, device/warning/error counts |
 | `MainViewModel` | Root ViewModel — holds service refs, wires callbacks, exposes bindings/commands |
 | `TopologyViewModel` | Topology tree + internal `CanvasGraphModel` projection |
 | `DiagramViewModel` | Diagram canvas state: levels, panels, loops, flip/wire/rank assignments |
 | `InspectorViewModel` | Selected entity details and capacity data |
-| `MetricsPanelViewModel` | System Intelligence Dashboard VM — capacity gauges, health issues (including capacity overload rows), device distribution, cabling info, AI prompt export; SubCircuit (NAC) circuit metrics with Normal Load, Alarm Load, V-Drop, and Remaining Voltage gauges; PSU host-element path: combined NAC load from all hosted SubCircuits, gauge ceiling from PSU config `OutputCurrentA`, and full Battery/PSU section with EN 54-4 battery sizing, standard-size even-count recommendation, per-unit voltage, and formula breakdown |
+| `MetricsPanelViewModel` | System Intelligence Dashboard VM — capacity gauges, health issues (including capacity overload rows), device distribution, cabling info, AI prompt export; SubCircuit (NAC) circuit metrics with Normal Load, Alarm Load, V-Drop, and Remaining Voltage gauges; PSU host-element path: combined NAC load from all hosted SubCircuits, gauge ceiling from PSU config `OutputCurrentA`, and full Battery/PSU section with EN 54-4 battery sizing, standard-size even-count recommendation, formula breakdown, and copy/save report export |
 | `AiPromptInfoWindow` | Themed borderless popup shown after the AI system-check prompt is copied to clipboard |
 | `MetricsConverters` | `CapacityStatusToBrushConverter`, `HealthStatusToBrushConverter`, `CountToVisibilityConverter` |
 | `SettingsViewModel` | Parameter mapping editor |
@@ -81,8 +81,8 @@ WPF user interface using Material Design:
 | `SymbolMappingViewModel` | Device-type to custom symbol mapping + per-type device role assignment (Role column) |
 | `SymbolDesignerViewModel` | Custom symbol drawing canvas |
 | `DiagramFeatureService` | Diagram ↔ topology wire-assignment orchestration |
-| `BoqWindow` | Modeless Bill of Quantities window with aggregated grouping, settings panel, and CSV export |
-| `BoqWindowViewModel` | BOQ root VM — column management (visible-only filter, default-visible structural keys, hide command), aggregated grouping, sorting, CSV export (`ExportCsvCommand`), settings persistence |
+| `BoqWindow` | Modeless Bill of Quantities window with aggregated grouping, settings panel, and CSV/XLSX export |
+| `BoqWindowViewModel` | BOQ root VM — column management (visible-only filter, default-visible structural keys, hide command), aggregated grouping, sorting, CSV/XLSX export, settings persistence |
 | `BoqRowViewModel` | Single BOQ row wrapper; exposes string indexer `[FieldKey]` for DataGrid; for pre-aggregated rows (cables, batteries) `_Count` returns the `Quantity` parameter (e.g. `125.3 m`) instead of the raw integer count |
 | `BoqColumnViewModel` | Column state VM — `IsVisible`, `DisplayOrder`, `Header`, `FieldKey`, `IsCustom`, `IsDiscovered` |
 
@@ -133,6 +133,7 @@ The **BOQ window** is a modeless panel opened from the main toolbar that shows a
 
 **Toolbar buttons:**
 - **Export CSV** — exports the current view (visible columns, active grouping/sorting) to a UTF-8 CSV file; filename auto-includes date/time
+- **Export XLSX** — exports the same current view to a formatted workbook with a frozen header, filters, group-row styling, numeric formats, and fitted columns
 - **Export / Import** — export or import column settings as JSON
 
 **Column management (settings panel, right-side drawer):**
@@ -421,9 +422,10 @@ paths are covered by `Tests/Pulse.Core.Tests`:
 dotnet test Tests/Pulse.Core.Tests/Pulse.Core.Tests.csproj -c Release
 ```
 
-The suite currently contains 36 tests, including positive and negative coverage
-for all 15 Fire Alarm rules. GitHub Actions runs the suite and builds the Revit
-2024 target on pull requests and pushes to `master`.
+The suite currently contains 40 tests, including positive and negative coverage
+for all 15 Fire Alarm rules plus battery-report and PNG/XLSX exporter coverage.
+GitHub Actions runs the suite and builds the Revit 2024 target on pull requests
+and pushes to `master`.
 
 ---
 

@@ -155,7 +155,7 @@ the existing `HealthIssueItem.ElementIds` path.
 > MANUAL §18 loop-rules table, README, ARCHITECTURE, SMOKE_TEST §10c updated;
 > the deferred "address gap detection" backlog item is closed. **Pending:**
 > manual verification in a live Revit session (SMOKE_TEST §10c) and unit
-> coverage once the 3.1 test project exists. All three rules are gated by
+> coverage is included in the 3.1 test project. All three rules are gated by
 > `complianceLimits` flags in `%APPDATA%\Pulse\device-config.json`.
 
 ### 1.4 V-drop surfaced as health rows
@@ -190,7 +190,7 @@ in 3.1.
 > **Status: implemented** (July 19, 2026) — both build targets compile clean;
 > MANUAL §18 derived-issues table, ARCHITECTURE, SMOKE_TEST §10d, PulseProposals
 > updated. **Pending:** manual verification in a live Revit session
-> (SMOKE_TEST §10d) and unit coverage once the 3.1 test project exists.
+> (SMOKE_TEST §10d). Unit coverage is included in the 3.1 test project.
 
 ---
 
@@ -200,7 +200,7 @@ in 3.1.
 
 **Design.**
 
-- [ ] New `UI/Services/DiagramExportService.cs`:
+- [x] New `UI/Services/DiagramExportService.cs`:
       - **PNG:** render the diagram canvas to `RenderTargetBitmap` at a chosen
         DPI (150/300), sized from the active `PaperSizeConfig` (mm → px), encode
         with `PngBitmapEncoder` to a `SaveFileDialog` path.
@@ -208,44 +208,61 @@ in 3.1.
         canvas laid out to the paper size + margins. Users pick "Microsoft
         Print to PDF" for PDF output — no new dependency. (A true vector PDF
         writer is a later upgrade if needed.)
-- [ ] Export button + DPI/paper picker in the Diagram panel header (next to the
+- [x] Export button + DPI/paper picker in the Diagram panel header (next to the
       existing canvas settings toggles).
-- [ ] Render for export with overlays and level lines exactly as on screen —
+- [x] Render for export with overlays and level lines exactly as on screen —
       whatever visibility toggles say, the export honours.
 
 **Acceptance criteria.** A3 landscape at 300 DPI produces a correctly scaled PNG;
 print path produces a PDF via the system printer; both respect
 level-visibility settings. SMOKE_TEST gains an export step.
 
+> **Status: implemented** (July 19, 2026) — the active paper bounds render to
+> PNG at 150/300 DPI, and the system print dialog supports printer or Microsoft
+> Print to PDF output. Automated pixel-size coverage is green. **Pending:** live
+> Revit verification in SMOKE_TEST §4.
+
 ### 2.2 Battery / PSU report export
 
 **Design.**
 
-- [ ] `Modules/FireAlarm/BatteryReportBuilder.cs` — builds a plain-text (or
+- [x] `Modules/FireAlarm/BatteryReportBuilder.cs` — builds a plain-text (or
       simple HTML) report per PSU/FACP from data already computed:
       inputs (Is, Ia, ts, ta, f), `FormulaBreakdown` (4-step trace),
       `RecommendedCapacitySummary`, assigned SubCircuits with loads.
       FA-specific, so it lives beside `SystemCheckPromptBuilder` (same precedent).
-- [ ] "Copy report" / "Save report…" buttons in the dashboard Battery/PSU
+- [x] "Copy report" / "Save report…" buttons in the dashboard Battery/PSU
       section, reusing the `AiPromptInfoWindow` confirmation pattern.
 
 **Acceptance criteria.** Report content matches dashboard values exactly (same
 calculator call, not re-derived); saved file is UTF-8.
 
+> **Status: implemented** (July 19, 2026) — FACP and field-PSU reports consume
+> the dashboard's `BatteryMetrics` snapshot, include formulas, recommendations,
+> loads, and circuit assignments, and can be copied or saved as UTF-8 text.
+> **Pending:** live Revit verification in SMOKE_TEST §10e.
+
 ### 2.3 BOQ Excel (.xlsx) export
 
 **Design.**
 
-- [ ] Add `ClosedXML` PackageReference (netstandard2.0 — works for both `net48`
+- [x] Add `ClosedXML` PackageReference (netstandard2.0 — works for both `net48`
       and `net8.0-windows`; Costura merges it for net48. Verify merged size is
       acceptable; if not, gate the feature to keep CSV as fallback).
-- [ ] `ExportXlsxCommand` on `BoqWindowViewModel` beside `ExportCsvCommand`,
+- [x] `ExportXlsxCommand` on `BoqWindowViewModel` beside `ExportCsvCommand`,
       reusing the exact visible-columns/grouping/sorting pipeline the CSV export
       walks. Add: bold group header rows, auto-filter, frozen header, column
       auto-width, number formats for quantity/length columns.
 
 **Acceptance criteria.** Xlsx opens clean in Excel with grouping intact; CSV
 export unchanged.
+
+> **Status: implemented** (July 19, 2026) — XLSX export uses the current visible
+> columns and sorted/grouped view, with styled group rows, filters, a frozen
+> header, bounded auto-width, and numeric formats. The existing CSV path now
+> walks the same sorted view. Both targets build clean and workbook round-trip
+> coverage is green. **Pending:** open the result in desktop Excel per
+> SMOKE_TEST §17.
 
 ---
 
@@ -288,7 +305,7 @@ test host without Revit installed.
 **Acceptance criteria.** `dotnet test` green locally without Revit installed;
 every Phase 1 rule has positive + negative regression coverage.
 
-> **Status: implemented** (July 19, 2026) — 36 tests pass in Release; all 15
+> **Status: implemented** (July 19, 2026) — 40 tests pass in Release; all 15
 > Fire Alarm rules have positive/negative coverage; battery, capacity, V-drop,
 > Manhattan routing, device-role persistence, and legacy storage migration are
 > covered. Both production targets build with zero warnings. The tests run with

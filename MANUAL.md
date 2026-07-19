@@ -87,6 +87,7 @@ Use this if you just want to get productive fast.
    - 8.1 [Navigation](#81-navigation)
    - 8.2 [Flip, Extra Wires & Rank](#82-flip-extra-wires--rank)
    - 8.3 [Level Lines & Elevation Offsets](#83-level-lines--elevation-offsets)
+   - 8.4 [PNG and Print/PDF Export](#84-png-and-printpdf-export)
 9. [System Intelligence Dashboard](#9-system-intelligence-dashboard)
    - 9.1 [Capacity Section](#91-capacity-section)
    - 9.2 [Health Status Section](#92-health-status-section)
@@ -110,7 +111,7 @@ Use this if you just want to get productive fast.
     - 16.2 [Custom Formula Columns](#162-custom-formula-columns)
     - 16.3 [Grouping & Aggregation](#163-grouping--aggregation)
     - 16.4 [Sorting](#164-sorting)
-    - 16.5 [Export & Import Settings](#165-export--import-settings)
+    - 16.5 [Data and Settings Export](#165-data-and-settings-export)
 17. [AI System Check (Run System Check)](#17-ai-system-check-run-system-check)
 18. [Validation Rules Reference](#18-validation-rules-reference)
 19. [Data Persistence Reference](#19-data-persistence-reference)
@@ -446,6 +447,15 @@ The diagram draws a horizontal line for each Revit level where devices exist.
 
 **Drag to move** — switch to **Move** mode (toolbar toggle) then drag a level line up or down to adjust its elevation offset. The position is saved to Extensible Storage and persists across sessions.
 
+### 8.4 PNG and Print/PDF Export
+
+Choose the active paper size and **150 dpi** or **300 dpi** in the Diagram header.
+
+- **PNG** saves exactly the selected paper boundary, including the currently visible level lines, labels, symbols, and other canvas content.
+- **Print** opens the Windows print dialog and scales the selected paper boundary to the printer's printable area. Select **Microsoft Print to PDF** to create a PDF.
+
+Interactive zoom and pan do not change the exported paper framing.
+
 ---
 
 ## 9. System Intelligence Dashboard
@@ -717,6 +727,8 @@ Pulse selects the smallest standard VRLA/AGM battery unit size that meets the re
 
 The per-unit voltage is `VoltageV / 2` — for a 24 V system each battery unit operates at 12 V (two batteries in series forming the 24 V bus).
 
+Use **Copy report** to place the complete plain-text battery/PSU report on the clipboard, or **Save report…** to write it as UTF-8 text. The report uses the same computed metric snapshot as the dashboard and includes the formula trace, recommendation, configured/rated values, load status, and assigned circuits for a field PSU.
+
 > **Requires a PSU Config to be assigned.** If no PSU Config is assigned to the hosted SubCircuits, the Battery/PSU section is hidden. Assign one via the PSU dropdown on any SubCircuit card in the Topology Tree.
 
 ---
@@ -905,7 +917,10 @@ Sorting applies in addition to grouping.
 
 Multiple sort rules are applied in priority order. Sort rules persist across Refresh and Revit sessions.
 
-### 16.5 Export & Import Settings
+### 16.5 Data and Settings Export
+
+- **Export CSV** — writes the visible columns and current grouped/sorted row order as UTF-8 CSV.
+- **Export XLSX** — writes the same view to an Excel workbook with a frozen header, filters, styled group rows, numeric formats, and fitted column widths.
 
 - **Export Settings** — saves the current column visibility, order, grouping, and sorting configuration as a JSON file. Use this to share the layout with a colleague or back it up.
 - **Import Settings** — loads a previously exported JSON file and applies it.

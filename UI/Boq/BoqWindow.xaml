@@ -192,6 +192,17 @@
                             </Button>
 
                             <Button Style="{StaticResource PulseActionButtonStyle}"
+                                    Command="{Binding ExportXlsxCommand}"
+                                    ToolTip="Export current grouped and sorted view to Excel"
+                                    Margin="0,0,4,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <materialDesign:PackIcon Kind="MicrosoftExcel" Width="14" Height="14"
+                                                             VerticalAlignment="Center" Margin="0,0,4,0" />
+                                    <TextBlock Text="Export XLSX" FontSize="11" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+
+                            <Button Style="{StaticResource PulseActionButtonStyle}"
                                     Command="{Binding ExportSettingsCommand}"
                                     ToolTip="Export BOQ settings to JSON file"
                                     Margin="0,0,4,0">

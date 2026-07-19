@@ -901,6 +901,31 @@
                                            TextWrapping="Wrap"/>
                             </Grid>
 
+                            <StackPanel Orientation="Horizontal"
+                                        HorizontalAlignment="Right"
+                                        Margin="8,3,8,4"
+                                        Visibility="{Binding ShowBatterySection, Converter={StaticResource BoolToVis}}">
+                                <Button Command="{Binding CopyBatteryReportCommand}"
+                                        Style="{StaticResource PulseActionButtonStyle}"
+                                        Padding="6,3"
+                                        Margin="0,0,4,0"
+                                        ToolTip="Copy the complete battery sizing report">
+                                    <StackPanel Orientation="Horizontal">
+                                        <materialDesign:PackIcon Kind="ContentCopy" Width="12" Height="12" Margin="0,0,4,0"/>
+                                        <TextBlock Text="Copy report" FontSize="9"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Command="{Binding SaveBatteryReportCommand}"
+                                        Style="{StaticResource PulseActionButtonStyle}"
+                                        Padding="6,3"
+                                        ToolTip="Save the complete battery sizing report as UTF-8 text">
+                                    <StackPanel Orientation="Horizontal">
+                                        <materialDesign:PackIcon Kind="ContentSaveOutline" Width="12" Height="12" Margin="0,0,4,0"/>
+                                        <TextBlock Text="Save report…" FontSize="9"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+
                         </StackPanel>
 
                         <!-- Section separator (only when battery section is visible) -->

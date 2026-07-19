@@ -459,6 +459,7 @@ MetricsPanelViewModel.BuildBattery()
                                 └─ BatteryMetrics  (StandbyCurrentMa, AlarmCurrentMa, BatteryVoltageV, ...)
                                      └─ RecommendedCapacitySummary  e.g. "2× 12V/12.0Ah = 24.0 Ah  (req. 15.47 Ah)"
                                      └─ FormulaBreakdown            four-step equation trace
+                                     └─ BatteryReportBuilder        FACP/PSU text deliverable
 ```
 
 **`BatteryMetrics` key computed properties:**
@@ -480,9 +481,10 @@ MetricsPanelViewModel.BuildBattery()
 Core and Fire Alarm domain types; Revit API packages remain compile-only and no
 Revit API DLL is copied to the test output.
 
-The suite covers battery and capacity calculations, every Fire Alarm rule,
-SubCircuit V-drop health rows, Manhattan cable routing, device-role blob
-round-trips, and legacy topology-assignment migrations. Core must not import
+The 40-test suite covers battery and capacity calculations, every Fire Alarm
+rule, SubCircuit V-drop health rows, Manhattan cable routing, device-role blob
+round-trips, legacy topology-assignment migrations, report content, paper-sized
+PNG rendering, and formatted XLSX round-trips. Core must not import
 `Autodesk.Revit.*`; Revit document access and synchronous ES flushes belong in
 `UI` / `Revit` services.
 

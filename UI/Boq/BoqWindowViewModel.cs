@@ -12,6 +12,7 @@ using Microsoft.Win32;
 using Pulse.Core.Boq;
 using Pulse.Core.Modules;
 using Pulse.Revit.Services;
+using Pulse.UI.Services;
 using Pulse.UI.ViewModels;
 
 namespace Pulse.UI.Boq
@@ -143,6 +144,7 @@ namespace Pulse.UI.Boq
         public ICommand ExportSettingsCommand   { get; }
         public ICommand ImportSettingsCommand   { get; }
         public ICommand ExportCsvCommand        { get; }
+        public ICommand ExportXlsxCommand       { get; }
         public ICommand AddCustomColumnCommand  { get; }
         public ICommand EditCustomColumnCommand { get; }
         public ICommand DeleteCustomColumnCommand { get; }
@@ -235,6 +237,7 @@ namespace Pulse.UI.Boq
             ExportSettingsCommand      = new RelayCommand(ExecuteExportSettings);
             ImportSettingsCommand      = new RelayCommand(ExecuteImportSettings);
             ExportCsvCommand           = new RelayCommand(ExecuteExportCsv, () => _rowsSource.Count > 0);
+            ExportXlsxCommand          = new RelayCommand(ExecuteExportXlsx, () => _rowsSource.Count > 0);
             AddCustomColumnCommand     = new RelayCommand(ExecuteAddCustomColumn);
             EditCustomColumnCommand    = new RelayCommand(ExecuteEditCustomColumn,
                                             () => SelectedColumn?.IsCustom == true);
@@ -790,18 +793,62 @@ namespace Pulse.UI.Boq
                 sb.AppendLine(string.Join(",", visibleCols.Select(c => CsvEscape(c.Header))));
 
                 // Data rows (current view — respects grouping/sorting)
-                foreach (var row in _rowsSource)
+                var exportRows = GetExportRows();
+                foreach (var row in exportRows)
                     sb.AppendLine(string.Join(",", visibleCols.Select(c =>
                         CsvEscape((row[c.FieldKey] ?? string.Empty).ToString()))));
 
                 System.IO.File.WriteAllText(dlg.FileName, sb.ToString(), System.Text.Encoding.UTF8);
-                StatusText = $"Exported {_rowsSource.Count} rows to {System.IO.Path.GetFileName(dlg.FileName)}";
+                StatusText = $"Exported {exportRows.Count} rows to {System.IO.Path.GetFileName(dlg.FileName)}";
             }
             catch (Exception ex)
             {
                 StatusText = $"CSV export failed: {ex.Message}";
             }
         }
+
+        private void ExecuteExportXlsx()
+        {
+            var dlg = new SaveFileDialog
+            {
+                Title = "Export BOQ to Excel",
+                Filter = "Excel Workbook (*.xlsx)|*.xlsx",
+                DefaultExt = ".xlsx",
+                AddExtension = true,
+                FileName = $"BOQ_{_settings.ModuleKey}_{DateTime.Now:yyyyMMdd_HHmm}.xlsx",
+                OverwritePrompt = true
+            };
+
+            if (dlg.ShowDialog() != true) return;
+
+            try
+            {
+                var visibleColumns = GetVisibleColumnsOrdered();
+                var exportColumns = visibleColumns
+                    .Select(c => new BoqExportColumn(c.FieldKey, c.Header))
+                    .ToList();
+                var exportRows = GetExportRows();
+                var values = exportRows
+                    .Select(row => (IReadOnlyList<object>)visibleColumns
+                        .Select(column => row[column.FieldKey])
+                        .ToList())
+                    .ToList();
+
+                BoqExcelExportService.Save(
+                    dlg.FileName,
+                    exportColumns,
+                    values,
+                    grouped: GroupingRules.Count > 0);
+                StatusText = $"Exported {exportRows.Count} rows to {System.IO.Path.GetFileName(dlg.FileName)}";
+            }
+            catch (Exception ex)
+            {
+                StatusText = $"Excel export failed: {ex.Message}";
+            }
+        }
+
+        private List<BoqRowViewModel> GetExportRows()
+            => _rows.Cast<BoqRowViewModel>().ToList();
 
         private static string CsvEscape(string value)
         {

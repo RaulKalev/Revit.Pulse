@@ -5,6 +5,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Threading;
+using Microsoft.Win32;
 using Pulse.Core.Graph;
 using Pulse.Core.Modules;
 using Pulse.Core.Modules.Metrics;
@@ -495,6 +496,9 @@ namespace Pulse.UI.ViewModels
             private set => SetField(ref _batteryPsuStatus, value);
         }
 
+        private string _batteryReportText = string.Empty;
+        private string _batteryReportFileStem = "Pulse_Battery_Report";
+
         private string _toastText = string.Empty;
         public  string ToastText
         {
@@ -517,6 +521,8 @@ namespace Pulse.UI.ViewModels
         public ICommand HighlightIssuesCommand   { get; }
         public ICommand Toggle3DRoutingCommand   { get; }
         public ICommand OpenBOQCommand           { get; }
+        public ICommand CopyBatteryReportCommand { get; }
+        public ICommand SaveBatteryReportCommand { get; }
 
         // ──────────────────────────────────────────────────────────────────────
         // Construction
@@ -528,6 +534,8 @@ namespace Pulse.UI.ViewModels
             HighlightIssuesCommand = new RelayCommand(ExecuteHighlightIssues);
             Toggle3DRoutingCommand = new RelayCommand(_ => Toggle3DRoutingRequested?.Invoke());
             OpenBOQCommand         = new RelayCommand(_ => OpenBOQRequested?.Invoke());
+            CopyBatteryReportCommand = new RelayCommand(ExecuteCopyBatteryReport);
+            SaveBatteryReportCommand = new RelayCommand(ExecuteSaveBatteryReport);
         }
 
         // ──────────────────────────────────────────────────────────────────────
@@ -1167,6 +1175,9 @@ namespace Pulse.UI.ViewModels
 
         private void BuildBattery()
         {
+            _batteryReportText = string.Empty;
+            _batteryReportFileStem = "Pulse_Battery_Report";
+
             // ── Host device (Output Module / NAC PSU) path ────────────────────
             if (IsSubDeviceNode(_selectedNode) && _selectedNode.RevitElementId.HasValue)
             {
@@ -1194,6 +1205,14 @@ namespace Pulse.UI.ViewModels
                 BatteryRecommendedSummary    = string.Empty;
                 BatteryCapacityStatus        = psuMetrics.CapacityStatus;
                 BatteryPsuStatus             = psuMetrics.PsuStatus;
+                var circuitReports = hosted
+                    .Select(circuit => new BatteryReportCircuit(
+                        circuit,
+                        SystemMetricsCalculator.ComputePsuBatteryMetrics(
+                            new[] { circuit }, psuFa, psuCfg)))
+                    .ToList();
+                _batteryReportText           = BatteryReportBuilder.BuildPsuReport(psuName, circuitReports, psuMetrics);
+                _batteryReportFileStem       = $"Pulse_Battery_PSU_{SanitizeFileName(psuName)}";
                 ShowBatterySection           = true;
                 return;
             }
@@ -1236,6 +1255,8 @@ namespace Pulse.UI.ViewModels
             BatteryRecommendedSummary   = metrics.RecommendedBatterySummary;
             BatteryCapacityStatus       = metrics.CapacityStatus;
             BatteryPsuStatus            = metrics.PsuStatus;
+            _batteryReportText          = BatteryReportBuilder.BuildPanelReport(_selectedPanel, cfgName, metrics);
+            _batteryReportFileStem      = $"Pulse_Battery_{SanitizeFileName(_selectedPanel.DisplayName)}";
             ShowBatterySection          = true;
         }
 
@@ -1290,6 +1311,8 @@ namespace Pulse.UI.ViewModels
             BatteryCapacityStatus       = CapacityStatus.Normal;
             BatteryPsuStatus            = CapacityStatus.Normal;
             _lastCap                = null;
+            _batteryReportText      = string.Empty;
+            _batteryReportFileStem  = "Pulse_Battery_Report";
         }
 
         // ──────────────────────────────────────────────────────────────────────
@@ -1326,6 +1349,66 @@ namespace Pulse.UI.ViewModels
                     }
                 });
             }
+        }
+
+        private void ExecuteCopyBatteryReport(object _)
+        {
+            if (string.IsNullOrEmpty(_batteryReportText))
+            {
+                ShowTransientToast("No battery report is available for the current selection.");
+                return;
+            }
+
+            try
+            {
+                Clipboard.SetText(_batteryReportText);
+                ShowTransientToast("Battery report copied to clipboard.");
+            }
+            catch (Exception ex)
+            {
+                ShowTransientToast($"Copy failed: {ex.Message}");
+            }
+        }
+
+        private void ExecuteSaveBatteryReport(object _)
+        {
+            if (string.IsNullOrEmpty(_batteryReportText))
+            {
+                ShowTransientToast("No battery report is available for the current selection.");
+                return;
+            }
+
+            var dialog = new SaveFileDialog
+            {
+                Title = "Save Battery / PSU Report",
+                Filter = "Text Report (*.txt)|*.txt|All Files (*.*)|*.*",
+                DefaultExt = ".txt",
+                AddExtension = true,
+                OverwritePrompt = true,
+                FileName = $"{_batteryReportFileStem}_{DateTime.Now:yyyyMMdd_HHmm}.txt"
+            };
+            if (dialog.ShowDialog() != true) return;
+
+            try
+            {
+                System.IO.File.WriteAllText(
+                    dialog.FileName,
+                    _batteryReportText,
+                    new System.Text.UTF8Encoding(false));
+                ShowTransientToast($"Battery report saved to {System.IO.Path.GetFileName(dialog.FileName)}.");
+            }
+            catch (Exception ex)
+            {
+                ShowTransientToast($"Save failed: {ex.Message}");
+            }
+        }
+
+        private static string SanitizeFileName(string value)
+        {
+            string result = string.IsNullOrWhiteSpace(value) ? "Report" : value;
+            foreach (char c in System.IO.Path.GetInvalidFileNameChars())
+                result = result.Replace(c, '_');
+            return result;
         }
 
         private void ExecuteHighlightIssues(object _)

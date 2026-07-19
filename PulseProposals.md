@@ -1,7 +1,7 @@
 # Pulse — Proposals & Roadmap
 
-> Last updated: March 7, 2026.
-> PSU host element work (circuit metrics, battery sizing, EN 54-4 formula, standard-size even-count battery recommendation) is complete and shipped. BOQ enhancements (control panels, loop modules, cables grouped by wire type, batteries) and CSV export are complete and shipped.
+> Last updated: July 19, 2026.
+> PSU host element work, battery/PSU report export, BOQ CSV/XLSX export, and diagram PNG/print export are complete.
 
 ---
 
@@ -26,7 +26,7 @@
 | Fire Alarm | Loop rules — address capacity vs assigned config (Warning/Error), address-gap detection (Info), isolator coverage (role-first, EN 54-14 short-circuit limit) |
 | Fire Alarm | NAC V-drop health rows — per-SubCircuit V-drop limit check (Warning/Error) at panel level, distributed-load parity with the gauge, Highlight support |
 | UI | System Intelligence Dashboard — 6 sections |
-| UI | BOQ window — grouping, custom formula columns, settings export/import, CSV data export |
+| UI | BOQ window — grouping, custom formula columns, settings export/import, CSV/XLSX data export |
 | UI | BOQ window — enhanced row groups: Control Panels, Loop Modules, Cables (by wire type with length), Batteries (FACP + field PSU) |
 | UI | BOQ column list shows all visible columns; − button removes selected column; structural columns auto-visible on first load |
 | UI | 3D Manhattan wire routing with auto-measured cable length |
@@ -39,12 +39,12 @@
 
 ## 🔵 High Priority — Natural Next Steps
 
-**1. BOQ CSV/Excel Export** ~~— CSV export shipped~~
+**1. BOQ CSV/Excel Export — shipped**
 
-~~CSV export is now implemented (Export CSV toolbar button, respects visible columns, grouping, and sorting; UTF-8 with proper escaping). Excel (.xlsx via ClosedXML) export remains open if needed.~~
+CSV and formatted `.xlsx` export are implemented. Both use the current visible columns and grouped/sorted view.
 
-**2. Diagram PDF/Image Export**
-Paper sizes are already configured. The diagram canvas renders to WPF visuals. Exporting to PDF (via `PrintDialog` + `XpsDocument`) or PNG/SVG would complete the print workflow. The `PaperSizeConfig` model is already in place.
+**2. Diagram PDF/Image Export — shipped**
+Paper-sized PNG export supports 150/300 DPI. The system print dialog provides printer and Microsoft Print to PDF output.
 
 ---
 
@@ -86,8 +86,8 @@ Currently `device-config.json` is machine-wide only. Adding an import-from-URL o
 
 ## 🟢 Lower Priority — Future Modules
 
-**14. Battery Report Export**
-The battery sizing data (`FormulaBreakdown`, `RecommendedCapacitySummary`, standby/alarm currents) is already computed and displayed in the dashboard. Adding a clipboard-copy or PDF/text export per PSU — mirroring the AI System Check export — would complete the commissioning documentation workflow.
+**14. Battery Report Export — shipped**
+FACP and PSU reports can be copied or saved as UTF-8 text, including the exact dashboard inputs, formula, recommendation, output status, and assigned circuits.
 
 **15. Emergency Lighting Module**
 Closest to Fire Alarm in architecture — similar circuit topology, battery standby calculations (BS 5266 / EN 50172), lux-level check per zone. The `IModuleDefinition` pattern is fully ready; no Core changes needed.

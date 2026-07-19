@@ -11,8 +11,10 @@ using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using MaterialDesignThemes.Wpf;
+using Microsoft.Win32;
 using Pulse.Core.Modules;
 using Pulse.Core.Settings;
+using Pulse.UI.Services;
 using Pulse.UI.ViewModels;
 
 namespace Pulse.UI.Controls
@@ -2144,6 +2146,103 @@ namespace Pulse.UI.Controls
                 DiagramCanvasSettingsService.Save(_canvasSettings);
                 DrawLevels();
             }
+        }
+
+        // ── Export / print ───────────────────────────────────────────────
+
+        private void ExportPngButton_Click(object sender, RoutedEventArgs e)
+        {
+            var paper = PaperSizeCombo.SelectedItem as PaperSizeConfig;
+            if (!TryGetExportBounds(paper, out Rect bounds)) return;
+
+            int dpi = GetSelectedExportDpi();
+            var dialog = new SaveFileDialog
+            {
+                Title = "Export Pulse Diagram to PNG",
+                Filter = "PNG Image (*.png)|*.png",
+                DefaultExt = ".png",
+                AddExtension = true,
+                OverwritePrompt = true,
+                FileName = $"Pulse_Diagram_{SanitizeFileName(paper.Name)}_{dpi}dpi.png"
+            };
+
+            if (dialog.ShowDialog() != true) return;
+
+            try
+            {
+                DiagramExportService.SavePng(
+                    DiagramCanvas,
+                    bounds,
+                    paper,
+                    dpi,
+                    DiagramContent.Background,
+                    dialog.FileName);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    $"Diagram export failed.\n\n{ex.Message}",
+                    "Pulse — Diagram Export",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+            }
+        }
+
+        private void PrintButton_Click(object sender, RoutedEventArgs e)
+        {
+            var paper = PaperSizeCombo.SelectedItem as PaperSizeConfig;
+            if (!TryGetExportBounds(paper, out Rect bounds)) return;
+
+            try
+            {
+                DiagramExportService.Print(
+                    DiagramCanvas,
+                    bounds,
+                    paper,
+                    DiagramContent.Background,
+                    $"Pulse diagram — {paper.Name}");
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    $"Diagram printing failed.\n\n{ex.Message}",
+                    "Pulse — Diagram Print",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Error);
+            }
+        }
+
+        private bool TryGetExportBounds(PaperSizeConfig paper, out Rect bounds)
+        {
+            bounds = Rect.Empty;
+            if (paper == null || !_hasPaper || _paperW <= 0 || _paperH <= 0)
+            {
+                MessageBox.Show(
+                    "Select a valid paper size and render the diagram before exporting.",
+                    "Pulse — Diagram Export",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+                return false;
+            }
+
+            bounds = new Rect(_paperLeft, _paperTop, _paperW, _paperH);
+            return true;
+        }
+
+        private int GetSelectedExportDpi()
+        {
+            var item = ExportDpiCombo.SelectedItem as ComboBoxItem;
+            return item != null && int.TryParse(item.Tag?.ToString(), out int dpi)
+                ? dpi
+                : 300;
+        }
+
+        private static string SanitizeFileName(string value)
+        {
+            string result = string.IsNullOrWhiteSpace(value) ? "Diagram" : value;
+            foreach (char c in System.IO.Path.GetInvalidFileNameChars())
+                result = result.Replace(c, '_');
+            return result;
         }
 
         // ── Canvas settings popup ───────────────────────────────────────
