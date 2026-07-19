@@ -377,7 +377,7 @@ handlers → `ExtensibleStorageService` → Revit transaction.
 
 ## 8. Metrics Pipeline
 
-### 9.1 Overview
+### 8.1 Overview
 
 The **System Intelligence Dashboard** runs on `MainViewModel.LoadNode` /
 `Refresh` and is entirely stateless in the calculation layer.
@@ -392,7 +392,7 @@ MainViewModel.LoadNode(node) / Refresh()
        └─ BuildCabling()      → SystemMetricsCalculator.ComputeCabling (loops sorted numerically)
 ```
 
-### 9.2 Metrics Layer
+### 8.2 Metrics Layer
 
 | Type | Location | Purpose |
 |------|----------|---------|
@@ -404,14 +404,14 @@ MainViewModel.LoadNode(node) / Refresh()
 | `SystemMetricsCalculator` | `Core/Modules/Metrics/` | Stateless calculator — all `Compute*` methods |
 | `SystemCheckPromptBuilder` | `Modules/FireAlarm/` | Builds structured AI review prompt string (FA-specific; moved out of Core) |
 
-### 9.3 MaxAddresses Override
+### 8.3 MaxAddresses Override
 
 `ControlPanelConfig.MaxAddresses` (default `0`) lets users specify a
 fixed address ceiling per panel. When non-zero it replaces the automatic
 `AddressesPerLoop × loopCount` calculation in both `SystemMetricsCalculator`
 and `InspectorViewModel`. Setting it back to `0` restores automatic behaviour.
 
-### 9.4 Capacity Health Integration
+### 8.4 Capacity Health Integration
 
 After `BuildCapacity()` stores the computed `CapacityMetrics` in `_lastCap`,
 `BuildHealth()` appends `ComputeCapacityHealthIssues(_lastCap)` to the
@@ -419,7 +419,7 @@ rule-based health items. This means address or mA overreach automatically
 appears as Warning/Error rows in the Health Status section without any
 duplication of threshold logic.
 
-### 9.5 NAC Circuit Metrics Pipeline
+### 8.5 NAC Circuit Metrics Pipeline
 
 When a SubCircuit node is selected, `MetricsPanelViewModel` computes four
 circuit-level gauges from the node's properties and sub-device list:
@@ -444,7 +444,7 @@ is shown instead.
 
 ---
 
-### 9.6 Battery Metrics Pipeline
+### 8.6 Battery Metrics Pipeline
 
 When a PSU host element is selected and a PSU config is assigned:
 
@@ -473,7 +473,25 @@ MetricsPanelViewModel.BuildBattery()
 
 ---
 
-## 9. How to Add a Module
+## 9. Automated Verification
+
+`Tests/Pulse.Core.Tests` is a C# 7.3-compatible xUnit project targeting
+`net8.0-windows`. It references `Pulse.csproj` but exercises only Revit-free
+Core and Fire Alarm domain types; Revit API packages remain compile-only and no
+Revit API DLL is copied to the test output.
+
+The suite covers battery and capacity calculations, every Fire Alarm rule,
+SubCircuit V-drop health rows, Manhattan cable routing, device-role blob
+round-trips, and legacy topology-assignment migrations. Core must not import
+`Autodesk.Revit.*`; Revit document access and synchronous ES flushes belong in
+`UI` / `Revit` services.
+
+CI runs the Release test suite on `windows-latest` and separately builds the
+`net48` Revit 2024 target.
+
+---
+
+## 10. How to Add a Module
 
 1. Create `Modules/YourModule/` with a class implementing `IModuleDefinition`.
 2. Declare `Capabilities` flags for the features your module supports.

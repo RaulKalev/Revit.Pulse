@@ -165,7 +165,7 @@ namespace Pulse.UI.ViewModels
         internal void FlushPendingToRevit(Document doc)
         {
             if (doc == null) return;
-            _assignmentsService.FlushToRevit(doc);
+            _storageFacade.SyncWriteTopologyAssignments(doc, _assignmentsService.Store);
             _storageFacade.SyncWriteDiagramSettings(doc, Diagram.Visibility);
         }
 
@@ -200,8 +200,7 @@ namespace Pulse.UI.ViewModels
             // ── Feature services ─────────────────────────────────────────
             _assignmentsService = new TopologyAssignmentsService
             {
-                SaveRequested = store => _storageFacade.SaveTopologyAssignments(store),
-                SyncWriteRequested = (doc, store) => _storageFacade.SyncWriteTopologyAssignments(doc, store)
+                SaveRequested = store => _storageFacade.SaveTopologyAssignments(store)
             };
             _scService = new FireAlarmSubCircuitService(_assignmentsService);
             _roleService = new FireAlarmDeviceRoleService(_assignmentsService);

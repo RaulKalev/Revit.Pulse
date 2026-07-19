@@ -19,6 +19,11 @@
     <Resource Include="Assets\Dark - Pulse - Lighting.tiff" />
   </ItemGroup>
 
+  <!-- Test sources live under the repository root but compile only in the test project. -->
+  <ItemGroup>
+    <Compile Remove="Tests\**\*.cs" />
+  </ItemGroup>
+
   <!-- NuGet Packages -->
   <ItemGroup>
     <PackageReference Include="Fody" Version="6.8.2">
@@ -42,8 +47,8 @@
 
   <!-- Revit 2026 (NET 8.0) — NuGet-based API references -->
   <ItemGroup Condition="'$(TargetFramework)' == 'net8.0-windows'">
-    <PackageReference Include="Nice3point.Revit.Api.RevitAPI" Version="2026.0.0" ExcludeAssets="runtime" />
-    <PackageReference Include="Nice3point.Revit.Api.RevitAPIUI" Version="2026.0.0" ExcludeAssets="runtime" />
+    <PackageReference Include="Nice3point.Revit.Api.RevitAPI" Version="2026.0.4" ExcludeAssets="runtime" />
+    <PackageReference Include="Nice3point.Revit.Api.RevitAPIUI" Version="2026.0.4" ExcludeAssets="runtime" />
   </ItemGroup>
 
 </Project>

@@ -412,6 +412,19 @@ All data resides on a single `DataStorage` element named `"PulseSettings"`.
 
 NuGet packages are used for Revit API references (`Nice3point.Revit.Api`).
 
+### Automated tests
+
+The Revit-free calculation, rule, routing, role-persistence, and JSON migration
+paths are covered by `Tests/Pulse.Core.Tests`:
+
+```powershell
+dotnet test Tests/Pulse.Core.Tests/Pulse.Core.Tests.csproj -c Release
+```
+
+The suite currently contains 36 tests, including positive and negative coverage
+for all 15 Fire Alarm rules. GitHub Actions runs the suite and builds the Revit
+2024 target on pull requests and pushes to `master`.
+
 ---
 
 ## Rules

@@ -35,18 +35,6 @@ namespace Pulse.Modules.FireAlarm.Rules
             {
                 foreach (string key in RequiredKeys)
                 {
-                    // Check the device properties (which use Revit parameter names as keys)
-                    // The collector stores raw values keyed by Revit parameter name
-                    bool found = false;
-                    foreach (var kvp in device.Properties)
-                    {
-                        // We check by looking at whether ANY property has a non-empty value
-                        // that corresponds to this key. Since properties are keyed by Revit param name,
-                        // we check for the key existing in properties with a non-empty value.
-                        // However, for this basic check, we use the entity-level data.
-                        break;
-                    }
-
                     // Use the typed fields directly
                     string value = null;
                     switch (key)

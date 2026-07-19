@@ -253,18 +253,22 @@ export unchanged.
 
 ### 3.1 Unit test project for Core
 
-**Why now-ish.** 168 C# files, zero automated tests; battery sizing and rules
-encode normative formulas (EN 54-4) where silent regressions are worst. Core has
-no Revit dependency *by design* — it is trivially testable.
+**Why now-ish.** Before this item, the repository had no automated tests; battery
+sizing and rules encode normative formulas where silent regressions are worst.
+Core is kept free of Revit API types so its business logic can run in a normal
+test host without Revit installed.
 
 **Design.**
 
-- [ ] New project `Tests/Pulse.Core.Tests/Pulse.Core.Tests.csproj`:
+- [x] Removed the remaining Core → Revit API leak from
+      `TopologyAssignmentsService`; synchronous ES flushing now stays in
+      `MainViewModel` / `StorageFacade` on the Revit API thread.
+- [x] New project `Tests/Pulse.Core.Tests/Pulse.Core.Tests.csproj`:
       `net8.0-windows`, xUnit + `Microsoft.NET.Test.Sdk`, `ProjectReference` to
       `Pulse.csproj` (Revit API comes from Nice3point NuGet packages, so the
       reference builds without Revit installed; tests only touch Core/Modules
       types so no Revit assembly ever loads at runtime). Add to `Pulse.sln`.
-- [ ] Initial suites, in value order:
+- [x] Initial suites, in value order:
       1. **Battery math** — `SystemMetricsCalculator.ComputePsuBatteryMetrics`
          golden cases: known Is/Ia/ts/ta/f → `RequiredCapacityAh`, even-count
          recommendation, formula-breakdown strings.
@@ -276,11 +280,20 @@ no Revit dependency *by design* — it is trivially testable.
       4. **`CableLengthCalculator`** — Manhattan routing arithmetic.
       5. **Storage migration shims** — `TopologyAssignmentsStore` legacy
          `SubCircuits` / `SubCircuitsJson` JSON round-trips into `ModuleBlobs`.
-- [ ] Optional: GitHub Actions workflow (`windows-latest`, `dotnet test`) so the
+- [x] Phase 1 additions — role persistence/precedence, all zone/loop rules, and
+      panel-visible SubCircuit V-drop Warning/Error behavior including affected IDs.
+- [x] GitHub Actions workflow (`windows-latest`, `dotnet test`) so the
       suite gates PRs.
 
 **Acceptance criteria.** `dotnet test` green locally without Revit installed;
-every Phase 1 rule lands with tests from day one.
+every Phase 1 rule has positive + negative regression coverage.
+
+> **Status: implemented** (July 19, 2026) — 36 tests pass in Release; all 15
+> Fire Alarm rules have positive/negative coverage; battery, capacity, V-drop,
+> Manhattan routing, device-role persistence, and legacy storage migration are
+> covered. Both production targets build with zero warnings. The tests run with
+> no Revit API assemblies in their output. The first run caught and fixed a
+> negative `RoutedDeviceCount` edge case when every loop device lacked coordinates.
 
 ### 3.2 Storage hardening V2
 

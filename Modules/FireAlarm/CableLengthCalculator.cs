@@ -88,12 +88,14 @@ namespace Pulse.Modules.FireAlarm
                 waypoints.Add(panelOrigin.Value);
 
             int skipped = 0;
+            int routed = 0;
             foreach (var device in ordered)
             {
                 Point3D? pt = ResolvePoint(device.LocationX, device.LocationY, device.LocationZ);
                 if (pt.HasValue)
                 {
                     waypoints.Add(pt.Value);
+                    routed++;
                 }
                 else
                 {
@@ -105,7 +107,7 @@ namespace Pulse.Modules.FireAlarm
             if (panelOrigin.HasValue && waypoints.Count > 1)
                 waypoints.Add(panelOrigin.Value);
 
-            result.RoutedDeviceCount = waypoints.Count - (panelOrigin.HasValue ? 2 : 0); // exclude panel start/end
+            result.RoutedDeviceCount = routed;
             result.SkippedDeviceCount = skipped;
 
             // Sum Manhattan distances between consecutive waypoints.

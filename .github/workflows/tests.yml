@@ -1,0 +1,29 @@
+name: Build and test
+
+on:
+  pull_request:
+  push:
+    branches:
+      - master
+
+jobs:
+  test:
+    runs-on: windows-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Restore
+        run: dotnet restore Pulse.sln
+
+      - name: Run unit tests
+        run: dotnet test Tests/Pulse.Core.Tests/Pulse.Core.Tests.csproj --configuration Release --no-restore
+
+      - name: Build Revit 2024 target
+        run: dotnet build Pulse.csproj --configuration Release --framework net48 --no-restore
