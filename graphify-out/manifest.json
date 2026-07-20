@@ -1,0 +1,1277 @@
+{
+  "App.cs": {
+    "mtime": 1784563974.3242664,
+    "ast_hash": "bb7e0d00b30b79be41d428628e848dc0",
+    "semantic_hash": "bb7e0d00b30b79be41d428628e848dc0"
+  },
+  "Commands/PulseFireAlarm.cs": {
+    "mtime": 1784563974.3508544,
+    "ast_hash": "1e6443df78fc7399fe717c87ae39e0bc",
+    "semantic_hash": "1e6443df78fc7399fe717c87ae39e0bc"
+  },
+  "Commands/PulseLighting.cs": {
+    "mtime": 1784563974.3508544,
+    "ast_hash": "1f3cc242ce88900d698542d6690509a5",
+    "semantic_hash": "1f3cc242ce88900d698542d6690509a5"
+  },
+  "Commands/PulseWindowManager.cs": {
+    "mtime": 1784563974.3508544,
+    "ast_hash": "a93a1d79b21adc46ca8c26fe9e77be66",
+    "semantic_hash": "a93a1d79b21adc46ca8c26fe9e77be66"
+  },
+  "Core/Boq/BoqColumnDefinition.cs": {
+    "mtime": 1784563974.355208,
+    "ast_hash": "f4052afceb737fddcb6259b06dfea280",
+    "semantic_hash": "f4052afceb737fddcb6259b06dfea280"
+  },
+  "Core/Boq/BoqCustomColumnDefinition.cs": {
+    "mtime": 1784563974.3562067,
+    "ast_hash": "86b24afbfcd1f7edafb15927aa1f028b",
+    "semantic_hash": "86b24afbfcd1f7edafb15927aa1f028b"
+  },
+  "Core/Boq/BoqCustomColumnEvaluator.cs": {
+    "mtime": 1784563974.3575623,
+    "ast_hash": "b39771025d0c7733df55ae7fee02eeac",
+    "semantic_hash": "b39771025d0c7733df55ae7fee02eeac"
+  },
+  "Core/Boq/BoqGroupingRule.cs": {
+    "mtime": 1784563974.3575623,
+    "ast_hash": "8bb15b3adb07dca20d6877b5c10578d3",
+    "semantic_hash": "8bb15b3adb07dca20d6877b5c10578d3"
+  },
+  "Core/Boq/BoqItem.cs": {
+    "mtime": 1784563974.3575623,
+    "ast_hash": "cf0c0c4d5d44add9df19e0a88ef3c148",
+    "semantic_hash": "cf0c0c4d5d44add9df19e0a88ef3c148"
+  },
+  "Core/Boq/BoqSettings.cs": {
+    "mtime": 1784563974.3575623,
+    "ast_hash": "3f443273d05b95e670236d28b77be81b",
+    "semantic_hash": "3f443273d05b95e670236d28b77be81b"
+  },
+  "Core/Boq/BoqSortingRule.cs": {
+    "mtime": 1784563974.3575623,
+    "ast_hash": "6f9f0ff91347971edda6aa8f445e4006",
+    "semantic_hash": "6f9f0ff91347971edda6aa8f445e4006"
+  },
+  "Core/Boq/IBoqDataProvider.cs": {
+    "mtime": 1784563974.3575623,
+    "ast_hash": "77dbc04c0c83099f6c6895aff606dcc2",
+    "semantic_hash": "77dbc04c0c83099f6c6895aff606dcc2"
+  },
+  "Core/Collections/BulkObservableCollection.cs": {
+    "mtime": 1784563974.362529,
+    "ast_hash": "6a66da8502381a7b9ceb0da03068cb26",
+    "semantic_hash": "6a66da8502381a7b9ceb0da03068cb26"
+  },
+  "Core/Coordination/IActionScheduler.cs": {
+    "mtime": 1784563974.3635378,
+    "ast_hash": "6be9dd4a0c86e35bb8bfdee8a5acf34e",
+    "semantic_hash": "6be9dd4a0c86e35bb8bfdee8a5acf34e"
+  },
+  "Core/Coordination/LatestSnapshotQueue.cs": {
+    "mtime": 1784563974.3645365,
+    "ast_hash": "0a4dfd0b0d85a85247196f06f3c87c8d",
+    "semantic_hash": "0a4dfd0b0d85a85247196f06f3c87c8d"
+  },
+  "Core/Coordination/ParameterWriteQueue.cs": {
+    "mtime": 1784563974.3659241,
+    "ast_hash": "c4045137fd487740850dfc7b4ebdfcd0",
+    "semantic_hash": "c4045137fd487740850dfc7b4ebdfcd0"
+  },
+  "Core/Coordination/RefreshCoordinator.cs": {
+    "mtime": 1784563974.3659241,
+    "ast_hash": "c4fd8bcf808ef4d8f5f2ecb46b63ce58",
+    "semantic_hash": "c4fd8bcf808ef4d8f5f2ecb46b63ce58"
+  },
+  "Core/Coordination/WireRoutingQueue.cs": {
+    "mtime": 1784563974.3659241,
+    "ast_hash": "fac5d503260cb85b29979acb0e464b33",
+    "semantic_hash": "fac5d503260cb85b29979acb0e464b33"
+  },
+  "Core/Diagnostics/PerformanceTrace.cs": {
+    "mtime": 1784563974.3693879,
+    "ast_hash": "d0e1b594bbb026d7a3dfe9ac67c0fbd9",
+    "semantic_hash": "d0e1b594bbb026d7a3dfe9ac67c0fbd9"
+  },
+  "Core/Graph/Canvas/CanvasGraphModel.cs": {
+    "mtime": 1784563974.3709488,
+    "ast_hash": "d6c6f322aa462bb11f6f510c47675f3c",
+    "semantic_hash": "d6c6f322aa462bb11f6f510c47675f3c"
+  },
+  "Core/Graph/Canvas/DiagramLayout.cs": {
+    "mtime": 1784563974.3719575,
+    "ast_hash": "3bf2ec3f216a0638187ba19006556c4e",
+    "semantic_hash": "3bf2ec3f216a0638187ba19006556c4e"
+  },
+  "Core/Graph/Canvas/DiagramScene.cs": {
+    "mtime": 1784563974.372955,
+    "ast_hash": "6341e3a954cf70eefb3532dd2706ffa6",
+    "semantic_hash": "6341e3a954cf70eefb3532dd2706ffa6"
+  },
+  "Core/Graph/Edge.cs": {
+    "mtime": 1784563974.373956,
+    "ast_hash": "9d4a72b5acc1a00d69464c9717df4ae0",
+    "semantic_hash": "9d4a72b5acc1a00d69464c9717df4ae0"
+  },
+  "Core/Graph/Node.cs": {
+    "mtime": 1784563974.373956,
+    "ast_hash": "368f8ad4a5441a318f620c8328d24868",
+    "semantic_hash": "368f8ad4a5441a318f620c8328d24868"
+  },
+  "Core/Graph/TopologyProjection.cs": {
+    "mtime": 1784563974.373956,
+    "ast_hash": "c673a8790b8a00a62e0bd448f21d2b54",
+    "semantic_hash": "c673a8790b8a00a62e0bd448f21d2b54"
+  },
+  "Core/Logging/ILogger.cs": {
+    "mtime": 1784563974.373956,
+    "ast_hash": "ba06153b327b41de2a6720a8f86c6a02",
+    "semantic_hash": "ba06153b327b41de2a6720a8f86c6a02"
+  },
+  "Core/Modules/FeatureInterfaces.cs": {
+    "mtime": 1784563974.3782072,
+    "ast_hash": "dd03d28ceff7550d604c59392e5920f8",
+    "semantic_hash": "dd03d28ceff7550d604c59392e5920f8"
+  },
+  "Core/Modules/IModuleCollector.cs": {
+    "mtime": 1784563974.3791542,
+    "ast_hash": "55af72cf750d8492873ac9f78993743c",
+    "semantic_hash": "55af72cf750d8492873ac9f78993743c"
+  },
+  "Core/Modules/IModuleDefinition.cs": {
+    "mtime": 1784563974.381161,
+    "ast_hash": "a224ce3dc594141982579709149a294a",
+    "semantic_hash": "a224ce3dc594141982579709149a294a"
+  },
+  "Core/Modules/IRulePack.cs": {
+    "mtime": 1784563974.381161,
+    "ast_hash": "36075111af62f4ad29490969e1e66dde",
+    "semantic_hash": "36075111af62f4ad29490969e1e66dde"
+  },
+  "Core/Modules/ITopologyBuilder.cs": {
+    "mtime": 1784563974.3821619,
+    "ast_hash": "c08a78c4ce25259a8621300b77ee5d98",
+    "semantic_hash": "c08a78c4ce25259a8621300b77ee5d98"
+  },
+  "Core/Modules/LevelInfo.cs": {
+    "mtime": 1784563974.382693,
+    "ast_hash": "2b60e6b5ab2642babe8c04d0d78f4936",
+    "semantic_hash": "2b60e6b5ab2642babe8c04d0d78f4936"
+  },
+  "Core/Modules/LevelVisibilitySettings.cs": {
+    "mtime": 1784563974.382693,
+    "ast_hash": "1db1a99898df13ed2e724b95ed84960e",
+    "semantic_hash": "1db1a99898df13ed2e724b95ed84960e"
+  },
+  "Core/Modules/Metrics/BatteryMetrics.cs": {
+    "mtime": 1784563974.385391,
+    "ast_hash": "48c4c453b52232ab269fa9e9d134ab4e",
+    "semantic_hash": "48c4c453b52232ab269fa9e9d134ab4e"
+  },
+  "Core/Modules/Metrics/CablingMetrics.cs": {
+    "mtime": 1784563974.385391,
+    "ast_hash": "4ec9962e639a886102e3c9072317dbca",
+    "semantic_hash": "4ec9962e639a886102e3c9072317dbca"
+  },
+  "Core/Modules/Metrics/CapacityMetrics.cs": {
+    "mtime": 1784563974.385391,
+    "ast_hash": "77f233503910219a61f77a6bf96300a2",
+    "semantic_hash": "77f233503910219a61f77a6bf96300a2"
+  },
+  "Core/Modules/Metrics/DistributionGroup.cs": {
+    "mtime": 1784563974.387486,
+    "ast_hash": "941d4b8a9b1834dc02970a432bd0affa",
+    "semantic_hash": "941d4b8a9b1834dc02970a432bd0affa"
+  },
+  "Core/Modules/Metrics/HealthIssueItem.cs": {
+    "mtime": 1784563974.3884969,
+    "ast_hash": "0532f373d6bf513bb14b837c8caff1e9",
+    "semantic_hash": "0532f373d6bf513bb14b837c8caff1e9"
+  },
+  "Core/Modules/Metrics/MetricsThresholds.cs": {
+    "mtime": 1784563974.3884969,
+    "ast_hash": "f60b334bc2e5f825e6787f948f1be930",
+    "semantic_hash": "f60b334bc2e5f825e6787f948f1be930"
+  },
+  "Core/Modules/Metrics/SystemAnalysisSnapshot.cs": {
+    "mtime": 1784563974.3894925,
+    "ast_hash": "15620ca1dcde2afea2e6eb51785d1ba0",
+    "semantic_hash": "15620ca1dcde2afea2e6eb51785d1ba0"
+  },
+  "Core/Modules/Metrics/SystemAnalysisSnapshotBuilder.cs": {
+    "mtime": 1784563974.3908703,
+    "ast_hash": "2f3815ad4cecd6ad57d389d769f47f8a",
+    "semantic_hash": "2f3815ad4cecd6ad57d389d769f47f8a"
+  },
+  "Core/Modules/Metrics/SystemCheckPromptBuilder.cs": {
+    "mtime": 1784563974.3908703,
+    "ast_hash": "fc5e6991dd9782551920c0a0e2dfc728",
+    "semantic_hash": "fc5e6991dd9782551920c0a0e2dfc728"
+  },
+  "Core/Modules/Metrics/SystemMetricsCalculator.cs": {
+    "mtime": 1784563974.3908703,
+    "ast_hash": "20c4b7b3a801cd8c5620dac54bd33dc3",
+    "semantic_hash": "20c4b7b3a801cd8c5620dac54bd33dc3"
+  },
+  "Core/Modules/ModuleCapabilities.cs": {
+    "mtime": 1784563974.3908703,
+    "ast_hash": "e2e184062dbb6ae68602fe2b21c7643e",
+    "semantic_hash": "e2e184062dbb6ae68602fe2b21c7643e"
+  },
+  "Core/Modules/ModuleCatalog.cs": {
+    "mtime": 1784563974.3908703,
+    "ast_hash": "1c177c8c4db2f3ea056b2908151e69e3",
+    "semantic_hash": "1c177c8c4db2f3ea056b2908151e69e3"
+  },
+  "Core/Modules/ModuleData.cs": {
+    "mtime": 1784563974.3908703,
+    "ast_hash": "8c5143b3216985d7a9e4421d4c651e91",
+    "semantic_hash": "8c5143b3216985d7a9e4421d4c651e91"
+  },
+  "Core/Modules/ParameterExtractionPlan.cs": {
+    "mtime": 1784563974.3959062,
+    "ast_hash": "feff65c7c41380691f665250f711bbb0",
+    "semantic_hash": "feff65c7c41380691f665250f711bbb0"
+  },
+  "Core/Modules/ParameterValueFormatter.cs": {
+    "mtime": 1784563974.3969135,
+    "ast_hash": "9c7a328847f8ed448bbde3bf5cee85a8",
+    "semantic_hash": "9c7a328847f8ed448bbde3bf5cee85a8"
+  },
+  "Core/Modules/PulseAppController.cs": {
+    "mtime": 1784563974.3979125,
+    "ast_hash": "781cf99c10d0f65b882fbe1b67583d03",
+    "semantic_hash": "781cf99c10d0f65b882fbe1b67583d03"
+  },
+  "Core/Modules/RefreshStages.cs": {
+    "mtime": 1784563974.3979125,
+    "ast_hash": "85c7f71f088b97d6f6661c6451d63b5d",
+    "semantic_hash": "85c7f71f088b97d6f6661c6451d63b5d"
+  },
+  "Core/Modules/SymbolMappingOrchestrator.cs": {
+    "mtime": 1784563974.39937,
+    "ast_hash": "8927969935a2cc11253403556e811cd8",
+    "semantic_hash": "8927969935a2cc11253403556e811cd8"
+  },
+  "Core/Modules/TopologyAssignmentsService.cs": {
+    "mtime": 1784563974.39937,
+    "ast_hash": "b5e20c09382c16ec00b3bef9fc03c966",
+    "semantic_hash": "b5e20c09382c16ec00b3bef9fc03c966"
+  },
+  "Core/Rules/IRule.cs": {
+    "mtime": 1784563974.39937,
+    "ast_hash": "8a56e50d90b4271890d8e0561bc5375a",
+    "semantic_hash": "8a56e50d90b4271890d8e0561bc5375a"
+  },
+  "Core/Rules/RuleResult.cs": {
+    "mtime": 1784563974.39937,
+    "ast_hash": "8d39d0de795d75aa692c2c61a5fe1ea6",
+    "semantic_hash": "8d39d0de795d75aa692c2c61a5fe1ea6"
+  },
+  "Core/Rules/Severity.cs": {
+    "mtime": 1784563974.39937,
+    "ast_hash": "462f2ad6d9b54f8b1648857cd65c9bc7",
+    "semantic_hash": "462f2ad6d9b54f8b1648857cd65c9bc7"
+  },
+  "Core/Settings/ConfigurationSnapshotProvider.cs": {
+    "mtime": 1784563974.4042046,
+    "ast_hash": "d7f18988d3cd72e447729dafbd1cd5b1",
+    "semantic_hash": "d7f18988d3cd72e447729dafbd1cd5b1"
+  },
+  "Core/Settings/CustomSymbolDefinition.cs": {
+    "mtime": 1784563974.4052114,
+    "ast_hash": "3fdf1f48b645fe157279e670ec328cc8",
+    "semantic_hash": "3fdf1f48b645fe157279e670ec328cc8"
+  },
+  "Core/Settings/CustomSymbolLibraryService.cs": {
+    "mtime": 1784563974.4099722,
+    "ast_hash": "cdf68e5c9c3f8b6731fbc6dbe49e0a6f",
+    "semantic_hash": "cdf68e5c9c3f8b6731fbc6dbe49e0a6f"
+  },
+  "Core/Settings/DeviceConfig.cs": {
+    "mtime": 1784563974.4135604,
+    "ast_hash": "e67378656eddb716e0a531c3cd1839be",
+    "semantic_hash": "e67378656eddb716e0a531c3cd1839be"
+  },
+  "Core/Settings/DeviceConfigService.cs": {
+    "mtime": 1784563974.4155576,
+    "ast_hash": "700f2de5a2414920e654b63f07c0cf0d",
+    "semantic_hash": "700f2de5a2414920e654b63f07c0cf0d"
+  },
+  "Core/Settings/DiagramCanvasSettings.cs": {
+    "mtime": 1784563974.4182177,
+    "ast_hash": "01a9b70fd3a744f94c2c3a6828763c17",
+    "semantic_hash": "01a9b70fd3a744f94c2c3a6828763c17"
+  },
+  "Core/Settings/DxfImportService.cs": {
+    "mtime": 1784563974.4192202,
+    "ast_hash": "4dd038c051260a4392f66756d571edbb",
+    "semantic_hash": "4dd038c051260a4392f66756d571edbb"
+  },
+  "Core/Settings/ModuleSettings.cs": {
+    "mtime": 1784563974.4214537,
+    "ast_hash": "a10cd5762b2493a600f468a3ffbb94f9",
+    "semantic_hash": "a10cd5762b2493a600f468a3ffbb94f9"
+  },
+  "Core/Settings/ParameterMapping.cs": {
+    "mtime": 1784563974.4224613,
+    "ast_hash": "ea4f33bf69c6e924e36c7afb4670e3a1",
+    "semantic_hash": "ea4f33bf69c6e924e36c7afb4670e3a1"
+  },
+  "Core/Settings/StoragePayloadMigrator.cs": {
+    "mtime": 1784563974.4224613,
+    "ast_hash": "f6141909bb47b5509227c24bfd96084d",
+    "semantic_hash": "f6141909bb47b5509227c24bfd96084d"
+  },
+  "Core/Settings/SvgImportService.cs": {
+    "mtime": 1784563974.4234598,
+    "ast_hash": "cf92a80b4b64066da5b11b0c54bb18c0",
+    "semantic_hash": "cf92a80b4b64066da5b11b0c54bb18c0"
+  },
+  "Core/Settings/TopologyAssignments.cs": {
+    "mtime": 1784563974.424789,
+    "ast_hash": "cf2e4852573088281876fce5240b26f8",
+    "semantic_hash": "cf2e4852573088281876fce5240b26f8"
+  },
+  "Core/Settings/UiStateService.cs": {
+    "mtime": 1784563974.424789,
+    "ast_hash": "020b9365926c69559e4e29c33ba9927a",
+    "semantic_hash": "020b9365926c69559e4e29c33ba9927a"
+  },
+  "Core/SystemModel/AddressableDevice.cs": {
+    "mtime": 1784563974.4267967,
+    "ast_hash": "641098581b93317fab90c71265cbc8d2",
+    "semantic_hash": "641098581b93317fab90c71265cbc8d2"
+  },
+  "Core/SystemModel/ISystemEntity.cs": {
+    "mtime": 1784563974.4267967,
+    "ast_hash": "b051871ba0e5e6e367821c04faa77f50",
+    "semantic_hash": "b051871ba0e5e6e367821c04faa77f50"
+  },
+  "Core/SystemModel/Loop.cs": {
+    "mtime": 1784563974.4291892,
+    "ast_hash": "422e973c9d1ceff18f50d18074f3cf97",
+    "semantic_hash": "422e973c9d1ceff18f50d18074f3cf97"
+  },
+  "Core/SystemModel/Panel.cs": {
+    "mtime": 1784563974.432505,
+    "ast_hash": "bb417d24afd9c34e579ee862d39ec6a4",
+    "semantic_hash": "bb417d24afd9c34e579ee862d39ec6a4"
+  },
+  "Core/SystemModel/Zone.cs": {
+    "mtime": 1784563974.4375148,
+    "ast_hash": "e3eb84a9996982e8ff6685435b76e2bb",
+    "semantic_hash": "e3eb84a9996982e8ff6685435b76e2bb"
+  },
+  "Helpers/WindowPlacementService.cs": {
+    "mtime": 1784563974.445071,
+    "ast_hash": "1371f9c232ba5c5bdf256c47fa3d72d9",
+    "semantic_hash": "1371f9c232ba5c5bdf256c47fa3d72d9"
+  },
+  "Modules/FireAlarm/BatteryReportBuilder.cs": {
+    "mtime": 1784563974.4491854,
+    "ast_hash": "bb877647b890a10ff80d2858b957d37a",
+    "semantic_hash": "bb877647b890a10ff80d2858b957d37a"
+  },
+  "Modules/FireAlarm/CableLengthCalculator.cs": {
+    "mtime": 1784563974.4491854,
+    "ast_hash": "95947f0a57eacf8bf8bede84c4dce516",
+    "semantic_hash": "95947f0a57eacf8bf8bede84c4dce516"
+  },
+  "Modules/FireAlarm/DeviceRole.cs": {
+    "mtime": 1784563974.4491854,
+    "ast_hash": "236b81f5948e4e420e5b2ad06b187e2d",
+    "semantic_hash": "236b81f5948e4e420e5b2ad06b187e2d"
+  },
+  "Modules/FireAlarm/FireAlarmBoqDataProvider.cs": {
+    "mtime": 1784563974.4491854,
+    "ast_hash": "a0cc6f0d55f6fb077050164a435b0248",
+    "semantic_hash": "a0cc6f0d55f6fb077050164a435b0248"
+  },
+  "Modules/FireAlarm/FireAlarmCollector.cs": {
+    "mtime": 1784563974.454224,
+    "ast_hash": "4bcd67709dd108717e366636d9f6d12f",
+    "semantic_hash": "4bcd67709dd108717e366636d9f6d12f"
+  },
+  "Modules/FireAlarm/FireAlarmDataHydrator.cs": {
+    "mtime": 1784563974.4597416,
+    "ast_hash": "e35c857d25bd024a27a2ffc58026c2c1",
+    "semantic_hash": "e35c857d25bd024a27a2ffc58026c2c1"
+  },
+  "Modules/FireAlarm/FireAlarmDeviceConfig.cs": {
+    "mtime": 1784563974.4607418,
+    "ast_hash": "a88888e5a3f501f223c3a2dbe009f7f8",
+    "semantic_hash": "a88888e5a3f501f223c3a2dbe009f7f8"
+  },
+  "Modules/FireAlarm/FireAlarmDeviceRoleService.cs": {
+    "mtime": 1784563974.4617429,
+    "ast_hash": "092ff0bfcbe76cbc6be0d042995fe193",
+    "semantic_hash": "092ff0bfcbe76cbc6be0d042995fe193"
+  },
+  "Modules/FireAlarm/FireAlarmModuleDefinition.cs": {
+    "mtime": 1784563974.462742,
+    "ast_hash": "aa5f7c4e4558464ee6101e4072307f92",
+    "semantic_hash": "aa5f7c4e4558464ee6101e4072307f92"
+  },
+  "Modules/FireAlarm/FireAlarmParameterKeys.cs": {
+    "mtime": 1784563974.4647434,
+    "ast_hash": "a02a6d98b1f607f994abebb5e53cf185",
+    "semantic_hash": "a02a6d98b1f607f994abebb5e53cf185"
+  },
+  "Modules/FireAlarm/FireAlarmPayload.cs": {
+    "mtime": 1784563974.4672458,
+    "ast_hash": "bdddacc1072d557c5c28cc2c9feb23fd",
+    "semantic_hash": "bdddacc1072d557c5c28cc2c9feb23fd"
+  },
+  "Modules/FireAlarm/FireAlarmRulePack.cs": {
+    "mtime": 1784563974.4672458,
+    "ast_hash": "e444bf46f021995b07169b8c226bbbd4",
+    "semantic_hash": "e444bf46f021995b07169b8c226bbbd4"
+  },
+  "Modules/FireAlarm/FireAlarmSubCircuitService.cs": {
+    "mtime": 1784563974.4708076,
+    "ast_hash": "10377bd1eed4798210cfbbb8d89d1989",
+    "semantic_hash": "10377bd1eed4798210cfbbb8d89d1989"
+  },
+  "Modules/FireAlarm/FireAlarmTopologyBuilder.cs": {
+    "mtime": 1784563974.472297,
+    "ast_hash": "2cc4daa123c94180c8b2ef548df99249",
+    "semantic_hash": "2cc4daa123c94180c8b2ef548df99249"
+  },
+  "Modules/FireAlarm/Rules/AddressGapRule.cs": {
+    "mtime": 1784563974.4743042,
+    "ast_hash": "7457a38b7a6e3407c186613c482847f0",
+    "semantic_hash": "7457a38b7a6e3407c186613c482847f0"
+  },
+  "Modules/FireAlarm/Rules/DuplicateAddressRule.cs": {
+    "mtime": 1784563974.4747868,
+    "ast_hash": "603ef32aae7c96b5e6bc869569de27a1",
+    "semantic_hash": "603ef32aae7c96b5e6bc869569de27a1"
+  },
+  "Modules/FireAlarm/Rules/LoopAddressCapacityRule.cs": {
+    "mtime": 1784563974.4747868,
+    "ast_hash": "5996680ee390120461acf4ee3107ccd7",
+    "semantic_hash": "5996680ee390120461acf4ee3107ccd7"
+  },
+  "Modules/FireAlarm/Rules/LoopIsolatorCoverageRule.cs": {
+    "mtime": 1784563974.4747868,
+    "ast_hash": "833e9be3df13d2166593560e4b2bb958",
+    "semantic_hash": "833e9be3df13d2166593560e4b2bb958"
+  },
+  "Modules/FireAlarm/Rules/MissingAddressRule.cs": {
+    "mtime": 1784563974.4747868,
+    "ast_hash": "6efe164ce1100ea0f3f1c1c85cd6d5ee",
+    "semantic_hash": "6efe164ce1100ea0f3f1c1c85cd6d5ee"
+  },
+  "Modules/FireAlarm/Rules/MissingLoopRule.cs": {
+    "mtime": 1784563974.4747868,
+    "ast_hash": "36637dc3629c84b2220838a0564435f0",
+    "semantic_hash": "36637dc3629c84b2220838a0564435f0"
+  },
+  "Modules/FireAlarm/Rules/MissingPanelRule.cs": {
+    "mtime": 1784563974.4791892,
+    "ast_hash": "14b3244b29bceb7a2efc40b682180214",
+    "semantic_hash": "14b3244b29bceb7a2efc40b682180214"
+  },
+  "Modules/FireAlarm/Rules/MissingRequiredParameterRule.cs": {
+    "mtime": 1784563974.4791892,
+    "ast_hash": "d63c7b32f0d2f18ab4adcf90b709ed58",
+    "semantic_hash": "d63c7b32f0d2f18ab4adcf90b709ed58"
+  },
+  "Modules/FireAlarm/Rules/SubCircuitDuplicateMemberRule.cs": {
+    "mtime": 1784563974.4801965,
+    "ast_hash": "b5046dc5974ec649fa43f51fdd90f5c6",
+    "semantic_hash": "b5046dc5974ec649fa43f51fdd90f5c6"
+  },
+  "Modules/FireAlarm/Rules/SubCircuitMissingFaultMonitorRule.cs": {
+    "mtime": 1784563974.4811964,
+    "ast_hash": "878972306ef4d66588742dfcddaec4da",
+    "semantic_hash": "878972306ef4d66588742dfcddaec4da"
+  },
+  "Modules/FireAlarm/Rules/SubCircuitMissingTriggerRule.cs": {
+    "mtime": 1784563974.4821987,
+    "ast_hash": "e1689d243ad338dfc067a51c43537f43",
+    "semantic_hash": "e1689d243ad338dfc067a51c43537f43"
+  },
+  "Modules/FireAlarm/Rules/SubCircuitOrphanSounderRule.cs": {
+    "mtime": 1784563974.4828253,
+    "ast_hash": "f765e1bcd77e133f741c1160955c36f0",
+    "semantic_hash": "f765e1bcd77e133f741c1160955c36f0"
+  },
+  "Modules/FireAlarm/Rules/SubCircuitRuleHelpers.cs": {
+    "mtime": 1784563974.4828253,
+    "ast_hash": "230b2de43527f1b07bf55fe5eb6521b8",
+    "semantic_hash": "230b2de43527f1b07bf55fe5eb6521b8"
+  },
+  "Modules/FireAlarm/Rules/ZoneDeviceCountRule.cs": {
+    "mtime": 1784563974.4828253,
+    "ast_hash": "321ec7a9a617e5dedd30dbd94ee5bfd7",
+    "semantic_hash": "321ec7a9a617e5dedd30dbd94ee5bfd7"
+  },
+  "Modules/FireAlarm/Rules/ZoneLevelSpanRule.cs": {
+    "mtime": 1784563974.4828253,
+    "ast_hash": "632a564cd65566530f3a82c56cda6afc",
+    "semantic_hash": "632a564cd65566530f3a82c56cda6afc"
+  },
+  "Modules/FireAlarm/Rules/ZoneMissingRule.cs": {
+    "mtime": 1784563974.487537,
+    "ast_hash": "7ed0b07061071c94cec9f9882e456f09",
+    "semantic_hash": "7ed0b07061071c94cec9f9882e456f09"
+  },
+  "Modules/FireAlarm/SubCircuit.cs": {
+    "mtime": 1784563974.4885447,
+    "ast_hash": "6a7ade582c6f52c309484c6d778c566f",
+    "semantic_hash": "6a7ade582c6f52c309484c6d778c566f"
+  },
+  "Modules/Lighting/AssignLineFeedback.cs": {
+    "mtime": 1784563974.4895446,
+    "ast_hash": "cd7221caf39dbad158f0334b5b123b8d",
+    "semantic_hash": "cd7221caf39dbad158f0334b5b123b8d"
+  },
+  "Modules/Lighting/LightingBoqDataProvider.cs": {
+    "mtime": 1784563974.490958,
+    "ast_hash": "ff54575305efa2470c84046df2b45903",
+    "semantic_hash": "ff54575305efa2470c84046df2b45903"
+  },
+  "Modules/Lighting/LightingCollector.cs": {
+    "mtime": 1784563974.49277,
+    "ast_hash": "3be7f9d46eebc2212a7861e3959cd233",
+    "semantic_hash": "3be7f9d46eebc2212a7861e3959cd233"
+  },
+  "Modules/Lighting/LightingDeviceConfig.cs": {
+    "mtime": 1784563974.497001,
+    "ast_hash": "b421ff3b834ec1dc8325a908e893732f",
+    "semantic_hash": "b421ff3b834ec1dc8325a908e893732f"
+  },
+  "Modules/Lighting/LightingDeviceDatabase.cs": {
+    "mtime": 1784563974.4990005,
+    "ast_hash": "35ca268a807ab4c54f64c949337a02e2",
+    "semantic_hash": "35ca268a807ab4c54f64c949337a02e2"
+  },
+  "Modules/Lighting/LightingDeviceDatabaseService.cs": {
+    "mtime": 1784563974.5005577,
+    "ast_hash": "8772e1629144484cca1211e596d431c1",
+    "semantic_hash": "8772e1629144484cca1211e596d431c1"
+  },
+  "Modules/Lighting/LightingDeviceDto.cs": {
+    "mtime": 1784563974.5005577,
+    "ast_hash": "6930ae24a0b07903bec8a8efb28d247a",
+    "semantic_hash": "6930ae24a0b07903bec8a8efb28d247a"
+  },
+  "Modules/Lighting/LightingLineData.cs": {
+    "mtime": 1784563974.5005577,
+    "ast_hash": "f2f0e73e2d7367e4f0f2629c6b0c6f2e",
+    "semantic_hash": "f2f0e73e2d7367e4f0f2629c6b0c6f2e"
+  },
+  "Modules/Lighting/LightingLinesColorService.cs": {
+    "mtime": 1784563974.5041692,
+    "ast_hash": "b156c72307fa604c91516126921458b7",
+    "semantic_hash": "b156c72307fa604c91516126921458b7"
+  },
+  "Modules/Lighting/LightingModuleDefinition.cs": {
+    "mtime": 1784563974.5051763,
+    "ast_hash": "9f6b1f239a169db2fc648ea9ac4a7299",
+    "semantic_hash": "9f6b1f239a169db2fc648ea9ac4a7299"
+  },
+  "Modules/Lighting/LightingParameterKeys.cs": {
+    "mtime": 1784563974.5075283,
+    "ast_hash": "6d556e7a785a00abedc0792c65008d10",
+    "semantic_hash": "6d556e7a785a00abedc0792c65008d10"
+  },
+  "Modules/Lighting/LightingPayload.cs": {
+    "mtime": 1784563974.5095365,
+    "ast_hash": "3b5a02ff290b83b8495091187ef8b74c",
+    "semantic_hash": "3b5a02ff290b83b8495091187ef8b74c"
+  },
+  "Modules/Lighting/LightingRulePack.cs": {
+    "mtime": 1784563974.5095365,
+    "ast_hash": "df8ed8615eeeaf01cd839bbf581cdc18",
+    "semantic_hash": "df8ed8615eeeaf01cd839bbf581cdc18"
+  },
+  "Modules/Lighting/LightingTopologyBuilder.cs": {
+    "mtime": 1784563974.5115452,
+    "ast_hash": "5bee4a47f014a5753a5529ba060d4670",
+    "semantic_hash": "5bee4a47f014a5753a5529ba060d4670"
+  },
+  "Modules/Lighting/Rules/DuplicateAddressRule.cs": {
+    "mtime": 1784563974.5125527,
+    "ast_hash": "2c043b2a032b5d823b7f9527538d9542",
+    "semantic_hash": "2c043b2a032b5d823b7f9527538d9542"
+  },
+  "Modules/Lighting/Rules/LineAddressOverCapacityRule.cs": {
+    "mtime": 1784563974.51356,
+    "ast_hash": "0a1b8fb212f06e6a8b44670fdd5d4aef",
+    "semantic_hash": "0a1b8fb212f06e6a8b44670fdd5d4aef"
+  },
+  "Modules/Lighting/Rules/LineCurrentOverCapacityRule.cs": {
+    "mtime": 1784563974.514565,
+    "ast_hash": "4b5a8f13a218e1644179f10138e1597b",
+    "semantic_hash": "4b5a8f13a218e1644179f10138e1597b"
+  },
+  "Modules/Lighting/Rules/MissingAddressRule.cs": {
+    "mtime": 1784563974.5158727,
+    "ast_hash": "5ce07d6650b0ece1430b557b3819a6a8",
+    "semantic_hash": "5ce07d6650b0ece1430b557b3819a6a8"
+  },
+  "Modules/Lighting/Rules/MissingControllerRule.cs": {
+    "mtime": 1784563974.5158727,
+    "ast_hash": "456db5d5606a2fcdeaaaceb901ba48ec",
+    "semantic_hash": "456db5d5606a2fcdeaaaceb901ba48ec"
+  },
+  "Modules/Lighting/Rules/MissingLineRule.cs": {
+    "mtime": 1784563974.5158727,
+    "ast_hash": "e3688ac7d42f0ef9533a7f5709ed8b6a",
+    "semantic_hash": "e3688ac7d42f0ef9533a7f5709ed8b6a"
+  },
+  "Properties/AssemblyInfo.cs": {
+    "mtime": 1784563974.526864,
+    "ast_hash": "8aefda2364ab9fc5c025678d859fa725",
+    "semantic_hash": "8aefda2364ab9fc5c025678d859fa725"
+  },
+  "Pulse.csproj": {
+    "mtime": 1784563974.526864,
+    "ast_hash": "4cf679ed8d195903c9ae6ed3df3fa534",
+    "semantic_hash": "4cf679ed8d195903c9ae6ed3df3fa534"
+  },
+  "Pulse.sln": {
+    "mtime": 1784563974.526864,
+    "ast_hash": "e6861e91498abf8d46d87ba5f8a5b68c",
+    "semantic_hash": "e6861e91498abf8d46d87ba5f8a5b68c"
+  },
+  "Revit/ExternalEvents/AssignToLineHandler.cs": {
+    "mtime": 1784563974.5312498,
+    "ast_hash": "1ae666295fe28ef17106681d6b5ddf6d",
+    "semantic_hash": "1ae666295fe28ef17106681d6b5ddf6d"
+  },
+  "Revit/ExternalEvents/CollectDevicesHandler.cs": {
+    "mtime": 1784563974.5326324,
+    "ast_hash": "38497a09f1af6af6fded5988698c8823",
+    "semantic_hash": "38497a09f1af6af6fded5988698c8823"
+  },
+  "Revit/ExternalEvents/DrawWireRoutingHandler.cs": {
+    "mtime": 1784563974.5326324,
+    "ast_hash": "8796b44b75ff572990222e4f4b20e436",
+    "semantic_hash": "8796b44b75ff572990222e4f4b20e436"
+  },
+  "Revit/ExternalEvents/FetchCategoryParametersHandler.cs": {
+    "mtime": 1784563974.690439,
+    "ast_hash": "54360f27c078a505f4f286a97af2389a",
+    "semantic_hash": "54360f27c078a505f4f286a97af2389a"
+  },
+  "Revit/ExternalEvents/HighlightLightingLineHandler.cs": {
+    "mtime": 1784563974.693772,
+    "ast_hash": "03548de6e33dd2e342656f31902ae5b5",
+    "semantic_hash": "03548de6e33dd2e342656f31902ae5b5"
+  },
+  "Revit/ExternalEvents/InteractiveLightingAssignHandler.cs": {
+    "mtime": 1784563974.6967525,
+    "ast_hash": "afbe89a26bc5e3a7ee0c7d30e4224ae6",
+    "semantic_hash": "afbe89a26bc5e3a7ee0c7d30e4224ae6"
+  },
+  "Revit/ExternalEvents/PickElementHandler.cs": {
+    "mtime": 1784563974.6986167,
+    "ast_hash": "1cd428b2d8d7873d8635e6d2074390e7",
+    "semantic_hash": "1cd428b2d8d7873d8635e6d2074390e7"
+  },
+  "Revit/ExternalEvents/PickMultipleElementsHandler.cs": {
+    "mtime": 1784563974.6986167,
+    "ast_hash": "620066f3ffb2f22d23f2251a4c4d4c52",
+    "semantic_hash": "620066f3ffb2f22d23f2251a4c4d4c52"
+  },
+  "Revit/ExternalEvents/QueuedSnapshotSaveHandler.cs": {
+    "mtime": 1784563974.6986167,
+    "ast_hash": "f496de715c1720e21737a761ff583623",
+    "semantic_hash": "f496de715c1720e21737a761ff583623"
+  },
+  "Revit/ExternalEvents/ResetOverridesHandler.cs": {
+    "mtime": 1784563974.6986167,
+    "ast_hash": "d7a677780952b732657139a2b21a2a1d",
+    "semantic_hash": "d7a677780952b732657139a2b21a2a1d"
+  },
+  "Revit/ExternalEvents/SaveBoqSettingsHandler.cs": {
+    "mtime": 1784563974.6986167,
+    "ast_hash": "a08b6ff9e26c1b5e5f83d99e0dda41ac",
+    "semantic_hash": "a08b6ff9e26c1b5e5f83d99e0dda41ac"
+  },
+  "Revit/ExternalEvents/SaveDiagramSettingsHandler.cs": {
+    "mtime": 1784563974.6986167,
+    "ast_hash": "41b93c26f74d00c1f1fae84999cae495",
+    "semantic_hash": "41b93c26f74d00c1f1fae84999cae495"
+  },
+  "Revit/ExternalEvents/SaveSettingsHandler.cs": {
+    "mtime": 1784563974.7032547,
+    "ast_hash": "b8a6bb40f146595fac1caa8da1e90215",
+    "semantic_hash": "b8a6bb40f146595fac1caa8da1e90215"
+  },
+  "Revit/ExternalEvents/SaveTopologyAssignmentsHandler.cs": {
+    "mtime": 1784563974.7041006,
+    "ast_hash": "a52774b9a03e2ed3304b7bb68e03805e",
+    "semantic_hash": "a52774b9a03e2ed3304b7bb68e03805e"
+  },
+  "Revit/ExternalEvents/SelectElementHandler.cs": {
+    "mtime": 1784563974.7041006,
+    "ast_hash": "a6320dbd8896569561eca50d9844bdee",
+    "semantic_hash": "a6320dbd8896569561eca50d9844bdee"
+  },
+  "Revit/ExternalEvents/TemporaryOverrideHandler.cs": {
+    "mtime": 1784563974.705106,
+    "ast_hash": "d5f75d4b29bfa88a7bc560ae5a9b614a",
+    "semantic_hash": "d5f75d4b29bfa88a7bc560ae5a9b614a"
+  },
+  "Revit/ExternalEvents/WriteParameterHandler.cs": {
+    "mtime": 1784563974.7061057,
+    "ast_hash": "0c56029a4e1d6392d1adb84ffb32fcba",
+    "semantic_hash": "0c56029a4e1d6392d1adb84ffb32fcba"
+  },
+  "Revit/Services/BoqSettingsService.cs": {
+    "mtime": 1784563974.7071047,
+    "ast_hash": "376bd22ad137ab0418bedec88336d0c6",
+    "semantic_hash": "376bd22ad137ab0418bedec88336d0c6"
+  },
+  "Revit/Services/RefreshCoordinator.cs": {
+    "mtime": 1784563974.7071047,
+    "ast_hash": "0aeb5e689afdee6ac01d39ab0f4184d6",
+    "semantic_hash": "0aeb5e689afdee6ac01d39ab0f4184d6"
+  },
+  "Revit/Services/RefreshPipeline.cs": {
+    "mtime": 1784563974.7095137,
+    "ast_hash": "e722c47424881f9da31160d1b422c579",
+    "semantic_hash": "e722c47424881f9da31160d1b422c579"
+  },
+  "Revit/Services/RevitCollectorService.cs": {
+    "mtime": 1784563974.7095137,
+    "ast_hash": "e599f70dc7c2e5279a16dec9b21ce914",
+    "semantic_hash": "e599f70dc7c2e5279a16dec9b21ce914"
+  },
+  "Revit/Services/RevitDocumentIdentity.cs": {
+    "mtime": 1784563974.7095137,
+    "ast_hash": "49f86ca271dc9168ce677a8ccff85f6f",
+    "semantic_hash": "49f86ca271dc9168ce677a8ccff85f6f"
+  },
+  "Revit/Services/RevitExtractionContext.cs": {
+    "mtime": 1784563974.7115197,
+    "ast_hash": "45de366d685ca2e01be533f95409554b",
+    "semantic_hash": "45de366d685ca2e01be533f95409554b"
+  },
+  "Revit/Services/SelectionHighlightFacade.cs": {
+    "mtime": 1784563974.7115197,
+    "ast_hash": "d9fbfdf4d1094652e88e4ac72bb51226",
+    "semantic_hash": "d9fbfdf4d1094652e88e4ac72bb51226"
+  },
+  "Revit/Services/SelectionService.cs": {
+    "mtime": 1784563974.7124727,
+    "ast_hash": "b298d74243e0b58ba996ab6e715612e6",
+    "semantic_hash": "b298d74243e0b58ba996ab6e715612e6"
+  },
+  "Revit/Services/StorageFacade.cs": {
+    "mtime": 1784563974.7134778,
+    "ast_hash": "75d6704465cd5da285700ae1b2686277",
+    "semantic_hash": "75d6704465cd5da285700ae1b2686277"
+  },
+  "Revit/Services/TemporaryOverrideService.cs": {
+    "mtime": 1784563974.7144766,
+    "ast_hash": "1ce34ba7b9f5cc9045df6c1012f9d7a3",
+    "semantic_hash": "1ce34ba7b9f5cc9045df6c1012f9d7a3"
+  },
+  "Revit/Storage/ExtensibleStorageService.cs": {
+    "mtime": 1784563974.715479,
+    "ast_hash": "793ad3dda45db9158694a1052309d153",
+    "semantic_hash": "793ad3dda45db9158694a1052309d153"
+  },
+  "Revit/Storage/SchemaDefinitions.cs": {
+    "mtime": 1784563974.715479,
+    "ast_hash": "bd4552287220150d35a1930bf973dacb",
+    "semantic_hash": "bd4552287220150d35a1930bf973dacb"
+  },
+  "Tests/Pulse.Core.Tests/BatteryMetricsTests.cs": {
+    "mtime": 1784563974.715479,
+    "ast_hash": "ed113d129460be2d1e64a278293408b6",
+    "semantic_hash": "ed113d129460be2d1e64a278293408b6"
+  },
+  "Tests/Pulse.Core.Tests/BatteryReportBuilderTests.cs": {
+    "mtime": 1784563974.715479,
+    "ast_hash": "b950566c3474063bfc9f633e720b46af",
+    "semantic_hash": "b950566c3474063bfc9f633e720b46af"
+  },
+  "Tests/Pulse.Core.Tests/BoqExcelExportServiceTests.cs": {
+    "mtime": 1784563974.7202072,
+    "ast_hash": "54f32d73b96f10d976a5a93402f22f9c",
+    "semantic_hash": "54f32d73b96f10d976a5a93402f22f9c"
+  },
+  "Tests/Pulse.Core.Tests/CableLengthCalculatorTests.cs": {
+    "mtime": 1784563974.7207673,
+    "ast_hash": "742c7e5b9c5d671f839136b78a7cb011",
+    "semantic_hash": "742c7e5b9c5d671f839136b78a7cb011"
+  },
+  "Tests/Pulse.Core.Tests/CapacityMetricsTests.cs": {
+    "mtime": 1784563974.7217724,
+    "ast_hash": "1e06a74dc9739d9b100f62e05b36ab5e",
+    "semantic_hash": "1e06a74dc9739d9b100f62e05b36ab5e"
+  },
+  "Tests/Pulse.Core.Tests/ConfigurationSnapshotProviderTests.cs": {
+    "mtime": 1784563974.7217724,
+    "ast_hash": "89cd87c1c1749bbf91bbd44d5f1c9b14",
+    "semantic_hash": "89cd87c1c1749bbf91bbd44d5f1c9b14"
+  },
+  "Tests/Pulse.Core.Tests/CoordinationTests.cs": {
+    "mtime": 1784563974.722774,
+    "ast_hash": "0c950f01cb601c7276a12de4f783fe46",
+    "semantic_hash": "0c950f01cb601c7276a12de4f783fe46"
+  },
+  "Tests/Pulse.Core.Tests/DiagramExportServiceTests.cs": {
+    "mtime": 1784563974.723773,
+    "ast_hash": "71ab660bbdc9a722526665e9cff38903",
+    "semantic_hash": "71ab660bbdc9a722526665e9cff38903"
+  },
+  "Tests/Pulse.Core.Tests/DiagramLayoutEngineTests.cs": {
+    "mtime": 1784563974.723773,
+    "ast_hash": "3d2fc50e3578b13187393a9b60ddb72a",
+    "semantic_hash": "3d2fc50e3578b13187393a9b60ddb72a"
+  },
+  "Tests/Pulse.Core.Tests/DiagramSceneOverlayTests.cs": {
+    "mtime": 1784563974.723773,
+    "ast_hash": "61f270b9e55663152673beb44a94f7d3",
+    "semantic_hash": "61f270b9e55663152673beb44a94f7d3"
+  },
+  "Tests/Pulse.Core.Tests/FireAlarmRuleTests.cs": {
+    "mtime": 1784563974.723773,
+    "ast_hash": "d89f379378906af7a4e8579be90a7da4",
+    "semantic_hash": "d89f379378906af7a4e8579be90a7da4"
+  },
+  "Tests/Pulse.Core.Tests/FireAlarmTestDataBuilder.cs": {
+    "mtime": 1784563974.723773,
+    "ast_hash": "6aa99ce0752f9b6eb984c12e3aef97fe",
+    "semantic_hash": "6aa99ce0752f9b6eb984c12e3aef97fe"
+  },
+  "Tests/Pulse.Core.Tests/ParameterExtractionPlanTests.cs": {
+    "mtime": 1784563974.7270882,
+    "ast_hash": "80e284dd228ca56aead9384f4e3f0983",
+    "semantic_hash": "80e284dd228ca56aead9384f4e3f0983"
+  },
+  "Tests/Pulse.Core.Tests/PerformanceTraceTests.cs": {
+    "mtime": 1784563974.7270882,
+    "ast_hash": "6486170c71cb86f2a867b71da1f2e458",
+    "semantic_hash": "6486170c71cb86f2a867b71da1f2e458"
+  },
+  "Tests/Pulse.Core.Tests/Pulse.Core.Tests.csproj": {
+    "mtime": 1784563974.7291143,
+    "ast_hash": "42907a806e2aca786856082d105a0efa",
+    "semantic_hash": "42907a806e2aca786856082d105a0efa"
+  },
+  "Tests/Pulse.Core.Tests/RefreshStageTests.cs": {
+    "mtime": 1784563974.7291143,
+    "ast_hash": "7d9979e73d3bbdd06f915e1e4c4ba8e9",
+    "semantic_hash": "7d9979e73d3bbdd06f915e1e4c4ba8e9"
+  },
+  "Tests/Pulse.Core.Tests/StorageCompatibilityTests.cs": {
+    "mtime": 1784563974.7301195,
+    "ast_hash": "203e9e36419c257fd0c88c6025c2e644",
+    "semantic_hash": "203e9e36419c257fd0c88c6025c2e644"
+  },
+  "Tests/Pulse.Core.Tests/StoragePayloadMigratorTests.cs": {
+    "mtime": 1784563974.7311206,
+    "ast_hash": "bd59b0c94a71bb6abefd4fe7d6cac670",
+    "semantic_hash": "bd59b0c94a71bb6abefd4fe7d6cac670"
+  },
+  "Tests/Pulse.Core.Tests/SubCircuitVDropHealthTests.cs": {
+    "mtime": 1784563974.7321208,
+    "ast_hash": "e7be89d87073a26db7dcc34c0234bca9",
+    "semantic_hash": "e7be89d87073a26db7dcc34c0234bca9"
+  },
+  "Tests/Pulse.Core.Tests/SystemAnalysisSnapshotTests.cs": {
+    "mtime": 1784563974.7321208,
+    "ast_hash": "755f17d02787514ba640cc5af094b937",
+    "semantic_hash": "755f17d02787514ba640cc5af094b937"
+  },
+  "Tests/Pulse.Core.Tests/TopologyProjectionTests.cs": {
+    "mtime": 1784563974.7321208,
+    "ast_hash": "b3a2a46f76a2246c6045c45e7c047daf",
+    "semantic_hash": "b3a2a46f76a2246c6045c45e7c047daf"
+  },
+  "UI/Boq/BoqColumnViewModel.cs": {
+    "mtime": 1784563974.7321208,
+    "ast_hash": "f6bae96fe32e626bb0de08e9ba8e23b1",
+    "semantic_hash": "f6bae96fe32e626bb0de08e9ba8e23b1"
+  },
+  "UI/Boq/BoqCustomColumnEditorViewModel.cs": {
+    "mtime": 1784563974.7321208,
+    "ast_hash": "67c7bdd18d4b96631eedda4d505ab262",
+    "semantic_hash": "67c7bdd18d4b96631eedda4d505ab262"
+  },
+  "UI/Boq/BoqCustomColumnEditorWindow.xaml": {
+    "mtime": 1784563974.7374153,
+    "ast_hash": "41d5497c40aaf1dcd16e007c43fde10b",
+    "semantic_hash": "41d5497c40aaf1dcd16e007c43fde10b"
+  },
+  "UI/Boq/BoqCustomColumnEditorWindow.xaml.cs": {
+    "mtime": 1784563974.7384233,
+    "ast_hash": "7c81b5010a33df59681010aa2338ba6a",
+    "semantic_hash": "7c81b5010a33df59681010aa2338ba6a"
+  },
+  "UI/Boq/BoqParameterPickerViewModel.cs": {
+    "mtime": 1784563974.7384233,
+    "ast_hash": "cf87630954228ca2803793e3f63dd8bd",
+    "semantic_hash": "cf87630954228ca2803793e3f63dd8bd"
+  },
+  "UI/Boq/BoqParameterPickerWindow.xaml": {
+    "mtime": 1784563974.7394207,
+    "ast_hash": "3708599337187f71330dded98583099e",
+    "semantic_hash": "3708599337187f71330dded98583099e"
+  },
+  "UI/Boq/BoqParameterPickerWindow.xaml.cs": {
+    "mtime": 1784563974.74042,
+    "ast_hash": "cb3b8145c3b971f083d023b0e88b5974",
+    "semantic_hash": "cb3b8145c3b971f083d023b0e88b5974"
+  },
+  "UI/Boq/BoqRowViewModel.cs": {
+    "mtime": 1784563974.741421,
+    "ast_hash": "870fa2fd50da16ec216d8b0b9da37cbb",
+    "semantic_hash": "870fa2fd50da16ec216d8b0b9da37cbb"
+  },
+  "UI/Boq/BoqWindow.xaml": {
+    "mtime": 1784563974.7424219,
+    "ast_hash": "476342d691f8c344ec5b7e8608409202",
+    "semantic_hash": "476342d691f8c344ec5b7e8608409202"
+  },
+  "UI/Boq/BoqWindow.xaml.cs": {
+    "mtime": 1784563974.7424219,
+    "ast_hash": "a0a7b8811c669795ef6f7b6b7b531732",
+    "semantic_hash": "a0a7b8811c669795ef6f7b6b7b531732"
+  },
+  "UI/Boq/BoqWindowViewModel.cs": {
+    "mtime": 1784563974.7434208,
+    "ast_hash": "fb562aab3535a3aa0ca4567d3eb570dd",
+    "semantic_hash": "fb562aab3535a3aa0ca4567d3eb570dd"
+  },
+  "UI/Controls/BatterySymbol.xaml": {
+    "mtime": 1784563974.7444215,
+    "ast_hash": "621dabc69788026f80781ccd4718550a",
+    "semantic_hash": "621dabc69788026f80781ccd4718550a"
+  },
+  "UI/Controls/BatterySymbol.xaml.cs": {
+    "mtime": 1784563974.7458851,
+    "ast_hash": "95cbffec185aa10cff63b5e41629a5a0",
+    "semantic_hash": "95cbffec185aa10cff63b5e41629a5a0"
+  },
+  "UI/Controls/DiagramPanel.xaml": {
+    "mtime": 1784563974.7469933,
+    "ast_hash": "f2b7fc4597a4c91d0bfdfa3d2a0787a8",
+    "semantic_hash": "f2b7fc4597a4c91d0bfdfa3d2a0787a8"
+  },
+  "UI/Controls/DiagramPanel.xaml.cs": {
+    "mtime": 1784563974.7487009,
+    "ast_hash": "ddf8b3705da2500aa7cbb76bf04561cd",
+    "semantic_hash": "ddf8b3705da2500aa7cbb76bf04561cd"
+  },
+  "UI/Controls/DiagramVisualHost.cs": {
+    "mtime": 1784563974.7487009,
+    "ast_hash": "f3fd3a5263815ebddc3dfd0bbc626ebb",
+    "semantic_hash": "f3fd3a5263815ebddc3dfd0bbc626ebb"
+  },
+  "UI/Controls/GaugeControl.xaml": {
+    "mtime": 1784563974.7487009,
+    "ast_hash": "783d600ce3b0b3f946fe791dfd79dfde",
+    "semantic_hash": "783d600ce3b0b3f946fe791dfd79dfde"
+  },
+  "UI/Controls/GaugeControl.xaml.cs": {
+    "mtime": 1784563974.7487009,
+    "ast_hash": "d00427683cbe09f94f2bc819eec873a6",
+    "semantic_hash": "d00427683cbe09f94f2bc819eec873a6"
+  },
+  "UI/Controls/InspectorPanel.xaml": {
+    "mtime": 1784563974.7487009,
+    "ast_hash": "21983e76d992b6692a863eaaacf87823",
+    "semantic_hash": "21983e76d992b6692a863eaaacf87823"
+  },
+  "UI/Controls/InspectorPanel.xaml.cs": {
+    "mtime": 1784563974.7487009,
+    "ast_hash": "754375d602507f0d3d10ec69b4445ddf",
+    "semantic_hash": "754375d602507f0d3d10ec69b4445ddf"
+  },
+  "UI/Controls/PSUSymbol.xaml": {
+    "mtime": 1784563974.754134,
+    "ast_hash": "4df92fa0d902675c9a76afc149600a6e",
+    "semantic_hash": "4df92fa0d902675c9a76afc149600a6e"
+  },
+  "UI/Controls/PSUSymbol.xaml.cs": {
+    "mtime": 1784563974.754134,
+    "ast_hash": "80b134fd8e08520e869115acc897a387",
+    "semantic_hash": "80b134fd8e08520e869115acc897a387"
+  },
+  "UI/Controls/StatusStrip.xaml": {
+    "mtime": 1784563974.7551398,
+    "ast_hash": "8fb30ce5cda8d220e50fd209a3791711",
+    "semantic_hash": "8fb30ce5cda8d220e50fd209a3791711"
+  },
+  "UI/Controls/StatusStrip.xaml.cs": {
+    "mtime": 1784563974.7561405,
+    "ast_hash": "9d0d5159cbee9efbc14437421a1cdabd",
+    "semantic_hash": "9d0d5159cbee9efbc14437421a1cdabd"
+  },
+  "UI/Controls/SystemMetricsPanel.xaml": {
+    "mtime": 1784563974.75714,
+    "ast_hash": "dd5803012fbc3ac6acd82368f28bb440",
+    "semantic_hash": "dd5803012fbc3ac6acd82368f28bb440"
+  },
+  "UI/Controls/SystemMetricsPanel.xaml.cs": {
+    "mtime": 1784563974.7581408,
+    "ast_hash": "06c96ffc5b45f9b7c9ce1a5f109017b7",
+    "semantic_hash": "06c96ffc5b45f9b7c9ce1a5f109017b7"
+  },
+  "UI/Controls/TopologyView.xaml": {
+    "mtime": 1784563974.7591393,
+    "ast_hash": "cbc09dc84a87e3491567951d853517dd",
+    "semantic_hash": "cbc09dc84a87e3491567951d853517dd"
+  },
+  "UI/Controls/TopologyView.xaml.cs": {
+    "mtime": 1784563974.7601383,
+    "ast_hash": "95df5915f315b4bab1e03777a39a8d0a",
+    "semantic_hash": "95df5915f315b4bab1e03777a39a8d0a"
+  },
+  "UI/Converters/BooleanConverters.cs": {
+    "mtime": 1784563974.7611394,
+    "ast_hash": "67bf4c4eaacf272014f3fc5c11141555",
+    "semantic_hash": "67bf4c4eaacf272014f3fc5c11141555"
+  },
+  "UI/Converters/EnumEqualsConverter.cs": {
+    "mtime": 1784563974.7611394,
+    "ast_hash": "e0efb7e4654320f1ab0599047d995d00",
+    "semantic_hash": "e0efb7e4654320f1ab0599047d995d00"
+  },
+  "UI/Converters/HexStringToBrushConverter.cs": {
+    "mtime": 1784563974.7627127,
+    "ast_hash": "34822fbffb00ec9e2654cb59e77e44f9",
+    "semantic_hash": "34822fbffb00ec9e2654cb59e77e44f9"
+  },
+  "UI/Converters/MetricsConverters.cs": {
+    "mtime": 1784563974.7637358,
+    "ast_hash": "8d2ff42c0ee8f17762db1770a8ae4730",
+    "semantic_hash": "8d2ff42c0ee8f17762db1770a8ae4730"
+  },
+  "UI/DeviceConfiguratorWindow.xaml": {
+    "mtime": 1784563974.764737,
+    "ast_hash": "629151da4f958606d29620a4c986acfd",
+    "semantic_hash": "629151da4f958606d29620a4c986acfd"
+  },
+  "UI/DeviceConfiguratorWindow.xaml.cs": {
+    "mtime": 1784563974.7667372,
+    "ast_hash": "c3aebe93feac6b66ac37d57e144115a3",
+    "semantic_hash": "c3aebe93feac6b66ac37d57e144115a3"
+  },
+  "UI/GridLengthAnimation.cs": {
+    "mtime": 1784563974.7667372,
+    "ast_hash": "bad9a41fdf6d16191d910358a8477e1e",
+    "semantic_hash": "bad9a41fdf6d16191d910358a8477e1e"
+  },
+  "UI/LightingDeviceManagerWindow.xaml": {
+    "mtime": 1784563974.7689762,
+    "ast_hash": "2bb77577ab41b4b8a4f58f200fa24cdd",
+    "semantic_hash": "2bb77577ab41b4b8a4f58f200fa24cdd"
+  },
+  "UI/LightingDeviceManagerWindow.xaml.cs": {
+    "mtime": 1784563974.7689762,
+    "ast_hash": "5ee5c91c8313af847b45aca8136964dc",
+    "semantic_hash": "5ee5c91c8313af847b45aca8136964dc"
+  },
+  "UI/MainWindow.xaml": {
+    "mtime": 1784563974.7689762,
+    "ast_hash": "770f8b66fc35d4fd8ee5e4365e914184",
+    "semantic_hash": "770f8b66fc35d4fd8ee5e4365e914184"
+  },
+  "UI/MainWindow.xaml.cs": {
+    "mtime": 1784563974.7707334,
+    "ast_hash": "692f1e3ec12e4cb4572727bba2b64c1b",
+    "semantic_hash": "692f1e3ec12e4cb4572727bba2b64c1b"
+  },
+  "UI/Services/BoqExcelExportService.cs": {
+    "mtime": 1784563974.7718687,
+    "ast_hash": "33f8ba3e97b2e496fa0ac148021fc94c",
+    "semantic_hash": "33f8ba3e97b2e496fa0ac148021fc94c"
+  },
+  "UI/Services/DiagramExportService.cs": {
+    "mtime": 1784563974.7728665,
+    "ast_hash": "0805ff2c133648bcf554c527823db2b6",
+    "semantic_hash": "0805ff2c133648bcf554c527823db2b6"
+  },
+  "UI/SettingsWindow.xaml": {
+    "mtime": 1784563974.7728665,
+    "ast_hash": "72eccd25c3f74675219688b2ad8b0e37",
+    "semantic_hash": "72eccd25c3f74675219688b2ad8b0e37"
+  },
+  "UI/SettingsWindow.xaml.cs": {
+    "mtime": 1784563974.773868,
+    "ast_hash": "69e9eba44fc95c93fe46d5452eeec613",
+    "semantic_hash": "69e9eba44fc95c93fe46d5452eeec613"
+  },
+  "UI/SymbolDesignerWindow.xaml": {
+    "mtime": 1784563974.7748668,
+    "ast_hash": "3e78c4ceb21cef27bb07906c3f2aca23",
+    "semantic_hash": "3e78c4ceb21cef27bb07906c3f2aca23"
+  },
+  "UI/SymbolDesignerWindow.xaml.cs": {
+    "mtime": 1784563974.775865,
+    "ast_hash": "33db033db7e6dfe87f8024ba0814519d",
+    "semantic_hash": "33db033db7e6dfe87f8024ba0814519d"
+  },
+  "UI/SymbolMappingWindow.xaml": {
+    "mtime": 1784563974.776865,
+    "ast_hash": "9a49d2ab659ce92184fe342f948ffea1",
+    "semantic_hash": "9a49d2ab659ce92184fe342f948ffea1"
+  },
+  "UI/SymbolMappingWindow.xaml.cs": {
+    "mtime": 1784563974.776865,
+    "ast_hash": "ad6791fe06a4e3eac3f46a635bbdeea2",
+    "semantic_hash": "ad6791fe06a4e3eac3f46a635bbdeea2"
+  },
+  "UI/Themes/DarkTheme.xaml": {
+    "mtime": 1784563974.777865,
+    "ast_hash": "ff588fd867bc6dc39e982b236a698b09",
+    "semantic_hash": "ff588fd867bc6dc39e982b236a698b09"
+  },
+  "UI/Themes/ElementStyles.xaml": {
+    "mtime": 1784563974.7788663,
+    "ast_hash": "c36b2be5bab1a1abe1dc511b3cecb51b",
+    "semantic_hash": "c36b2be5bab1a1abe1dc511b3cecb51b"
+  },
+  "UI/Themes/LightTheme.xaml": {
+    "mtime": 1784563974.7798674,
+    "ast_hash": "a0c468bc069e236ce0d3ed8f4aac60b5",
+    "semantic_hash": "a0c468bc069e236ce0d3ed8f4aac60b5"
+  },
+  "UI/TitleBar.xaml": {
+    "mtime": 1784563974.780867,
+    "ast_hash": "862daea07556d66b89d2745f5470d005",
+    "semantic_hash": "862daea07556d66b89d2745f5470d005"
+  },
+  "UI/TitleBar.xaml.cs": {
+    "mtime": 1784563974.7822912,
+    "ast_hash": "713065b99f363f77d204766a1772044b",
+    "semantic_hash": "713065b99f363f77d204766a1772044b"
+  },
+  "UI/ViewModels/DeviceConfigViewModel.cs": {
+    "mtime": 1784563974.7829142,
+    "ast_hash": "bd9c5f521f71f7d52e93d108888b9d13",
+    "semantic_hash": "bd9c5f521f71f7d52e93d108888b9d13"
+  },
+  "UI/ViewModels/DiagramFeatureService.cs": {
+    "mtime": 1784563974.7829142,
+    "ast_hash": "57d0c472dca879dd2ed5e006f8b31881",
+    "semantic_hash": "57d0c472dca879dd2ed5e006f8b31881"
+  },
+  "UI/ViewModels/DiagramSceneBuilder.cs": {
+    "mtime": 1784563974.7829142,
+    "ast_hash": "1ddb871418c14fb0f510090dff69c1c9",
+    "semantic_hash": "1ddb871418c14fb0f510090dff69c1c9"
+  },
+  "UI/ViewModels/DiagramViewModel.cs": {
+    "mtime": 1784563974.7829142,
+    "ast_hash": "870989e0f84e409939306b8163ceb897",
+    "semantic_hash": "870989e0f84e409939306b8163ceb897"
+  },
+  "UI/ViewModels/InspectorViewModel.cs": {
+    "mtime": 1784563974.787753,
+    "ast_hash": "292856bb1f835bf7adb14ac76e2e59de",
+    "semantic_hash": "292856bb1f835bf7adb14ac76e2e59de"
+  },
+  "UI/ViewModels/LightingDeviceManagerViewModel.cs": {
+    "mtime": 1784563974.7887597,
+    "ast_hash": "cc0d46b2d7521467d35d92c66ad5019b",
+    "semantic_hash": "cc0d46b2d7521467d35d92c66ad5019b"
+  },
+  "UI/ViewModels/MainViewModel.cs": {
+    "mtime": 1784563974.7897584,
+    "ast_hash": "6450fef7aba730991e74478a46901a8a",
+    "semantic_hash": "6450fef7aba730991e74478a46901a8a"
+  },
+  "UI/ViewModels/MetricsPanelViewModel.cs": {
+    "mtime": 1784563974.7907581,
+    "ast_hash": "cff43bc46f66f90716955f8c7773fc6a",
+    "semantic_hash": "cff43bc46f66f90716955f8c7773fc6a"
+  },
+  "UI/ViewModels/RelayCommand.cs": {
+    "mtime": 1784563974.7917583,
+    "ast_hash": "5c113950c001f4c878bab4516c41f1f5",
+    "semantic_hash": "5c113950c001f4c878bab4516c41f1f5"
+  },
+  "UI/ViewModels/SettingsViewModel.cs": {
+    "mtime": 1784563974.7927585,
+    "ast_hash": "f97cfd2296d8e935afa8001d6a931ff1",
+    "semantic_hash": "f97cfd2296d8e935afa8001d6a931ff1"
+  },
+  "UI/ViewModels/SymbolDesignerViewModel.cs": {
+    "mtime": 1784563974.7927585,
+    "ast_hash": "4e6887ced979a721eec85cf33f7d001b",
+    "semantic_hash": "4e6887ced979a721eec85cf33f7d001b"
+  },
+  "UI/ViewModels/SymbolMappingViewModel.cs": {
+    "mtime": 1784563974.7937584,
+    "ast_hash": "9ca46a7a00c70f955b9160ef633fd7b0",
+    "semantic_hash": "9ca46a7a00c70f955b9160ef633fd7b0"
+  },
+  "UI/ViewModels/TopologyViewModel.cs": {
+    "mtime": 1784563974.7947588,
+    "ast_hash": "321e86cd6148275931f0e91eac8f9d32",
+    "semantic_hash": "321e86cd6148275931f0e91eac8f9d32"
+  },
+  "UI/ViewModels/ViewModelBase.cs": {
+    "mtime": 1784563974.7957587,
+    "ast_hash": "783955f810312188a9f71103685c84aa",
+    "semantic_hash": "783955f810312188a9f71103685c84aa"
+  },
+  "UI/WindowResizer.cs": {
+    "mtime": 1784563974.796759,
+    "ast_hash": "0b74c493cc7c8d854da8252ae000baf1",
+    "semantic_hash": "0b74c493cc7c8d854da8252ae000baf1"
+  },
+  ".github/workflows/tests.yml": {
+    "mtime": 1784563974.3196225,
+    "ast_hash": "ac9fae98ef67bfdad00430489760c0a2",
+    "semantic_hash": "ac9fae98ef67bfdad00430489760c0a2"
+  },
+  "ARCHITECTURE.md": {
+    "mtime": 1784563974.3228726,
+    "ast_hash": "39efd632be855d41896ad734cc741abe",
+    "semantic_hash": "39efd632be855d41896ad734cc741abe"
+  },
+  "IMPLEMENTATION_PLAN.md": {
+    "mtime": 1784563974.4468868,
+    "ast_hash": "124c19c7bbf4190a5ffcd934764406cb",
+    "semantic_hash": "124c19c7bbf4190a5ffcd934764406cb"
+  },
+  "MANUAL.md": {
+    "mtime": 1784563974.4478858,
+    "ast_hash": "0a5ce43ef5064a577fc1134f93b5aad7",
+    "semantic_hash": "0a5ce43ef5064a577fc1134f93b5aad7"
+  },
+  "PERFORMANCE_IMPLEMENTATION_PLAN.md": {
+    "mtime": 1784563974.5215993,
+    "ast_hash": "3c3151649bd6df8cb2bbf5e915410461",
+    "semantic_hash": "3c3151649bd6df8cb2bbf5e915410461"
+  },
+  "PERFORMANCE_TEST.md": {
+    "mtime": 1784563974.5215993,
+    "ast_hash": "f3d69d1970442a1c5bbd6d115b75da98",
+    "semantic_hash": "f3d69d1970442a1c5bbd6d115b75da98"
+  },
+  "PulseProposals.md": {
+    "mtime": 1784563974.529243,
+    "ast_hash": "32af26fc8b5368d629e4d1be7e0282bf",
+    "semantic_hash": "32af26fc8b5368d629e4d1be7e0282bf"
+  },
+  "README.md": {
+    "mtime": 1784563974.53025,
+    "ast_hash": "c1732e6787edea8163cf40e2d86d0b90",
+    "semantic_hash": "c1732e6787edea8163cf40e2d86d0b90"
+  },
+  "SMOKE_TEST.md": {
+    "mtime": 1784563974.715479,
+    "ast_hash": "a27065dfd7346fcff4e4d5de0c53cddc",
+    "semantic_hash": "a27065dfd7346fcff4e4d5de0c53cddc"
+  },
+  "UpdateIdea.md": {
+    "mtime": 1784563974.7977576,
+    "ast_hash": "72ee71d89ba40f98beee839849f9d8f5",
+    "semantic_hash": "72ee71d89ba40f98beee839849f9d8f5"
+  }
+}
