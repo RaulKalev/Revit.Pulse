@@ -54,24 +54,11 @@ namespace Pulse.Helpers
             catch { return null; }
         }
 
-        public static void Save(double left, double top, double width, double height,
-            double diagramPanelWidth = 300,
-            bool metricsPanelExpanded = false,
-            double metricsPanelHeight = 150)
+        /// <summary>Save the main window's placement and the state of its panels.</summary>
+        public static void Save(PlacementData data)
         {
             try
             {
-                var data = new PlacementData
-                {
-                    Left                 = left,
-                    Top                  = top,
-                    Width                = width,
-                    Height               = height,
-                    DiagramPanelWidth    = diagramPanelWidth,
-                    MetricsPanelExpanded = metricsPanelExpanded,
-                    MetricsPanelHeight   = metricsPanelHeight,
-                };
-
                 Directory.CreateDirectory(Path.GetDirectoryName(_filePath));
                 File.WriteAllText(_filePath, JsonConvert.SerializeObject(data, Formatting.Indented));
             }
@@ -108,9 +95,11 @@ namespace Pulse.Helpers
             public double Top                  { get; set; }
             public double Width                { get; set; }
             public double Height               { get; set; }
-            public double DiagramPanelWidth    { get; set; } = 300;
-            public bool   MetricsPanelExpanded { get; set; } = false;
-            public double MetricsPanelHeight   { get; set; } = 150;
+            public double DiagramPanelWidth    { get; set; } = 560;
+            public bool   DiagramPanelExpanded { get; set; } = true;
+            public bool   DetailsPanelExpanded { get; set; } = true;
+            public double DetailsPanelHeight   { get; set; } = 300;
+            public string LastPage             { get; set; }
         }
     }
 }

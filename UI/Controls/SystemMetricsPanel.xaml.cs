@@ -1,31 +1,62 @@
-using System;
+using System.Windows;
 using System.Windows.Controls;
 
 namespace Pulse.UI.Controls
 {
+    /// <summary>Which cards a <see cref="SystemMetricsPanel"/> shows.</summary>
+    public enum MetricsPanelMode
+    {
+        /// <summary>Everything, beside the details of the Topology page.</summary>
+        All,
+        /// <summary>Loads, addresses, batteries and cables.</summary>
+        Capacity,
+        /// <summary>Health status and what the system consists of.</summary>
+        Checks,
+    }
+
     /// <summary>
-    /// Collapsible panel that displays system-level metrics (capacity gauges)
-    /// for the currently selected Panel or Loop node.
-    /// Collapsed by default; expands when the user clicks the header.
+    /// System-level metrics of the chosen panel, loop or sub-circuit, or of the whole system.
+    /// Every instance shows the same view model, so a card folded on one page is folded on the others.
     /// </summary>
     public partial class SystemMetricsPanel : UserControl
     {
-        /// <summary>Fired when the panel is expanded or collapsed. Parameter = new expanded state.</summary>
-        public event Action<bool> ExpandedChanged;
+        public static readonly DependencyProperty ContentMarginProperty = DependencyProperty.Register(
+            nameof(ContentMargin), typeof(Thickness), typeof(SystemMetricsPanel),
+            new PropertyMetadata(new Thickness(16, 14, 16, 14)));
+
+        private MetricsPanelMode _mode = MetricsPanelMode.All;
 
         public SystemMetricsPanel()
         {
             InitializeComponent();
-
-            ExpandToggle.Checked   += (s, e) => ExpandedChanged?.Invoke(true);
-            ExpandToggle.Unchecked += (s, e) => ExpandedChanged?.Invoke(false);
         }
 
-        /// <summary>Gets or sets whether the content area is expanded.</summary>
-        public bool IsExpanded
+        /// <summary>Space around the cards, inside the scrolling area.</summary>
+        public Thickness ContentMargin
         {
-            get => ExpandToggle.IsChecked == true;
-            set => ExpandToggle.IsChecked = value;
+            get => (Thickness)GetValue(ContentMarginProperty);
+            set => SetValue(ContentMarginProperty, value);
+        }
+
+        /// <summary>Set once, in XAML: the cards of other modes are taken out.</summary>
+        public MetricsPanelMode Mode
+        {
+            get => _mode;
+            set
+            {
+                _mode = value;
+                if (value == MetricsPanelMode.Capacity)
+                {
+                    Cards.Children.Remove(HealthCard);
+                    Cards.Children.Remove(DistributionCard);
+                }
+                else if (value == MetricsPanelMode.Checks)
+                {
+                    Cards.Children.Remove(CapacityCard);
+                    Cards.Children.Remove(BatteryCard);
+                    Cards.Children.Remove(CablingCard);
+                }
+            }
         }
     }
 }

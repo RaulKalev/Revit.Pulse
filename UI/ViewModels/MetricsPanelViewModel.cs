@@ -15,6 +15,7 @@ using Pulse.Core.Settings;
 using Pulse.Core.SystemModel;
 using Pulse.Modules.FireAlarm;
 using Pulse.Modules.FireAlarm.Metrics;
+using Pulse.Modules.Lighting;
 
 namespace Pulse.UI.ViewModels
 {
@@ -50,6 +51,8 @@ namespace Pulse.UI.ViewModels
         public string       Description { get; }
         public int          Count       { get; }
         public HealthStatus Status      { get; }
+        /// <summary>What the row's icon and colour tell: the status, or that the check could not be made.</summary>
+        public object       Mark        { get; }
         public bool         HasCount    => Count > 0;
         public ICommand     HighlightCommand { get; }
 
@@ -60,6 +63,7 @@ namespace Pulse.UI.ViewModels
             Description = item.Description;
             Count       = item.Count;
             Status      = item.Status;
+            Mark        = item.IsSkipped ? (object)Severity.Info : item.Status;
 
             var ids = item.AffectedElementIds;
             HighlightCommand = new RelayCommand(
@@ -130,14 +134,14 @@ namespace Pulse.UI.ViewModels
             private set => SetField(ref _hasSelection, value);
         }
 
-        private string _contextTitle = "No Selection";
+        private string _contextTitle = "Whole system";
         public string ContextTitle
         {
             get => _contextTitle;
             private set => SetField(ref _contextTitle, value);
         }
 
-        private string _contextSubtitle = "Select a panel or loop";
+        private string _contextSubtitle = "No data yet";
         public string ContextSubtitle
         {
             get => _contextSubtitle;
@@ -151,7 +155,8 @@ namespace Pulse.UI.ViewModels
             private set => SetField(ref _overallStatus, value);
         }
 
-        private string _overallStatusLabel = "OK";
+        private string _overallStatusLabel = string.Empty;
+        /// <summary>Empty while there is no data to judge.</summary>
         public string OverallStatusLabel
         {
             get => _overallStatusLabel;
@@ -263,7 +268,7 @@ namespace Pulse.UI.ViewModels
 
         /// <summary>Header label for the capacity section — context-sensitive.</summary>
         public string CapacitySectionTitle
-            => ShowSubCircuitMetrics ? "CIRCUIT METRICS" : "CAPACITY";
+            => ShowSubCircuitMetrics ? "Circuit metrics" : "Capacity";
 
         // True when ScMaMax > 0 so the Normal Load / Alarm Load arc gauges should render.
         // When false (output current max unknown) the gauge columns collapse and the text
@@ -547,7 +552,7 @@ namespace Pulse.UI.ViewModels
 
         /// <summary>
         /// Called by MainViewModel whenever a topology node is selected.
-        /// Pass <c>null</c> for node to clear the panel.
+        /// Pass <c>null</c> for node to show the whole system.
         /// </summary>
         public void LoadNode(
             Node node,
@@ -562,14 +567,6 @@ namespace Pulse.UI.ViewModels
             _lastDeviceStore = deviceStore  ?? new DeviceConfigStore();
             _lastConfigurationSnapshot = configurationSnapshot;
             _analysis = data?.Analysis;
-
-            if (node == null || data == null)
-            {
-                _selectedPanel = null;
-                _selectedLoop  = null;
-                ClearMetrics();
-                return;
-            }
 
             ResolveSelectionFromAnalysis(node);
 
@@ -683,9 +680,15 @@ namespace Pulse.UI.ViewModels
 
         private void RebuildCore()
         {
-            if (_lastData == null || _selectedNode == null)
+            if (_lastData == null)
             {
                 ClearMetrics();
+                return;
+            }
+
+            if (_selectedNode == null)
+            {
+                BuildWholeSystem();
                 return;
             }
 
@@ -724,14 +727,51 @@ namespace Pulse.UI.ViewModels
                 MaUsed = MaUsed, MaMax = MaMax
             } : null;
 
-            OverallStatus = SystemMetricsCalculator.ComputeOverallStatus(issues, capMetrics);
-            switch (OverallStatus)
+            ShowOverallStatus(SystemMetricsCalculator.ComputeOverallStatus(issues, capMetrics));
+        }
+
+        private void ShowOverallStatus(HealthStatus status)
+        {
+            OverallStatus = status;
+            switch (status)
             {
                 case HealthStatus.Error:   OverallStatusLabel = "Issues";   break;
                 case HealthStatus.Warning: OverallStatusLabel = "Warnings"; break;
                 default:                   OverallStatusLabel = "OK";        break;
             }
         }
+
+        // ── Whole system ──────────────────────────────────────────────────────
+
+        /// <summary>
+        /// Nothing is selected: the checks and the distribution are about the whole system. Capacity, cabling and batteries
+        /// belong to a panel, loop or circuit and stay empty.
+        /// </summary>
+        private void BuildWholeSystem()
+        {
+            ClearMetrics();
+
+            var fireAlarm = _lastData.GetPayload<FireAlarmPayload>();
+            var lighting  = _lastData.GetPayload<LightingPayload>();
+            ContextSubtitle = lighting != null
+                ? $"{Counted(lighting.Controllers.Count, "controller")}  \u00b7  {Counted(lighting.Lines.Count, "line")}  \u00b7  {Counted(lighting.Devices.Count, "device")}"
+                : $"{Counted(fireAlarm?.Panels.Count ?? 0, "panel")}  \u00b7  {Counted(fireAlarm?.Loops.Count ?? 0, "loop")}  \u00b7  {Counted(fireAlarm?.Devices.Count ?? 0, "device")}";
+
+            BuildHealth();
+            BuildDistribution();
+
+            // Every finding counts, also those of rules that have no row of their own
+            HealthStatus status = SystemMetricsCalculator.ComputeOverallStatus(
+                HealthIssues.Select(r => new HealthIssueItem { Status = r.Status, Count = r.Count }));
+            if (_lastData.ErrorCount > 0)
+                status = HealthStatus.Error;
+            else if (_lastData.WarningCount > 0 && status == HealthStatus.Ok)
+                status = HealthStatus.Warning;
+            ShowOverallStatus(status);
+        }
+
+        private static string Counted(int count, string noun)
+            => count == 1 ? $"1 {noun}" : $"{count} {noun}s";
 
         // ── Header ────────────────────────────────────────────────────────────
 
@@ -1222,6 +1262,7 @@ namespace Pulse.UI.ViewModels
                     : _selectedPanel != null
                         ? _selectedPanel.Loops.SelectMany(loop => loop.Devices)
                         : _lastData?.GetPayload<FireAlarmPayload>()?.Devices
+                            ?? _lastData?.GetPayload<LightingPayload>()?.Devices
                             ?? new List<AddressableDevice>();
                 groups = SystemMetricsCalculator.ComputeDistribution(devices);
             }
@@ -1392,10 +1433,10 @@ namespace Pulse.UI.ViewModels
         private void ClearMetrics()
         {
             HasSelection    = false;
-            ContextTitle    = "No Selection";
-            ContextSubtitle = "Select a panel or loop";
+            ContextTitle    = "Whole system";
+            ContextSubtitle = "No data yet";
             OverallStatus   = HealthStatus.Ok;
-            OverallStatusLabel = "OK";
+            OverallStatusLabel = string.Empty;
             ShowGauges            = false;
             ShowSubCircuitMetrics  = false;
             MaNormal               = 0;
@@ -1625,333 +1666,6 @@ namespace Pulse.UI.ViewModels
                 win.ShowDialog();
                 onClosed?.Invoke(win.DontShowAgain);
             });
-        }
-    }
-
-    // ──────────────────────────────────────────────────────────────────────────
-    // Plugin-themed code-only dialog for AI prompt guidance
-    // ──────────────────────────────────────────────────────────────────────────
-
-    /// <summary>
-    /// WPF popup shown after "Run System Check" copies the AI prompt to the
-    /// clipboard.  Styled to match the Pulse dark theme — borderless, rounded,
-    /// transparent chrome, custom title bar.
-    /// </summary>
-    internal sealed class AiPromptInfoWindow : Window
-    {
-        // ── theme palette ────────────────────────────────────────────────────
-        private static readonly System.Windows.Media.Color ColPrimaryBg   = System.Windows.Media.Color.FromRgb(0x1F, 0x1F, 0x1F);
-        private static readonly System.Windows.Media.Color ColSecondaryBg = System.Windows.Media.Color.FromRgb(0x29, 0x29, 0x29);
-        private static readonly System.Windows.Media.Color ColBorder      = System.Windows.Media.Color.FromRgb(0x44, 0x44, 0x44);
-        private static readonly System.Windows.Media.Color ColForeground  = System.Windows.Media.Color.FromRgb(0xEE, 0xEE, 0xEE);
-        private static readonly System.Windows.Media.Color ColSubtle      = System.Windows.Media.Color.FromRgb(0x80, 0x80, 0x80);
-        private static readonly System.Windows.Media.Color ColAccent      = System.Windows.Media.Color.FromRgb(0x00, 0x78, 0xD7);
-        private static readonly System.Windows.Media.Color ColHighlight   = System.Windows.Media.Color.FromRgb(0x50, 0x50, 0x50);
-        private static readonly System.Windows.Media.Color ColBulletBg    = System.Windows.Media.Color.FromRgb(0x23, 0x23, 0x23);
-
-        private static System.Windows.Media.SolidColorBrush Brush(System.Windows.Media.Color c) =>
-            new System.Windows.Media.SolidColorBrush(c);
-
-        // ── public surface ───────────────────────────────────────────────────
-        public bool DontShowAgain => _suppressToggle?.IsChecked == true;
-        private System.Windows.Controls.Primitives.ToggleButton _suppressToggle;
-
-        public AiPromptInfoWindow()
-        {
-            // ── chrome ───────────────────────────────────────────────────────
-            Title                 = "AI Review Prompt Copied";
-            Width                 = 400;
-            SizeToContent         = SizeToContent.Height;
-            ResizeMode            = ResizeMode.NoResize;
-            WindowStyle           = WindowStyle.None;
-            AllowsTransparency    = true;
-            Background            = System.Windows.Media.Brushes.Transparent;
-            WindowStartupLocation = WindowStartupLocation.CenterScreen;
-
-            // ── drop shadow ──────────────────────────────────────────────────
-            var shadow = new System.Windows.Media.Effects.DropShadowEffect
-            {
-                Color       = System.Windows.Media.Colors.Black,
-                BlurRadius  = 20,
-                ShadowDepth = 0,
-                Opacity     = 0.65,
-            };
-
-            // ── outer card border ────────────────────────────────────────────
-            var card = new System.Windows.Controls.Border
-            {
-                Background      = Brush(ColSecondaryBg),
-                BorderBrush     = Brush(ColBorder),
-                BorderThickness = new Thickness(1),
-                CornerRadius    = new CornerRadius(9),
-                Margin          = new Thickness(12),
-                Effect          = shadow,
-            };
-
-            var root = new System.Windows.Controls.StackPanel();
-            card.Child = root;
-
-            // ── title bar — matches TitleBar.xaml (Height=30, CornerRadius=9,9,0,0) ──
-            var titleBar = new System.Windows.Controls.Border
-            {
-                Background   = Brush(ColPrimaryBg),
-                CornerRadius = new CornerRadius(9, 9, 0, 0),
-                Height       = 30,
-            };
-            // Drag-to-move on the title bar only
-            titleBar.MouseLeftButtonDown += (s, e) => DragMove();
-
-            var titleDock = new System.Windows.Controls.DockPanel
-            {
-                VerticalAlignment = VerticalAlignment.Center,
-                Background        = System.Windows.Media.Brushes.Transparent,
-                Margin            = new Thickness(10, 0, 0, 0),
-            };
-
-            // Close button — Width=35, Height=19, CloseCircleOutline icon, red on hover
-            var closeIcon = new MaterialDesignThemes.Wpf.PackIcon
-            {
-                Kind              = MaterialDesignThemes.Wpf.PackIconKind.CloseCircleOutline,
-                Width             = 20,
-                Height            = 20,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment   = VerticalAlignment.Center,
-                Foreground        = Brush(ColSubtle),
-            };
-            var closeBtn = new System.Windows.Controls.Button
-            {
-                Width           = 35,
-                Height          = 19,
-                Background      = System.Windows.Media.Brushes.Transparent,
-                BorderThickness = new Thickness(0),
-                Cursor          = System.Windows.Input.Cursors.Hand,
-                Content         = closeIcon,
-            };
-            // Inline template so the button background stays transparent
-            var closeBdFactory = new System.Windows.FrameworkElementFactory(typeof(System.Windows.Controls.Border));
-            closeBdFactory.SetValue(System.Windows.Controls.Border.BackgroundProperty, System.Windows.Media.Brushes.Transparent);
-            var closeCpFactory = new System.Windows.FrameworkElementFactory(typeof(System.Windows.Controls.ContentPresenter));
-            closeCpFactory.SetValue(System.Windows.FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
-            closeCpFactory.SetValue(System.Windows.FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-            closeBdFactory.AppendChild(closeCpFactory);
-            closeBtn.Template = new System.Windows.Controls.ControlTemplate(typeof(System.Windows.Controls.Button)) { VisualTree = closeBdFactory };
-            closeBtn.MouseEnter  += (s, e) => closeIcon.Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xDC, 0x6B, 0x6B));
-            closeBtn.MouseLeave  += (s, e) => closeIcon.Foreground = Brush(ColSubtle);
-            closeBtn.PreviewMouseLeftButtonDown += (s, e) => closeIcon.Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xB4, 0x2C, 0x2C));
-            closeBtn.Click       += (s, e) => Close();
-            System.Windows.Controls.DockPanel.SetDock(closeBtn, System.Windows.Controls.Dock.Right);
-
-            var titleText = new System.Windows.Controls.TextBlock
-            {
-                Text              = "AI Review Prompt",
-                FontSize          = 14,
-                FontWeight        = FontWeights.Bold,
-                Foreground        = Brush(ColForeground),
-                VerticalAlignment = VerticalAlignment.Center,
-            };
-            System.Windows.Controls.DockPanel.SetDock(titleText, System.Windows.Controls.Dock.Left);
-
-            titleDock.Children.Add(closeBtn);
-            titleDock.Children.Add(titleText);
-            titleBar.Child = titleDock;
-            root.Children.Add(titleBar);
-
-            // ── body ─────────────────────────────────────────────────────────
-            var body = new System.Windows.Controls.StackPanel
-            {
-                Margin = new Thickness(18, 16, 18, 18),
-            };
-
-            // Icon + headline row
-            var headRow = new System.Windows.Controls.StackPanel
-            {
-                Orientation = System.Windows.Controls.Orientation.Horizontal,
-                Margin      = new Thickness(0, 0, 0, 10),
-            };
-            var clipIcon = new MaterialDesignThemes.Wpf.PackIcon
-            {
-                Kind              = MaterialDesignThemes.Wpf.PackIconKind.ContentPaste,
-                Width             = 22,
-                Height            = 22,
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin            = new Thickness(0, 0, 10, 0),
-                Foreground        = Brush(ColAccent),
-            };
-            var headline = new System.Windows.Controls.TextBlock
-            {
-                Text              = "Prompt copied to clipboard!",
-                FontSize          = 13,
-                FontWeight        = FontWeights.SemiBold,
-                Foreground        = Brush(ColForeground),
-                VerticalAlignment = VerticalAlignment.Center,
-                TextWrapping      = TextWrapping.Wrap,
-            };
-            headRow.Children.Add(clipIcon);
-            headRow.Children.Add(headline);
-            body.Children.Add(headRow);
-
-            // Sub-description
-            body.Children.Add(new System.Windows.Controls.TextBlock
-            {
-                Text         = "Paste it into your AI assistant and ask for a review:",
-                FontSize     = 11,
-                Foreground   = Brush(ColSubtle),
-                Margin       = new Thickness(0, 0, 0, 8),
-                TextWrapping = TextWrapping.Wrap,
-            });
-
-            // Bullet card
-            var bulletCard = new System.Windows.Controls.Border
-            {
-                Background      = Brush(ColBulletBg),
-                BorderBrush     = Brush(ColBorder),
-                BorderThickness = new Thickness(1),
-                CornerRadius    = new CornerRadius(5),
-                Padding         = new Thickness(12, 8, 12, 8),
-                Margin          = new Thickness(0, 0, 0, 14),
-            };
-            var bullets = new System.Windows.Controls.StackPanel();
-            string[] bulletItems = new[]
-            {
-                "Compliance review  ·  NFPA 72 / EN 54",
-                "Capacity optimisation suggestions",
-                "Loop balance recommendations",
-                "Device placement feedback",
-            };
-            foreach (var item in bulletItems)
-            {
-                var row = new System.Windows.Controls.StackPanel
-                {
-                    Orientation = System.Windows.Controls.Orientation.Horizontal,
-                    Margin      = new Thickness(0, 2, 0, 2),
-                };
-                row.Children.Add(new System.Windows.Controls.TextBlock
-                {
-                    Text              = "›",
-                    FontSize          = 11,
-                    Foreground        = Brush(ColAccent),
-                    Margin            = new Thickness(0, 0, 7, 0),
-                    VerticalAlignment = VerticalAlignment.Center,
-                });
-                row.Children.Add(new System.Windows.Controls.TextBlock
-                {
-                    Text              = item,
-                    FontSize          = 11,
-                    Foreground        = Brush(ColForeground),
-                    VerticalAlignment = VerticalAlignment.Center,
-                });
-                bullets.Children.Add(row);
-            }
-            bulletCard.Child = bullets;
-            body.Children.Add(bulletCard);
-
-            // Separator
-            body.Children.Add(new System.Windows.Controls.Border
-            {
-                Height     = 1,
-                Background = Brush(ColBorder),
-                Margin     = new Thickness(0, 0, 0, 12),
-            });
-
-            // ── footer: suppress toggle + OK button ──────────────────────────
-            var footRow = new System.Windows.Controls.Grid();
-            footRow.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            footRow.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = GridLength.Auto });
-
-            // Suppress toggle — icon swaps CheckboxBlankOutline ↔ CheckboxMarked
-            var suppressIcon = new MaterialDesignThemes.Wpf.PackIcon
-            {
-                Kind              = MaterialDesignThemes.Wpf.PackIconKind.CheckboxBlankOutline,
-                Width             = 15,
-                Height            = 15,
-                Margin            = new Thickness(0, 0, 6, 0),
-                VerticalAlignment = VerticalAlignment.Center,
-                Foreground        = Brush(ColSubtle),
-            };
-            var suppressLabel = new System.Windows.Controls.TextBlock
-            {
-                Text              = "Don't show this again",
-                FontSize          = 10,
-                Foreground        = Brush(ColSubtle),
-                VerticalAlignment = VerticalAlignment.Center,
-            };
-            var suppressContent = new System.Windows.Controls.StackPanel
-            {
-                Orientation = System.Windows.Controls.Orientation.Horizontal,
-            };
-            suppressContent.Children.Add(suppressIcon);
-            suppressContent.Children.Add(suppressLabel);
-
-            _suppressToggle = new System.Windows.Controls.Primitives.ToggleButton
-            {
-                Content         = suppressContent,
-                Background      = System.Windows.Media.Brushes.Transparent,
-                BorderThickness = new Thickness(0),
-                Cursor          = System.Windows.Input.Cursors.Hand,
-                VerticalAlignment = VerticalAlignment.Center,
-                Padding         = new Thickness(0),
-            };
-            // Flat transparent template
-            var togBdFactory = new System.Windows.FrameworkElementFactory(typeof(System.Windows.Controls.Border));
-            togBdFactory.SetValue(System.Windows.Controls.Border.BackgroundProperty, System.Windows.Media.Brushes.Transparent);
-            var togCpFactory = new System.Windows.FrameworkElementFactory(typeof(System.Windows.Controls.ContentPresenter));
-            togCpFactory.SetValue(System.Windows.FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Left);
-            togCpFactory.SetValue(System.Windows.FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-            togBdFactory.AppendChild(togCpFactory);
-            _suppressToggle.Template = new System.Windows.Controls.ControlTemplate(typeof(System.Windows.Controls.Primitives.ToggleButton)) { VisualTree = togBdFactory };
-            _suppressToggle.Checked   += (s, e) =>
-            {
-                suppressIcon.Kind      = MaterialDesignThemes.Wpf.PackIconKind.CheckboxMarked;
-                suppressIcon.Foreground = Brush(ColAccent);
-                suppressLabel.Foreground = Brush(ColForeground);
-            };
-            _suppressToggle.Unchecked += (s, e) =>
-            {
-                suppressIcon.Kind      = MaterialDesignThemes.Wpf.PackIconKind.CheckboxBlankOutline;
-                suppressIcon.Foreground = Brush(ColSubtle);
-                suppressLabel.Foreground = Brush(ColSubtle);
-            };
-            System.Windows.Controls.Grid.SetColumn(_suppressToggle, 0);
-
-            // "Got it" button — matches PulsePrimaryButtonStyle (blue, CornerRadius=5, highlight on hover)
-            var okBdFactory = new System.Windows.FrameworkElementFactory(typeof(System.Windows.Controls.Border));
-            okBdFactory.Name = "OkBd";
-            okBdFactory.SetValue(System.Windows.Controls.Border.BackgroundProperty, Brush(ColAccent));
-            okBdFactory.SetValue(System.Windows.Controls.Border.CornerRadiusProperty, new CornerRadius(5));
-            okBdFactory.SetValue(System.Windows.Controls.Border.PaddingProperty, new Thickness(12, 6, 12, 6));
-            var okCpFactory = new System.Windows.FrameworkElementFactory(typeof(System.Windows.Controls.ContentPresenter));
-            okCpFactory.SetValue(System.Windows.FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
-            okCpFactory.SetValue(System.Windows.FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-            okBdFactory.AppendChild(okCpFactory);
-            var okTemplate = new System.Windows.Controls.ControlTemplate(typeof(System.Windows.Controls.Button));
-            okTemplate.VisualTree = okBdFactory;
-            var okHoverTrigger = new System.Windows.Trigger
-            {
-                Property = System.Windows.UIElement.IsMouseOverProperty,
-                Value    = true,
-            };
-            var okHoverSetter = new System.Windows.Setter(System.Windows.Controls.Border.BackgroundProperty, Brush(ColHighlight));
-            okHoverSetter.TargetName = "OkBd";
-            okHoverTrigger.Setters.Add(okHoverSetter);
-            okTemplate.Triggers.Add(okHoverTrigger);
-
-            var okBtn = new System.Windows.Controls.Button
-            {
-                Content   = "Got it",
-                FontSize  = 11,
-                Foreground = System.Windows.Media.Brushes.White,
-                Cursor     = System.Windows.Input.Cursors.Hand,
-                Template   = okTemplate,
-            };
-            okBtn.Click += (s, e) => Close();
-            System.Windows.Controls.Grid.SetColumn(okBtn, 1);
-
-            footRow.Children.Add(_suppressToggle);
-            footRow.Children.Add(okBtn);
-            body.Children.Add(footRow);
-
-            root.Children.Add(body);
-            Content = card;
         }
     }
 }

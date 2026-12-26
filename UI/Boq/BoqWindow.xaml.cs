@@ -21,16 +21,14 @@ namespace Pulse.UI.Boq
     public partial class BoqWindow : Window
     {
         private readonly BoqWindowViewModel _vm;
-        private readonly WindowResizer _resizer;
 
         public BoqWindow(BoqWindowViewModel viewModel)
         {
             InitializeComponent();
+            DialogFrame.Apply(this, canMinimize: true);
 
             _vm = viewModel ?? throw new ArgumentNullException(nameof(viewModel));
             DataContext = _vm;
-
-            _resizer = new WindowResizer(this);
 
             // Re-build DataGrid columns whenever the ViewModel says the layout changed.
             _vm.ColumnsChanged += (_, __) => RebuildColumns();
@@ -54,13 +52,13 @@ namespace Pulse.UI.Boq
             {
                 Left   = p.Left;
                 Top    = p.Top;
-                Width  = Math.Max(p.Width,  600);
-                Height = Math.Max(p.Height, 400);
+                Width  = Math.Max(p.Width,  MinWidth);
+                Height = Math.Max(p.Height, MinHeight);
             }
             else
             {
-                Width  = 900;
-                Height = 600;
+                Width  = 1100;
+                Height = 640;
                 WindowStartupLocation = WindowStartupLocation.CenterScreen;
             }
 
@@ -70,8 +68,9 @@ namespace Pulse.UI.Boq
 
         private void OnClosing(object sender, System.ComponentModel.CancelEventArgs e)
         {
-            // Persist position + size.
-            WindowPlacementService.Save(Left, Top, Width, Height, PlacementFile);
+            // Persist position + size (of the normal window, also when it is closed maximized).
+            Rect bounds = WindowState == WindowState.Normal ? new Rect(Left, Top, Width, Height) : RestoreBounds;
+            WindowPlacementService.Save(bounds.Left, bounds.Top, bounds.Width, bounds.Height, PlacementFile);
 
             // Auto-save settings on window close.
             _vm.SaveSettingsCommand?.Execute(null);
@@ -143,27 +142,18 @@ namespace Pulse.UI.Boq
                 TheDataGrid.Columns.Add(column);
             }
         }
-        // ── Resize grip handlers ─────────────────────────────────────────────
 
-        private void ResizeLeft_MouseDown(object sender, MouseButtonEventArgs e)
-            => _resizer.StartResizing(e, ResizeDirection.Left);
+        // ── Rules ─────────────────────────────────────────────────────────────
 
-        private void ResizeRight_MouseDown(object sender, MouseButtonEventArgs e)
-            => _resizer.StartResizing(e, ResizeDirection.Right);
-
-        private void ResizeBottom_MouseDown(object sender, MouseButtonEventArgs e)
-            => _resizer.StartResizing(e, ResizeDirection.Bottom);
-
-        private void ResizeBottomLeft_MouseDown(object sender, MouseButtonEventArgs e)
-            => _resizer.StartResizing(e, ResizeDirection.BottomLeft);
-
-        private void ResizeBottomRight_MouseDown(object sender, MouseButtonEventArgs e)
-            => _resizer.StartResizing(e, ResizeDirection.BottomRight);
-
-        private void Window_MouseMove(object sender, MouseEventArgs e)
-            => _resizer.ResizeWindow(e);
-
-        private void Window_MouseUp(object sender, MouseButtonEventArgs e)
-            => _resizer.StopResizing();
+        /// <summary>
+        /// A rule's own field takes the click, so the list would not select the rule. Select it here, or "Remove" has
+        /// nothing to work on.
+        /// </summary>
+        private void RuleList_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+        {
+            if (e.OriginalSource is DependencyObject source &&
+                ItemsControl.ContainerFromElement((ListBox)sender, source) is ListBoxItem row)
+                row.IsSelected = true;
+        }
     }
 }

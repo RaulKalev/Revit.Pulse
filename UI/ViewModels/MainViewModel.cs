@@ -160,6 +160,14 @@ namespace Pulse.UI.ViewModels
             set => SetField(ref _moduleIconKind, value);
         }
 
+        private bool _isLightingModule;
+        /// <summary>True for the Lighting module, whose DALI devices have a window of their own.</summary>
+        public bool IsLightingModule
+        {
+            get => _isLightingModule;
+            private set => SetField(ref _isLightingModule, value);
+        }
+
         private static PackIconKind IconForModule(string moduleId) =>
             string.Equals(moduleId, "Lighting", StringComparison.OrdinalIgnoreCase)
                 ? PackIconKind.LightbulbOn
@@ -214,6 +222,8 @@ namespace Pulse.UI.ViewModels
 
             ActiveModuleName = _appController.ActiveModule.DisplayName;
             ModuleIconKind = IconForModule(_appController.ActiveModule.ModuleId);
+            IsLightingModule = string.Equals(
+                _appController.ActiveModule.ModuleId, "Lighting", StringComparison.OrdinalIgnoreCase);
 
             _refreshPipeline = new RefreshPipeline(uiApp);
             _selectionFacade = new SelectionHighlightFacade();
@@ -391,6 +401,8 @@ namespace Pulse.UI.ViewModels
 
             ActiveModuleName = _appController.ActiveModule.DisplayName;
             ModuleIconKind = IconForModule(_appController.ActiveModule.ModuleId);
+            IsLightingModule = string.Equals(
+                _appController.ActiveModule.ModuleId, "Lighting", StringComparison.OrdinalIgnoreCase);
             LoadInitialSettings(_uiApp.ActiveUIDocument?.Document);
             RequestRefresh(RefreshReason.SettingsChanged);
         }

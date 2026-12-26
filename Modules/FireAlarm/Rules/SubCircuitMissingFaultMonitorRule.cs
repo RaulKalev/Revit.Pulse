@@ -50,9 +50,9 @@ namespace Pulse.Modules.FireAlarm.Rules
             {
                 string hint = rolesAssigned
                     ? "No device type has the 'PSU Fault Monitor' role. Assign the role in the " +
-                      "Symbol Mapping window to the input module that monitors each PSU/NAC circuit."
+                      "Symbols window to the input module that monitors each PSU/NAC circuit."
                     : "No device with a PSU/fault monitoring role could be detected (keyword match). " +
-                      "Assign device roles in the Symbol Mapping window for reliable checking.";
+                      "Assign device roles in the Symbols window for reliable checking.";
 
                 results.Add(new RuleResult(
                     Name,

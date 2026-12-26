@@ -6,10 +6,10 @@ namespace Pulse.UI.Controls
 {
     public partial class GaugeControl : System.Windows.Controls.UserControl
     {
-        // Arc center and radius (to stroke centerline). StrokeThickness=12 in XAML.
+        // Arc center and radius (to stroke centerline). StrokeThickness=9 in XAML.
         private const double Cx = 70;
-        private const double Cy = 82;
-        private const double R  = 52;
+        private const double Cy = 64;
+        private const double R  = 56;
 
         public static readonly DependencyProperty ValueProperty =
             DependencyProperty.Register(nameof(Value), typeof(double), typeof(GaugeControl),
@@ -106,11 +106,10 @@ namespace Pulse.UI.Controls
 
         private void UpdateColor(double ratio)
         {
-            Color c;
-            if (ratio < 0.70)      c = Color.FromRgb(0x4C, 0xAF, 0x50); // green
-            else if (ratio < 0.90) c = Color.FromRgb(0xFF, 0xC1, 0x07); // amber
-            else                   c = Color.FromRgb(0xF4, 0x43, 0x36); // red
-            ValueArcPath.Stroke = new SolidColorBrush(c);
+            string key = ratio < 0.70 ? "Status.Ok"
+                       : ratio < 0.90 ? "Status.Warning"
+                       : "Status.Error";
+            ValueArcPath.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, key);
         }
 
         private void UpdateTexts(double ratio)

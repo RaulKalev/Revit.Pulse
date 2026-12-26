@@ -2,255 +2,665 @@
     x:Class="Pulse.UI.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-    xmlns:ui="clr-namespace:Pulse.UI"
     xmlns:controls="clr-namespace:Pulse.UI.Controls"
-    xmlns:converters="clr-namespace:Pulse.UI.Converters"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:ui="clr-namespace:Pulse.UI"
+    x:Name="Root"
     Title="Pulse"
-    Width="1200"
-    Height="650"
+    Width="1380"
+    Height="820"
     MinWidth="1060"
-    MinHeight="500"
-    AllowsTransparency="True"
-    Background="Transparent"
-    WindowStyle="None"
-    MouseMove="Window_MouseMove"
-    MouseUp="Window_MouseUp"
+    MinHeight="600"
+    Background="{DynamicResource Window.Background}"
+    TextOptions.TextFormattingMode="Display"
+    UseLayoutRounding="True"
     mc:Ignorable="d">
+    <!--
+        Same design language as LightCalcs: sidebar navigation, a title area with the page name, grouped cards,
+        one primary action per page, and a status line under the content. Standard Windows frame behaviour
+        (Snap, Win+arrows, native resize borders, DWM shadow, Windows 11 corners) with the caption drawn here.
+    -->
+    <WindowChrome.WindowChrome>
+        <WindowChrome
+            CaptionHeight="52"
+            CornerRadius="0"
+            GlassFrameThickness="0,0,0,1"
+            NonClientFrameEdges="None"
+            ResizeBorderThickness="6"
+            UseAeroCaptionButtons="False" />
+    </WindowChrome.WindowChrome>
 
     <Window.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
-                <!-- Default dark theme brushes (overridden at runtime by theme switch) -->
-                <ResourceDictionary>
-                    <SolidColorBrush x:Key="PrimaryBackgroundBrush" Color="#FF1F1F1F" />
-                    <SolidColorBrush x:Key="SecondaryBackgroundBrush" Color="#FF292929" />
-                    <SolidColorBrush x:Key="BorderBrush" Color="#FF444444" />
-                    <SolidColorBrush x:Key="ForegroundBrush" Color="#EEEEEE" />
-                </ResourceDictionary>
-                <ResourceDictionary Source="pack://application:,,,/MaterialDesignThemes.Wpf;component/Themes/MaterialDesignTheme.Dark.xaml" />
-                <ResourceDictionary Source="pack://application:,,,/Pulse;component/UI/Themes/ElementStyles.xaml" />
+                <!--  The palette is replaced at runtime by ThemeManager; styles use DynamicResource  -->
+                <ResourceDictionary Source="pack://application:,,,/Pulse;component/UI/Themes/DarkTheme.xaml" />
+                <ResourceDictionary Source="pack://application:,,,/Pulse;component/UI/Themes/PulseStyles.xaml" />
             </ResourceDictionary.MergedDictionaries>
 
-            <converters:InverseBooleanConverter x:Key="InverseBooleanConverter"/>
-            <converters:CountToVisibilityConverter x:Key="CountToVisibility"/>
-            <converters:NullToVisibilityConverter x:Key="NullToVisibility"/>
-            <converters:SeverityToBrushConverter x:Key="SeverityToBrush"/>
-            <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+            <!--  Sidebar label: hidden in compact (icon-only) mode  -->
+            <Style x:Key="SidebarLabel" TargetType="{x:Type TextBlock}">
+                <Setter Property="Margin" Value="10,0,0,0" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsCompact, ElementName=Root}" Value="True">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+            <Style
+                x:Key="SidebarGroup"
+                BasedOn="{StaticResource SidebarLabel}"
+                TargetType="{x:Type TextBlock}">
+                <Setter Property="Margin" Value="20,16,0,6" />
+                <Setter Property="FontSize" Value="{StaticResource FontSize.Caption}" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Foreground" Value="{DynamicResource Text.Tertiary}" />
+            </Style>
+            <!--  Stands for the group title in the icon-only sidebar  -->
+            <Style x:Key="SidebarGroupLine" TargetType="{x:Type Rectangle}">
+                <Setter Property="Height" Value="1" />
+                <Setter Property="Margin" Value="16,10" />
+                <Setter Property="Fill" Value="{DynamicResource Separator}" />
+                <Setter Property="Visibility" Value="Collapsed" />
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsCompact, ElementName=Root}" Value="True">
+                        <Setter Property="Visibility" Value="Visible" />
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+            <!--  Holds a sidebar badge; the icon-only sidebar has no room for it  -->
+            <Style x:Key="SidebarBadgeHost" TargetType="{x:Type Grid}">
+                <Setter Property="Margin" Value="6,0,0,0" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsCompact, ElementName=Root}" Value="True">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
         </ResourceDictionary>
     </Window.Resources>
 
-    <Grid Background="Transparent" ClipToBounds="True">
-        <!-- Outer Border with Opacity and Blur (same as original ProSchedules) -->
+    <Grid
+        x:Name="RootGrid"
+        Background="{DynamicResource Window.Background}"
+        TextElement.FontFamily="{StaticResource Font.Text}"
+        TextElement.FontSize="{StaticResource FontSize.Body}"
+        TextElement.Foreground="{DynamicResource Text.Primary}">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition x:Name="SidebarColumn" Width="212" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <!--  ============ Sidebar ============  -->
         <Border
-            BorderBrush="{DynamicResource BorderBrush}"
-            BorderThickness="2"
-            ClipToBounds="True"
-            CornerRadius="10"
-            Opacity="0.7"
-            SnapsToDevicePixels="True">
-            <Border.Effect>
-                <BlurEffect KernelType="Gaussian" Radius="2" />
-            </Border.Effect>
+            x:Name="SidebarBorder"
+            Background="{DynamicResource Sidebar.Material}"
+            BorderBrush="{DynamicResource Sidebar.Edge}"
+            BorderThickness="0,0,1,0">
+            <DockPanel>
+                <!--  App identity (part of the draggable caption)  -->
+                <StackPanel
+                    Height="52"
+                    Margin="18,0,12,0"
+                    DockPanel.Dock="Top"
+                    Orientation="Horizontal">
+                    <Border
+                        Width="26"
+                        Height="26"
+                        VerticalAlignment="Center"
+                        Background="{DynamicResource Accent}"
+                        CornerRadius="7">
+                        <materialDesign:PackIcon
+                            Width="16"
+                            Height="16"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Foreground="{DynamicResource Text.OnAccent}"
+                            Kind="{Binding ModuleIconKind}" />
+                    </Border>
+                    <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                        <TextBlock
+                            FontWeight="SemiBold"
+                            Style="{StaticResource SidebarLabel}"
+                            Text="Pulse" />
+                        <TextBlock
+                            MaxWidth="140"
+                            FontSize="{StaticResource FontSize.Caption}"
+                            Foreground="{DynamicResource Text.Tertiary}"
+                            Style="{StaticResource SidebarLabel}"
+                            Text="{Binding ActiveModuleName}" />
+                    </StackPanel>
+                </StackPanel>
+
+                <!--  Footer: dark or light, for every Pulse window  -->
+                <Button
+                    x:Name="AppearanceButton"
+                    Height="32"
+                    Margin="8,0,8,12"
+                    Padding="12,0"
+                    HorizontalAlignment="Left"
+                    AutomationProperties.Name="Appearance"
+                    Click="Appearance_Click"
+                    DockPanel.Dock="Bottom"
+                    Style="{StaticResource Button.Plain}"
+                    ToolTip="Switch between the dark and the light appearance">
+                    <StackPanel Orientation="Horizontal">
+                        <materialDesign:PackIcon
+                            x:Name="AppearanceIcon"
+                            Width="16"
+                            Height="16"
+                            VerticalAlignment="Center"
+                            Foreground="{DynamicResource Text.Secondary}"
+                            Kind="WeatherSunny" />
+                        <TextBlock
+                            x:Name="AppearanceText"
+                            Foreground="{DynamicResource Text.Secondary}"
+                            Style="{StaticResource SidebarLabel}"
+                            Text="Light appearance" />
+                    </StackPanel>
+                </Button>
+
+                <!--  Pages first, then the windows that set Pulse up, then what leaves it  -->
+                <ScrollViewer Focusable="False" VerticalScrollBarVisibility="Auto">
+                <StackPanel
+                    Margin="0,-10,0,8"
+                    AutomationProperties.Name="Pages"
+                    KeyboardNavigation.DirectionalNavigation="Cycle">
+                    <TextBlock Style="{StaticResource SidebarGroup}" Text="System" />
+                    <Rectangle Style="{StaticResource SidebarGroupLine}" Opacity="0" />
+                    <RadioButton
+                        x:Name="NavTopology"
+                        HorizontalContentAlignment="Stretch"
+                        AutomationProperties.Name="Topology"
+                        Checked="Nav_Checked"
+                        GroupName="Nav"
+                        IsChecked="True"
+                        Style="{StaticResource SidebarItem}"
+                        ToolTip="Panels, loops, circuits and devices">
+                        <DockPanel>
+                            <Grid DockPanel.Dock="Right" Style="{StaticResource SidebarBadgeHost}">
+                                <Border
+                                    Style="{StaticResource Badge}"
+                                    ToolTip="Devices found in the model"
+                                    Visibility="{Binding TotalDevices, Converter={StaticResource CountToVis}}">
+                                    <TextBlock Text="{Binding TotalDevices}" />
+                                </Border>
+                            </Grid>
+                            <StackPanel Orientation="Horizontal">
+                                <materialDesign:PackIcon Kind="FileTreeOutline" Style="{StaticResource SidebarIcon}" />
+                                <TextBlock Style="{StaticResource SidebarLabel}" Text="Topology" />
+                            </StackPanel>
+                        </DockPanel>
+                    </RadioButton>
+                    <RadioButton
+                        x:Name="NavCapacity"
+                        AutomationProperties.Name="Capacity"
+                        Checked="Nav_Checked"
+                        GroupName="Nav"
+                        Style="{StaticResource SidebarItem}"
+                        ToolTip="Loads, addresses, batteries and cables">
+                        <StackPanel Orientation="Horizontal">
+                                <materialDesign:PackIcon Kind="Gauge" Style="{StaticResource SidebarIcon}" />
+                                <TextBlock Style="{StaticResource SidebarLabel}" Text="Capacity" />
+                            </StackPanel>
+                    </RadioButton>
+                    <RadioButton
+                        x:Name="NavChecks"
+                        HorizontalContentAlignment="Stretch"
+                        AutomationProperties.Name="Checks"
+                        Checked="Nav_Checked"
+                        GroupName="Nav"
+                        Style="{StaticResource SidebarItem}"
+                        ToolTip="What is wrong and where">
+                        <DockPanel>
+                            <Grid DockPanel.Dock="Right" Style="{StaticResource SidebarBadgeHost}">
+                                <StackPanel Orientation="Horizontal">
+                                    <Border
+                                        Style="{StaticResource Badge.Error}"
+                                        ToolTip="Errors"
+                                        Visibility="{Binding TotalErrors, Converter={StaticResource CountToVis}}">
+                                        <TextBlock Text="{Binding TotalErrors}" />
+                                    </Border>
+                                    <Border
+                                        Margin="4,0,0,0"
+                                        Style="{StaticResource Badge.Warning}"
+                                        ToolTip="Warnings"
+                                        Visibility="{Binding TotalWarnings, Converter={StaticResource CountToVis}}">
+                                        <TextBlock Text="{Binding TotalWarnings}" />
+                                    </Border>
+                                </StackPanel>
+                            </Grid>
+                            <StackPanel Orientation="Horizontal">
+                                <materialDesign:PackIcon Kind="ClipboardCheckOutline" Style="{StaticResource SidebarIcon}" />
+                                <TextBlock Style="{StaticResource SidebarLabel}" Text="Checks" />
+                            </StackPanel>
+                        </DockPanel>
+                    </RadioButton>
+
+                    <TextBlock Style="{StaticResource SidebarGroup}" Text="Set up" />
+                    <Rectangle Style="{StaticResource SidebarGroupLine}" />
+                    <Button
+                        AutomationProperties.Name="Device configurator"
+                        Command="{Binding OpenDeviceConfiguratorCommand}"
+                        Style="{StaticResource SidebarCommand}"
+                        ToolTip="Configure control panels and loop modules">
+                        <StackPanel Orientation="Horizontal">
+                            <materialDesign:PackIcon Kind="WrenchOutline" Style="{StaticResource SidebarIcon}" />
+                            <TextBlock Style="{StaticResource SidebarLabel}" Text="Device configurator" />
+                        </StackPanel>
+                    </Button>
+                    <Button
+                        AutomationProperties.Name="Symbols"
+                        Command="{Binding OpenSymbolMappingCommand}"
+                        Style="{StaticResource SidebarCommand}"
+                        ToolTip="Map symbols to loop elements">
+                        <StackPanel Orientation="Horizontal">
+                            <materialDesign:PackIcon Kind="ShapePlus" Style="{StaticResource SidebarIcon}" />
+                            <TextBlock Style="{StaticResource SidebarLabel}" Text="Symbols" />
+                        </StackPanel>
+                    </Button>
+                    <Button
+                        AutomationProperties.Name="DALI devices"
+                        Command="{Binding OpenLightingDeviceManagerCommand}"
+                        Style="{StaticResource SidebarCommand}"
+                        ToolTip="Controllers and power supplies for DALI lines"
+                        Visibility="{Binding IsLightingModule, Converter={StaticResource BoolToVis}}">
+                        <StackPanel Orientation="Horizontal">
+                            <materialDesign:PackIcon Kind="LightbulbGroupOutline" Style="{StaticResource SidebarIcon}" />
+                            <TextBlock Style="{StaticResource SidebarLabel}" Text="DALI devices" />
+                        </StackPanel>
+                    </Button>
+                    <Button
+                        AutomationProperties.Name="Parameters"
+                        Command="{Binding OpenSettingsCommand}"
+                        Style="{StaticResource SidebarCommand}"
+                        ToolTip="Configure parameter mappings">
+                        <StackPanel Orientation="Horizontal">
+                            <materialDesign:PackIcon Kind="TagTextOutline" Style="{StaticResource SidebarIcon}" />
+                            <TextBlock Style="{StaticResource SidebarLabel}" Text="Parameters" />
+                        </StackPanel>
+                    </Button>
+
+                    <TextBlock Style="{StaticResource SidebarGroup}" Text="Deliver" />
+                    <Rectangle Style="{StaticResource SidebarGroupLine}" />
+                    <Button
+                        AutomationProperties.Name="Bill of quantities"
+                        Command="{Binding OpenBOQCommand}"
+                        Style="{StaticResource SidebarCommand}"
+                        ToolTip="Open Bill of Quantities">
+                        <StackPanel Orientation="Horizontal">
+                            <materialDesign:PackIcon Kind="TableLarge" Style="{StaticResource SidebarIcon}" />
+                            <TextBlock Style="{StaticResource SidebarLabel}" Text="Bill of quantities" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+                </ScrollViewer>
+            </DockPanel>
         </Border>
 
-        <!-- Content Container -->
-        <Border
-            Margin="2"
-            Background="{DynamicResource PrimaryBackgroundBrush}"
-            CornerRadius="10">
-            <Grid x:Name="MainContentGrid">
+        <!--  ============ Content column ============  -->
+        <Grid Grid.Column="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="52" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!--  Title area: page title and caption buttons (draggable)  -->
+            <DockPanel x:Name="TitleArea" Background="Transparent">
+                <StackPanel
+                    VerticalAlignment="Top"
+                    DockPanel.Dock="Right"
+                    Orientation="Horizontal">
+                    <Button
+                        AutomationProperties.Name="Minimize"
+                        Click="Minimize_Click"
+                        Style="{StaticResource CaptionButton}"
+                        ToolTip="Minimize">
+                        <materialDesign:PackIcon Width="14" Height="14" Kind="WindowMinimize" />
+                    </Button>
+                    <Button
+                        x:Name="MaximizeButton"
+                        AutomationProperties.Name="Maximize"
+                        Click="Maximize_Click"
+                        Style="{StaticResource CaptionButton}"
+                        ToolTip="Maximize">
+                        <materialDesign:PackIcon
+                            x:Name="MaximizeIcon"
+                            Width="14"
+                            Height="14"
+                            Kind="WindowMaximize" />
+                    </Button>
+                    <Button
+                        AutomationProperties.Name="Close"
+                        Click="Close_Click"
+                        Style="{StaticResource CaptionCloseButton}"
+                        ToolTip="Close">
+                        <materialDesign:PackIcon Width="14" Height="14" Kind="WindowClose" />
+                    </Button>
+                </StackPanel>
+
+                <StackPanel
+                    Margin="24,0,12,0"
+                    VerticalAlignment="Center"
+                    Orientation="Horizontal">
+                    <TextBlock
+                        x:Name="PageTitleText"
+                        VerticalAlignment="Center"
+                        Style="{StaticResource Type.Title}"
+                        Text="Topology" />
+                    <TextBlock
+                        x:Name="PageSubtitleText"
+                        Margin="12,3,0,0"
+                        VerticalAlignment="Center"
+                        Style="{StaticResource Type.Secondary}"
+                        Text="Panels, loops, circuits and devices"
+                        TextTrimming="CharacterEllipsis"
+                        TextWrapping="NoWrap" />
+                </StackPanel>
+            </DockPanel>
+
+            <!--  Body: the page on the left, the live diagram on the right  -->
+            <Grid Grid.Row="1" Margin="24,0,24,0">
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="30" />  <!-- Title bar -->
-                    <RowDefinition Height="Auto" /> <!-- Toolbar / Filter bar -->
-                    <RowDefinition Height="*" />    <!-- Main content area -->
-                    <RowDefinition Height="24" />   <!-- Status strip -->
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
-                <!-- Row 0: Title Bar -->
-                <ui:TitleBar Grid.Row="0" Foreground="{DynamicResource IconBrush}" />
-
-                <!-- Row 1: Toolbar -->
-                <Border Grid.Row="1"
-                        Background="{DynamicResource SecondaryBackgroundBrush}"
-                        BorderBrush="{DynamicResource BorderBrush}"
-                        BorderThickness="0,0,0,1"
-                        Padding="8,4">
+                <!--  What every page is about: the whole system, a panel or a loop  -->
+                <Border
+                    x:Name="SelectionBar"
+                    Margin="0,0,0,12"
+                    Padding="12,6,6,6"
+                    Style="{StaticResource Card}">
                     <DockPanel>
-                        <!-- Module name -->
-                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" VerticalAlignment="Center">
-                            <materialDesign:PackIcon Kind="{Binding ModuleIconKind}" Width="18" Height="18"
-                                                     Foreground="#FFDC6B6B" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                            <TextBlock Text="{Binding ActiveModuleName}"
-                                       FontSize="13" FontWeight="SemiBold"
-                                       Foreground="{DynamicResource ForegroundBrush}"
-                                       VerticalAlignment="Center"/>
-                        </StackPanel>
-
-                        <!-- Right-side toolbar buttons -->
-                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right">
-                            <!-- Warnings-only toggle -->
-                            <ToggleButton Style="{StaticResource PulseToggleButtonStyle}"
-                                          IsChecked="{Binding ShowWarningsOnly}"
-                                          ToolTip="Show only items with warnings"
-                                          Margin="0,0,4,0">
+                        <StackPanel
+                            Margin="12,0,0,0"
+                            VerticalAlignment="Center"
+                            DockPanel.Dock="Right"
+                            Orientation="Horizontal">
+                            <CheckBox
+                                Margin="0,0,14,0"
+                                Content="Warnings only"
+                                IsChecked="{Binding ShowWarningsOnly}"
+                                Style="{StaticResource Input.Check}"
+                                ToolTip="Show only items with warnings" />
+                            <Button
+                                Margin="0,0,8,0"
+                                Command="{Binding ResetOverridesCommand}"
+                                Style="{StaticResource Button.Secondary}"
+                                ToolTip="Reset temporary graphic overrides in Revit">
                                 <StackPanel Orientation="Horizontal">
-                                    <materialDesign:PackIcon Kind="AlertOutline" Width="14" Height="14" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                                    <TextBlock Text="Warnings" FontSize="11" VerticalAlignment="Center"/>
+                                    <materialDesign:PackIcon Kind="FormatPaint" Style="{StaticResource ButtonIconLabel}" />
+                                    <TextBlock Text="Reset view colours" />
                                 </StackPanel>
+                            </Button>
+                            <Button
+                                Command="{Binding RefreshCommand}"
+                                Style="{StaticResource Button.Primary}"
+                                ToolTip="Refresh data from Revit">
+                                <StackPanel Orientation="Horizontal">
+                                    <materialDesign:PackIcon Kind="DatabaseRefresh" Style="{StaticResource ButtonIconLabel}" />
+                                    <TextBlock Text="Refresh" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                        <TextBlock
+                            Margin="0,0,12,0"
+                            VerticalAlignment="Center"
+                            DockPanel.Dock="Left"
+                            Style="{StaticResource Type.RowLabel}"
+                            Text="View" />
+                        <Grid MaxWidth="420" HorizontalAlignment="Left">
+                            <ToggleButton
+                                x:Name="SelectionButton"
+                                MinWidth="240"
+                                AutomationProperties.Name="Whole system, panel or loop"
+                                IsChecked="{Binding IsOpen, ElementName=SelectionPopup, Mode=TwoWay}"
+                                Style="{StaticResource Input.MenuButton}"
+                                ToolTip="What the details, capacity and checks are about">
+                                <TextBlock TextTrimming="CharacterEllipsis">
+                                    <TextBlock.Style>
+                                        <Style TargetType="{x:Type TextBlock}">
+                                            <Setter Property="Text" Value="{Binding Topology.SelectedNode.Label}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Topology.SelectedNode}" Value="{x:Null}">
+                                                    <Setter Property="Text" Value="Whole system" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
                             </ToggleButton>
-
-                            <!-- BOQ -->
-                            <Button Style="{StaticResource PulseActionButtonStyle}"
-                                    Command="{Binding OpenBOQCommand}"
-                                    ToolTip="Open Bill of Quantities"
-                                    Margin="0,0,4,0">
-                                <StackPanel Orientation="Horizontal">
-                                    <materialDesign:PackIcon Kind="TableLarge" Width="14" Height="14" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                                    <TextBlock Text="BOQ" FontSize="11" VerticalAlignment="Center"/>
-                                </StackPanel>
-                            </Button>
-
-                            <!-- Device Configurator -->
-                            <Button Style="{StaticResource PulseActionButtonStyle}"
-                                    Command="{Binding OpenDeviceConfiguratorCommand}"
-                                    ToolTip="Configure control panels and loop modules"
-                                    Margin="0,0,4,0">
-                                <materialDesign:PackIcon Kind="Wrench" Width="14" Height="14" VerticalAlignment="Center"/>
-                            </Button>
-
-                            <!-- Symbol Mapping -->
-                            <Button Style="{StaticResource PulseActionButtonStyle}"
-                                    Command="{Binding OpenSymbolMappingCommand}"
-                                    ToolTip="Map symbols to loop elements"
-                                    Margin="0,0,4,0">
-                                <materialDesign:PackIcon Kind="ShapePlus" Width="14" Height="14" VerticalAlignment="Center"/>
-                            </Button>
-
-                            <!-- Settings -->
-                            <Button Style="{StaticResource PulseActionButtonStyle}"
-                                    Command="{Binding OpenSettingsCommand}"
-                                    ToolTip="Configure parameter mappings"
-                                    Margin="0,0,4,0">
-                                <materialDesign:PackIcon Kind="Cog" Width="14" Height="14" VerticalAlignment="Center"/>
-                            </Button>
-
-                            <Button Style="{StaticResource PulseActionButtonStyle}"
-                                    Command="{Binding ResetOverridesCommand}"
-                                    ToolTip="Reset temporary graphic overrides in Revit"
-                                    Margin="0,0,4,0">
-                                <StackPanel Orientation="Horizontal">
-                                    <materialDesign:PackIcon Kind="Refresh" Width="14" Height="14" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                                    <TextBlock Text="Reset" FontSize="11" VerticalAlignment="Center"/>
-                                </StackPanel>
-                            </Button>
-
-                            <!-- Refresh button -->
-                            <Button Style="{StaticResource PulsePrimaryButtonStyle}"
-                                    Command="{Binding RefreshCommand}"
-                                    ToolTip="Refresh data from Revit">
-                                <StackPanel Orientation="Horizontal">
-                                    <materialDesign:PackIcon Kind="DatabaseRefresh" Width="14" Height="14" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                                    <TextBlock Text="Refresh" FontSize="11" VerticalAlignment="Center"/>
-                                </StackPanel>
-                            </Button>
-                        </StackPanel>
+                            <Popup
+                                x:Name="SelectionPopup"
+                                MinWidth="{Binding ActualWidth, ElementName=SelectionButton}"
+                                AllowsTransparency="True"
+                                Placement="Bottom"
+                                PlacementTarget="{Binding ElementName=SelectionButton}"
+                                PopupAnimation="Fade"
+                                StaysOpen="False">
+                                <Border Style="{StaticResource PopupSurface}">
+                                    <ScrollViewer
+                                        MaxHeight="420"
+                                        Focusable="False"
+                                        HorizontalScrollBarVisibility="Disabled"
+                                        VerticalScrollBarVisibility="Auto">
+                                        <StackPanel ButtonBase.Click="SelectionPopup_Click">
+                                            <Button Click="WholeSystem_Click" Style="{StaticResource Button.MenuLine}">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <materialDesign:PackIcon Kind="Sitemap" Style="{StaticResource ButtonIconLabel}" />
+                                                    <TextBlock Text="Whole system" />
+                                                </StackPanel>
+                                            </Button>
+                                            <Rectangle Style="{StaticResource MenuLine.Hairline}" />
+                                            <ItemsControl Focusable="False" ItemsSource="{Binding Topology.RootNodes}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <StackPanel>
+                                                            <Button Command="{Binding SelectCommand}" Style="{StaticResource Button.MenuLine}">
+                                                                <StackPanel Orientation="Horizontal">
+                                                                    <materialDesign:PackIcon Kind="ServerOutline" Style="{StaticResource ButtonIconLabel}" />
+                                                                    <TextBlock Text="{Binding Label}" />
+                                                                </StackPanel>
+                                                            </Button>
+                                                            <ItemsControl
+                                                                Margin="21,0,0,0"
+                                                                Focusable="False"
+                                                                ItemsSource="{Binding Children}">
+                                                                <ItemsControl.ItemTemplate>
+                                                                    <DataTemplate>
+                                                                        <Button Command="{Binding SelectCommand}" Style="{StaticResource Button.MenuLine}">
+                                                                            <TextBlock Text="{Binding Label}" />
+                                                                        </Button>
+                                                                    </DataTemplate>
+                                                                </ItemsControl.ItemTemplate>
+                                                            </ItemsControl>
+                                                        </StackPanel>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </Grid>
                     </DockPanel>
                 </Border>
 
-                <!-- Row 2: Main Content (Topology + Inspector | Diagram) -->
-                <Grid Grid.Row="2" ClipToBounds="True">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" MinWidth="551" />   <!-- Left block -->
-                        <ColumnDefinition Width="4" />                   <!-- Splitter -->
-                        <ColumnDefinition Width="300" MinWidth="28" />  <!-- Diagram (MinWidth managed in code-behind: 28 collapsed / 210 expanded) -->
-                    </Grid.ColumnDefinitions>
+                <!--  The host has the size of the page even when the columns ask for more, so DiagramPanel can fit them in it  -->
+                <Border Grid.Row="1">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" MinWidth="456" />
+                            <ColumnDefinition Width="12" />
+                            <!--  Width, MinWidth and MaxWidth are kept by DiagramPanel  -->
+                            <ColumnDefinition Width="560" MinWidth="40" />
+                        </Grid.ColumnDefinitions>
 
-                    <!-- Left block: Topology + Inspector (top) + System Metrics (bottom) -->
-                    <Grid Grid.Column="0">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="*" MinHeight="100"/>
-                            <RowDefinition x:Name="MetricsSplitterRow" Height="4"/>    <!-- Horizontal splitter -->
-                            <RowDefinition x:Name="MetricsRow" Height="Auto"/>  <!-- System Metrics -->
-                        </Grid.RowDefinitions>
+                        <!--  Topology: the tree, and everything about the chosen item under it  -->
+                        <Grid x:Name="TopologyPage" ui:Motion.Reveal="True">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="*" MinHeight="140" />
+                                <RowDefinition Height="12" />
+                                <RowDefinition x:Name="DetailsRow" Height="300" />
+                            </Grid.RowDefinitions>
 
-                        <!-- Row 0: Topology + Inspector side by side -->
-                        <Grid Grid.Row="0">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" MinWidth="250" />    <!-- Topology -->
-                                <ColumnDefinition Width="4" />                    <!-- Splitter -->
-                                <ColumnDefinition Width="300" MinWidth="300" MaxWidth="300" />  <!-- Inspector -->
-                            </Grid.ColumnDefinitions>
+                            <controls:TopologyView DataContext="{Binding Topology}" />
 
-                            <controls:TopologyView Grid.Column="0" DataContext="{Binding Topology}" Margin="4,4,0,0"/>
+                            <GridSplitter
+                                x:Name="DetailsSplitter"
+                                Grid.Row="1"
+                                Height="12"
+                                HorizontalAlignment="Stretch"
+                                VerticalAlignment="Stretch"
+                                AutomationProperties.Name="Resize the details"
+                                Cursor="SizeNS"
+                                ResizeBehavior="PreviousAndNext"
+                                ResizeDirection="Rows"
+                                Style="{StaticResource Splitter.Rows}" />
 
-                            <GridSplitter Grid.Column="1"
-                                          Width="4"
-                                          HorizontalAlignment="Stretch"
-                                          Background="Transparent"
-                                          Cursor="SizeWE"/>
-
-                            <controls:InspectorPanel Grid.Column="2" DataContext="{Binding Inspector}" Margin="0,4,0,0"/>
+                            <Border Grid.Row="2" Style="{StaticResource Surface}">
+                                <DockPanel>
+                                    <!--  In a wide page details and metrics stand side by side, in a narrow one the tabs choose  -->
+                                    <DockPanel
+                                        Height="38"
+                                        Margin="8,0,6,0"
+                                        DockPanel.Dock="Top">
+                                        <Button
+                                            x:Name="DetailsToggle"
+                                            AutomationProperties.Name="Hide the details"
+                                            Click="DetailsToggle_Click"
+                                            DockPanel.Dock="Right"
+                                            Style="{StaticResource Button.Icon}"
+                                            ToolTip="Hide the details">
+                                            <materialDesign:PackIcon
+                                                x:Name="DetailsToggleIcon"
+                                                Width="18"
+                                                Height="18"
+                                                Kind="ChevronDown" />
+                                        </Button>
+                                        <Grid>
+                                            <Border
+                                                x:Name="DetailsTabs"
+                                                HorizontalAlignment="Left"
+                                                VerticalAlignment="Center"
+                                                Style="{StaticResource Segmented}">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <RadioButton
+                                                        x:Name="DetailsTab"
+                                                        Checked="DetailsTab_Checked"
+                                                        Content="Details"
+                                                        GroupName="Details"
+                                                        IsChecked="True"
+                                                        Style="{StaticResource Segment}" />
+                                                    <RadioButton
+                                                        x:Name="MetricsTab"
+                                                        Checked="DetailsTab_Checked"
+                                                        Content="Metrics"
+                                                        GroupName="Details"
+                                                        Style="{StaticResource Segment}" />
+                                                </StackPanel>
+                                            </Border>
+                                            <TextBlock
+                                                x:Name="DetailsHeading"
+                                                Margin="8,0,0,0"
+                                                Style="{StaticResource Type.Heading}"
+                                                Text="Details and metrics"
+                                                Visibility="Collapsed" />
+                                        </Grid>
+                                    </DockPanel>
+                                    <Border
+                                        x:Name="DetailsBody"
+                                        BorderBrush="{DynamicResource Separator}"
+                                        BorderThickness="0,1,0,0">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition x:Name="InspectorColumn" Width="*" />
+                                                <ColumnDefinition x:Name="MetricsColumn" Width="0" />
+                                            </Grid.ColumnDefinitions>
+                                            <controls:InspectorPanel x:Name="Inspector" DataContext="{Binding Inspector}" />
+                                            <Border
+                                                x:Name="MetricsHost"
+                                                Grid.Column="1"
+                                                BorderBrush="{DynamicResource Separator}">
+                                                <controls:SystemMetricsPanel x:Name="MetricsPanel" DataContext="{Binding Metrics}" />
+                                            </Border>
+                                        </Grid>
+                                    </Border>
+                                </DockPanel>
+                            </Border>
                         </Grid>
 
-                        <!-- Row 1: Horizontal resize handle -->
-                        <GridSplitter x:Name="MetricsSplitter" Grid.Row="1"
-                                      Height="4"
-                                      HorizontalAlignment="Stretch"
-                                      VerticalAlignment="Stretch"
-                                      ResizeDirection="Rows"
-                                      ResizeBehavior="PreviousAndNext"
-                                      Background="Transparent"
-                                      Cursor="SizeNS"/>
+                        <!--  Capacity: loads, addresses, batteries and cables  -->
+                        <controls:SystemMetricsPanel
+                            x:Name="CapacityPage"
+                            ui:Motion.Reveal="True"
+                            ContentMargin="0,0,6,12"
+                            DataContext="{Binding Metrics}"
+                            Mode="Capacity"
+                            Visibility="Collapsed" />
 
-                        <!-- Row 2: System Metrics — collapsed by default -->
-                        <controls:SystemMetricsPanel x:Name="MetricsPanel" Grid.Row="2"
-                                                     DataContext="{Binding Metrics}"
-                                                     Margin="4,0,0,0"/>
+                        <!--  Checks: what is wrong and where  -->
+                        <controls:SystemMetricsPanel
+                            x:Name="ChecksPage"
+                            ui:Motion.Reveal="True"
+                            ContentMargin="0,0,6,12"
+                            DataContext="{Binding Metrics}"
+                            Mode="Checks"
+                            Visibility="Collapsed" />
+
+                        <GridSplitter
+                            x:Name="DiagramSplitter"
+                            Grid.Column="1"
+                            Width="12"
+                            HorizontalAlignment="Stretch"
+                            VerticalAlignment="Stretch"
+                            AutomationProperties.Name="Resize the diagram"
+                            Cursor="SizeWE"
+                            ResizeDirection="Columns" />
+
+                        <controls:DiagramPanel
+                            x:Name="TheDiagramPanel"
+                            Grid.Column="2"
+                            DataContext="{Binding Diagram}" />
                     </Grid>
-
-                    <!-- GridSplitter (Left block | Diagram) -->
-                    <GridSplitter x:Name="DiagramSplitter" Grid.Column="1"
-                                  Width="4"
-                                  HorizontalAlignment="Stretch"
-                                  VerticalAlignment="Stretch"
-                                  ResizeDirection="Columns"
-                                  Background="Transparent"
-                                  Cursor="SizeWE"/>
-
-                    <!-- Diagram Panel -->
-                    <controls:DiagramPanel x:Name="TheDiagramPanel" Grid.Column="2" DataContext="{Binding Diagram}" Margin="0,4,0,0"/>
-                </Grid>
-
-                <!-- Row 3: Status Strip -->
-                <controls:StatusStrip Grid.Row="3" DataContext="{Binding}"/>
-
-                <!-- Loading overlay -->
-                <Border Grid.Row="0" Grid.RowSpan="4"
-                        Background="#80000000"
-                        Visibility="{Binding IsLoading, Converter={StaticResource BoolToVis}}"
-                        CornerRadius="10"
-                        IsHitTestVisible="True">
-                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <ProgressBar IsIndeterminate="True" Width="200" Height="4" Margin="0,0,0,8"/>
-                        <TextBlock Text="Collecting data..." Foreground="White" FontSize="12" HorizontalAlignment="Center"/>
-                    </StackPanel>
                 </Border>
             </Grid>
-        </Border>
 
-        <!-- Resize grips (same pattern as original ProSchedules) -->
-        <Border x:Name="ResizeLeft" Width="5" HorizontalAlignment="Left" Background="Transparent" Cursor="SizeWE"
-                MouseDown="ResizeLeft_MouseDown"/>
-        <Border x:Name="ResizeRight" Width="5" HorizontalAlignment="Right" Background="Transparent" Cursor="SizeWE"
-                MouseDown="ResizeRight_MouseDown"/>
-        <Border x:Name="ResizeBottom" Height="5" VerticalAlignment="Bottom" Background="Transparent" Cursor="SizeNS"
-                MouseDown="ResizeBottom_MouseDown"/>
-        <Border x:Name="ResizeBottomLeft" Width="10" Height="10" HorizontalAlignment="Left" VerticalAlignment="Bottom"
-                Background="Transparent" Cursor="SizeNESW" MouseDown="ResizeBottomLeft_MouseDown"/>
-        <Border x:Name="ResizeBottomRight" Width="10" Height="10" HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                Background="Transparent" Cursor="SizeNWSE" MouseDown="ResizeBottomRight_MouseDown"/>
+            <!--  Status line: result of the last action and the size of the system  -->
+            <controls:StatusStrip Grid.Row="2" />
+        </Grid>
+
+        <!--  Reading the model: the window under it waits, the caption stays usable  -->
+        <Border
+            Grid.ColumnSpan="2"
+            Margin="0,52,0,0"
+            Background="{DynamicResource Scrim}"
+            Visibility="{Binding IsLoading, Converter={StaticResource BoolToVis}}">
+            <Border
+                Padding="24,18"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Style="{StaticResource Floating}">
+                <StackPanel>
+                    <TextBlock
+                        HorizontalAlignment="Center"
+                        Style="{StaticResource Type.Heading}"
+                        Text="Collecting data..." />
+                    <ProgressBar
+                        Width="220"
+                        Height="4"
+                        Margin="0,12,0,0"
+                        IsIndeterminate="True"
+                        Style="{StaticResource Progress.Bar}" />
+                </StackPanel>
+            </Border>
+        </Border>
     </Grid>
 </Window>

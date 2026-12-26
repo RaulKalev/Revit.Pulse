@@ -82,14 +82,14 @@ namespace Pulse.UI.Converters
             => throw new NotSupportedException();
     }
 
-    /// <summary>Returns Visibility.Collapsed when value is null or empty string.</summary>
+    /// <summary>Returns Visibility.Collapsed when value is null or empty string. Pass ConverterParameter=Invert to reverse.</summary>
     public class NullToVisibilityConverter : IValueConverter
     {
         public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
         {
-            if (value == null) return Visibility.Collapsed;
-            if (value is string s && string.IsNullOrWhiteSpace(s)) return Visibility.Collapsed;
-            return Visibility.Visible;
+            bool hasValue = value is string s ? !string.IsNullOrWhiteSpace(s) : value != null;
+            if (string.Equals(parameter as string, "Invert", StringComparison.OrdinalIgnoreCase)) hasValue = !hasValue;
+            return hasValue ? Visibility.Visible : Visibility.Collapsed;
         }
 
         public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
@@ -98,31 +98,55 @@ namespace Pulse.UI.Converters
         }
     }
 
-    /// <summary>Converts Severity enum to a SolidColorBrush for visual indicators.</summary>
-    public class SeverityToBrushConverter : IValueConverter
+    /// <summary>
+    /// Makes a property's stored name readable: "_AddressCapacity" becomes "Address capacity". Names that are already
+    /// written in words, such as "Panel type", stay as they are.
+    /// </summary>
+    public class PropertyNameConverter : IValueConverter
     {
         public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
         {
-            if (value is Core.Rules.Severity severity)
+            string name = (value as string)?.TrimStart('_');
+            if (string.IsNullOrEmpty(name) || name.IndexOf(' ') >= 0) return name;
+
+            var text = new System.Text.StringBuilder(name.Length + 4);
+            for (int i = 0; i < name.Length; i++)
             {
-                switch (severity)
-                {
-                    case Core.Rules.Severity.Error:
-                        return new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(220, 107, 107));
-                    case Core.Rules.Severity.Warning:
-                        return new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(255, 193, 7));
-                    case Core.Rules.Severity.Info:
-                        return new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(100, 181, 246));
-                    default:
-                        return new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(180, 180, 180));
-                }
+                char c = name[i];
+                bool startsWord = i > 0 && char.IsUpper(c) && char.IsLower(name[i - 1]);
+                if (!startsWord) { text.Append(c == '_' ? ' ' : c); continue; }
+
+                // "HostID" keeps its abbreviation, "AddressCapacity" does not keep the capital
+                bool abbreviation = i + 1 < name.Length && char.IsUpper(name[i + 1]);
+                text.Append(' ').Append(abbreviation ? c : char.ToLowerInvariant(c));
             }
-            return new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(180, 180, 180));
+            return text.ToString();
         }
 
         public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+            => throw new NotSupportedException();
+    }
+
+    /// <summary>A count with its word: ConverterParameter=warning gives "1 warning" and "3 warnings".</summary>
+    public class CountTextConverter : IValueConverter
+    {
+        public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
         {
-            throw new NotSupportedException();
+            int count = value is int n ? n : 0;
+            return count + " " + parameter + (count == 1 ? string.Empty : "s");
         }
+
+        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+            => throw new NotSupportedException();
+    }
+
+    /// <summary>A zero-based place in a list as people count it: 0 becomes "1.".</summary>
+    public class OrdinalConverter : IValueConverter
+    {
+        public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+            => value is int index ? (index + 1) + "." : string.Empty;
+
+        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+            => throw new NotSupportedException();
     }
 }

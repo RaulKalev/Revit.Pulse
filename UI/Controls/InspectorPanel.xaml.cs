@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -14,9 +15,31 @@ namespace Pulse.UI.Controls
         public InspectorPanel()
         {
             InitializeComponent();
+            DataContextChanged += (s, e) =>
+            {
+                if (e.OldValue is InspectorViewModel old) old.PropertyChanged -= OnVmPropertyChanged;
+                if (e.NewValue is InspectorViewModel vm) vm.PropertyChanged += OnVmPropertyChanged;
+            };
         }
 
         private InspectorViewModel Vm => DataContext as InspectorViewModel;
+
+        /// <summary>Another item starts at its name, not where the last one was scrolled to.</summary>
+        private void OnVmPropertyChanged(object sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(InspectorViewModel.EntityId)) Scroller.ScrollToTop();
+        }
+
+        /// <summary>
+        /// Puts the caret in the field that has just opened. A field is also visible for a moment while the panel is shown for
+        /// the first time and its bindings are not read yet; taking the focus then would scroll the panel down.
+        /// </summary>
+        private static void StartEditing(object sender, DependencyPropertyChangedEventArgs e, bool isEditing)
+        {
+            if (!isEditing || !(bool)e.NewValue || !(sender is TextBox box)) return;
+            box.Focus();
+            box.SelectAll();
+        }
 
         // ── Current Draw Normal ───────────────────────────────────────────
 
@@ -37,9 +60,7 @@ namespace Pulse.UI.Controls
         }
 
         private void CurrentDrawNormalTextBox_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
-        {
-            if ((bool)e.NewValue && sender is TextBox tb) { tb.Focus(); tb.SelectAll(); }
-        }
+            => StartEditing(sender, e, Vm?.IsEditingCurrentDrawNormal == true);
 
         // ── Current Draw Alarm ────────────────────────────────────────────
 
@@ -60,9 +81,7 @@ namespace Pulse.UI.Controls
         }
 
         private void CurrentDrawAlarmTextBox_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
-        {
-            if ((bool)e.NewValue && sender is TextBox tb) { tb.Focus(); tb.SelectAll(); }
-        }
+            => StartEditing(sender, e, Vm?.IsEditingCurrentDrawAlarm == true);
 
         // ── Entity label (SubCircuit rename) ──────────────────────────────
 
@@ -83,9 +102,7 @@ namespace Pulse.UI.Controls
         }
 
         private void TitleTextBox_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
-        {
-            if ((bool)e.NewValue && sender is TextBox tb) { tb.Focus(); tb.SelectAll(); }
-        }
+            => StartEditing(sender, e, Vm?.IsEditingLabel == true);
 
         // ── V-Drop limit (SubCircuit) ──────────────────────────────────────
 
@@ -106,9 +123,7 @@ namespace Pulse.UI.Controls
         }
 
         private void VDropTextBox_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
-        {
-            if ((bool)e.NewValue && sender is TextBox tb) { tb.Focus(); tb.SelectAll(); }
-        }
+            => StartEditing(sender, e, Vm?.IsEditingVDrop == true);
 
         // ── Cable temperature (SubCircuit) ─────────────────────────────────
 
@@ -129,9 +144,7 @@ namespace Pulse.UI.Controls
         }
 
         private void TempTextBox_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
-        {
-            if ((bool)e.NewValue && sender is TextBox tb) { tb.Focus(); tb.SelectAll(); }
-        }
+            => StartEditing(sender, e, Vm?.IsEditingTemp == true);
 
         // ── EOL resistor (SubCircuit) ─────────────────────────────────────
 
@@ -152,8 +165,6 @@ namespace Pulse.UI.Controls
         }
 
         private void EolTextBox_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
-        {
-            if ((bool)e.NewValue && sender is TextBox tb) { tb.Focus(); tb.SelectAll(); }
-        }
+            => StartEditing(sender, e, Vm?.IsEditingEol == true);
     }
 }

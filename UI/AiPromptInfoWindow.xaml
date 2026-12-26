@@ -1,0 +1,113 @@
+<Window
+    x:Class="Pulse.UI.AiPromptInfoWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    Title="AI Review Prompt Copied"
+    Width="420"
+    Background="{DynamicResource Window.Background}"
+    ShowInTaskbar="False"
+    TextOptions.TextFormattingMode="Display"
+    UseLayoutRounding="True"
+    WindowStartupLocation="CenterScreen"
+    ResizeMode="NoResize"
+    SizeToContent="Height"
+    mc:Ignorable="d">
+    <!--  Shown after the system check has put the AI prompt on the clipboard  -->
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <!--  The palette is replaced at runtime by ThemeManager; styles use DynamicResource  -->
+                <ResourceDictionary Source="pack://application:,,,/Pulse;component/UI/Themes/DarkTheme.xaml" />
+                <ResourceDictionary Source="pack://application:,,,/Pulse;component/UI/Themes/PulseStyles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <StackPanel
+        TextElement.FontFamily="{StaticResource Font.Text}"
+        TextElement.FontSize="{StaticResource FontSize.Body}"
+        TextElement.Foreground="{DynamicResource Text.Primary}">
+        <StackPanel
+            Height="52"
+            Margin="24,0,60,0"
+            Orientation="Horizontal">
+            <materialDesign:PackIcon
+                Width="20"
+                Height="20"
+                Margin="0,0,10,0"
+                VerticalAlignment="Center"
+                Foreground="{DynamicResource Accent}"
+                Kind="ClipboardCheckOutline" />
+            <TextBlock
+                VerticalAlignment="Center"
+                Style="{StaticResource Type.Title}"
+                Text="AI review prompt copied" />
+        </StackPanel>
+        <StackPanel Margin="24,4,24,20">
+            <TextBlock
+                Style="{StaticResource Type.Secondary}"
+                Text="The prompt is on the clipboard. Paste it into your AI assistant and ask for a review:"
+                TextWrapping="Wrap" />
+            <Border Margin="0,12,0,20" Style="{StaticResource InsetCard}">
+                <StackPanel>
+                    <StackPanel Margin="0,3" Orientation="Horizontal">
+                        <materialDesign:PackIcon
+                            Width="15"
+                            Height="15"
+                            Margin="0,0,8,0"
+                            VerticalAlignment="Center"
+                            Foreground="{DynamicResource Accent}"
+                            Kind="Check" />
+                        <TextBlock Text="Compliance review (NFPA 72, EN 54)" />
+                    </StackPanel>
+                    <StackPanel Margin="0,3" Orientation="Horizontal">
+                        <materialDesign:PackIcon
+                            Width="15"
+                            Height="15"
+                            Margin="0,0,8,0"
+                            VerticalAlignment="Center"
+                            Foreground="{DynamicResource Accent}"
+                            Kind="Check" />
+                        <TextBlock Text="Capacity optimisation suggestions" />
+                    </StackPanel>
+                    <StackPanel Margin="0,3" Orientation="Horizontal">
+                        <materialDesign:PackIcon
+                            Width="15"
+                            Height="15"
+                            Margin="0,0,8,0"
+                            VerticalAlignment="Center"
+                            Foreground="{DynamicResource Accent}"
+                            Kind="Check" />
+                        <TextBlock Text="Loop balance recommendations" />
+                    </StackPanel>
+                    <StackPanel Margin="0,3" Orientation="Horizontal">
+                        <materialDesign:PackIcon
+                            Width="15"
+                            Height="15"
+                            Margin="0,0,8,0"
+                            VerticalAlignment="Center"
+                            Foreground="{DynamicResource Accent}"
+                            Kind="Check" />
+                        <TextBlock Text="Device placement feedback" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+            <DockPanel>
+                <Button
+                    Click="GotIt_Click"
+                    Content="Got it"
+                    DockPanel.Dock="Right"
+                    IsCancel="True"
+                    IsDefault="True"
+                    Style="{StaticResource Button.Primary}" />
+                <CheckBox
+                    x:Name="DontShowAgainBox"
+                    Content="Don’t show this again"
+                    Style="{StaticResource Input.Check}" />
+            </DockPanel>
+        </StackPanel>
+    </StackPanel>
+</Window>

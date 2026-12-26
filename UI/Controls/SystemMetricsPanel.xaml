@@ -2,1026 +2,573 @@
     x:Class="Pulse.UI.Controls.SystemMetricsPanel"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-    xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
-    xmlns:converters="clr-namespace:Pulse.UI.Converters"
     xmlns:controls="clr-namespace:Pulse.UI.Controls"
+    xmlns:converters="clr-namespace:Pulse.UI.Converters"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:ui="clr-namespace:Pulse.UI"
     mc:Ignorable="d">
-
+    <!--
+        The numbers and checks of what is chosen above the pages. Mode picks the cards: the Capacity page shows
+        loads, cables and batteries, the Checks page the findings, and the Topology page all of them beside the details.
+    -->
     <UserControl.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="pack://application:,,,/Pulse;component/UI/Themes/DarkTheme.xaml" />
-                <ResourceDictionary Source="pack://application:,,,/Pulse;component/UI/Themes/ElementStyles.xaml" />
+                <ResourceDictionary Source="pack://application:,,,/Pulse;component/UI/Themes/PulseStyles.xaml" />
             </ResourceDictionary.MergedDictionaries>
-
-            <!-- ── Boolean / visibility ── -->
-            <BooleanToVisibilityConverter x:Key="BoolToVis"/>
-            <converters:InverseBoolToVisibilityConverter x:Key="InverseBoolToVis"/>
-            <converters:CountToVisibilityConverter x:Key="CountToVis"/>
-            <converters:BoolToGridLengthConverter x:Key="BoolToGridLength"/>
-
-            <!-- ── Metrics colour converters ── -->
-            <converters:CapacityStatusToBrushConverter x:Key="CapStatusToBrush"/>
-            <converters:HealthStatusToBrushConverter   x:Key="HealthStatusToBrush"/>
-
-            <!-- ── Reusable style for section-header toggle buttons ── -->
-            <Style x:Key="SectionHeaderToggle" TargetType="ToggleButton">
-                <Setter Property="OverridesDefaultStyle" Value="True"/>
-                <Setter Property="Cursor"    Value="Hand"/>
-                <Setter Property="Focusable" Value="False"/>
-                <Setter Property="HorizontalContentAlignment" Value="Left"/>
-                <Setter Property="Template">
-                    <Setter.Value>
-                        <ControlTemplate TargetType="ToggleButton">
-                            <Border x:Name="Bd" Background="Transparent" Padding="8,3">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-                                    <ContentPresenter Grid.Column="0"
-                                                      HorizontalAlignment="Left"
-                                                      VerticalAlignment="Center"/>
-                                    <!-- Chevron-down (section expanded) -->
-                                    <Path x:Name="ChevDown" Grid.Column="1"
-                                          Data="M 0,0 L 4,4 L 8,0"
-                                          Stroke="{DynamicResource IconForegroundBrush}"
-                                          StrokeThickness="1.5" StrokeLineJoin="Round"
-                                          Width="8" Height="4"
-                                          HorizontalAlignment="Center"
-                                          VerticalAlignment="Center"
-                                          Margin="4,0,2,0"
-                                          Visibility="Collapsed"/>
-                                    <!-- Chevron-up (section collapsed) -->
-                                    <Path x:Name="ChevUp" Grid.Column="1"
-                                          Data="M 0,4 L 4,0 L 8,4"
-                                          Stroke="{DynamicResource IconForegroundBrush}"
-                                          StrokeThickness="1.5" StrokeLineJoin="Round"
-                                          Width="8" Height="4"
-                                          HorizontalAlignment="Center"
-                                          VerticalAlignment="Center"
-                                          Margin="4,0,2,0"
-                                          Visibility="Visible"/>
-                                </Grid>
-                            </Border>
-                            <ControlTemplate.Triggers>
-                                <Trigger Property="IsChecked" Value="True">
-                                    <Setter TargetName="ChevDown" Property="Visibility" Value="Visible"/>
-                                    <Setter TargetName="ChevUp"   Property="Visibility" Value="Collapsed"/>
-                                </Trigger>
-                                <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="Bd" Property="Background"
-                                            Value="{DynamicResource SelectionHoverBrush}"/>
-                                </Trigger>
-                            </ControlTemplate.Triggers>
-                        </ControlTemplate>
-                    </Setter.Value>
-                </Setter>
+            <converters:BoolToGridLengthConverter x:Key="BoolToGridLength" />
+            <Style x:Key="StatGlyph" TargetType="{x:Type materialDesign:PackIcon}">
+                <Setter Property="DockPanel.Dock" Value="Left" />
+                <Setter Property="Width" Value="15" />
+                <Setter Property="Height" Value="15" />
+                <Setter Property="Margin" Value="0,0,8,0" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="Foreground" Value="{DynamicResource Text.Tertiary}" />
             </Style>
-
         </ResourceDictionary>
     </UserControl.Resources>
 
-    <!-- Outer container —  the GridSplitter above is already the visual separator -->
-    <Border Background="{DynamicResource SecondaryBackgroundBrush}"
-            BorderBrush="{DynamicResource BorderBrush}"
-            BorderThickness="1,1,1,0"
-            CornerRadius="5,5,0,0"
-            ClipToBounds="True">
-        <Grid>
-            <Grid.RowDefinitions>
-                <RowDefinition Height="28"/>
-                <RowDefinition Height="*"/>
-            </Grid.RowDefinitions>
-
-            <!-- ── Header row (always visible) ── -->
-            <ToggleButton x:Name="ExpandToggle" Grid.Row="0"
-                          IsChecked="False"
-                          OverridesDefaultStyle="True"
-                          Cursor="Hand"
-                          Focusable="False">
-                <ToggleButton.Template>
-                    <ControlTemplate TargetType="ToggleButton">
-                        <Border Background="Transparent"
-                                Padding="8,5">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-
-                                <!-- Title -->
-                                <StackPanel x:Name="TitleStack" Grid.Column="0" Orientation="Horizontal"
-                                            HorizontalAlignment="Center">
-                                    <materialDesign:PackIcon x:Name="HeaderIcon"
-                                                             Kind="ChartBar" Width="13" Height="13"
-                                                             VerticalAlignment="Center" Margin="0,0,6,0"
-                                                             Foreground="{DynamicResource IconForegroundBrush}"
-                                                             Visibility="Collapsed"/>
-                                    <TextBlock x:Name="HeaderText"
-                                               Text="SYSTEM METRICS"
-                                               FontSize="10" FontWeight="Bold"
-                                               Foreground="{DynamicResource IconForegroundBrush}"
-                                               VerticalAlignment="Center"/>
-                                </StackPanel>
-
-                                <!-- Chevron -->
-                                <Path x:Name="Chevron"
-                                      Grid.Column="1"
-                                      Data="M 0,0 L 4,4 L 8,0"
-                                      Stroke="{DynamicResource IconForegroundBrush}"
-                                      StrokeThickness="1.5" StrokeLineJoin="Round"
-                                      Width="8" Height="4"
-                                      HorizontalAlignment="Center"
-                                      VerticalAlignment="Center"
-                                      Margin="0,0,2,0"
-                                      RenderTransformOrigin="0.5,0.5">
-                                    <Path.RenderTransform>
-                                        <RotateTransform x:Name="ChevronRotate" Angle="180"/>
-                                    </Path.RenderTransform>
-                                </Path>
-                            </Grid>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <!-- Expanded state: restore icon, normal weight, left-align -->
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="HeaderIcon" Property="Visibility" Value="Visible"/>
-                                <Setter TargetName="HeaderText" Property="FontWeight" Value="SemiBold"/>
-                                <Setter TargetName="TitleStack" Property="HorizontalAlignment" Value="Left"/>
-                                <Trigger.EnterActions>
-                                    <BeginStoryboard>
-                                        <Storyboard>
-                                            <DoubleAnimation Storyboard.TargetName="ChevronRotate"
-                                                             Storyboard.TargetProperty="Angle"
-                                                             To="0" Duration="0:0:0.12"/>
-                                        </Storyboard>
-                                    </BeginStoryboard>
-                                </Trigger.EnterActions>
-                                <Trigger.ExitActions>
-                                    <BeginStoryboard>
-                                        <Storyboard>
-                                            <DoubleAnimation Storyboard.TargetName="ChevronRotate"
-                                                             Storyboard.TargetProperty="Angle"
-                                                             To="180" Duration="0:0:0.12"/>
-                                        </Storyboard>
-                                    </BeginStoryboard>
-                                </Trigger.ExitActions>
-                            </Trigger>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter Property="Background" Value="{DynamicResource SelectionHoverBrush}"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </ToggleButton.Template>
-            </ToggleButton>
-
-            <!-- ── Collapsible content ── -->
-            <!-- Visibility is intentionally NOT bound — row-height clipping (ClipToBounds) handles
-                 show/hide so the animated slide-in/out works smoothly. -->
-            <Border Grid.Row="1"
-                    BorderThickness="0"
-                    BorderBrush="{DynamicResource BorderBrush}">
-
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="*"/>
-                        <RowDefinition Height="Auto"/>
-                    </Grid.RowDefinitions>
-
-                    <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto"
-                                  HorizontalScrollBarVisibility="Disabled">
-                        <StackPanel>
-
-                        <!-- ═══════════════════════════════════════════════════ -->
-                        <!-- HEADER SECTION                                     -->
-                        <!-- ═══════════════════════════════════════════════════ -->
-                        <StackPanel Margin="8,8,8,4">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-
-                                <!-- Status dot + context title -->
-                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Ellipse Width="7" Height="7" Margin="0,0,5,0" VerticalAlignment="Center"
-                                             Fill="{Binding OverallStatus, Converter={StaticResource HealthStatusToBrush}}"/>
-                                    <TextBlock Text="{Binding ContextTitle}"
-                                               FontSize="11" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource ForegroundBrush}"
-                                               TextTrimming="CharacterEllipsis"
-                                               VerticalAlignment="Center"/>
-                                </StackPanel>
-
-                                <!-- Overall status badge -->
-                                <Border Grid.Column="1" CornerRadius="3" Padding="5,1"
-                                        Background="{Binding OverallStatus, Converter={StaticResource HealthStatusToBrush}}"
-                                        Opacity="0.25"
-                                        Margin="4,0,0,0">
-                                    <TextBlock Text="{Binding OverallStatusLabel}"
-                                               FontSize="8" FontWeight="SemiBold" Foreground="White"
-                                               VerticalAlignment="Center"/>
-                                </Border>
-                            </Grid>
-
-                            <TextBlock Text="{Binding ContextSubtitle}"
-                                       FontSize="9" Margin="0,2,0,0"
-                                       Foreground="{DynamicResource IconForegroundBrush}"
-                                       TextTrimming="CharacterEllipsis"/>
+    <Grid>
+        <ScrollViewer
+            Focusable="False"
+            HorizontalScrollBarVisibility="Disabled"
+            VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="{Binding ContentMargin, RelativeSource={RelativeSource AncestorType=UserControl}}">
+                <!--  What the numbers are about  -->
+                <DockPanel Margin="2,0,2,10">
+                    <Border
+                        VerticalAlignment="Top"
+                        ui:StatusColor.Of="{Binding OverallStatus}"
+                        DockPanel.Dock="Right">
+                        <Border.Style>
+                            <Style BasedOn="{StaticResource Badge}" TargetType="{x:Type Border}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding OverallStatusLabel}" Value="">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <StackPanel Orientation="Horizontal">
+                            <materialDesign:PackIcon
+                                Width="13"
+                                Height="13"
+                                Margin="0,0,4,0"
+                                VerticalAlignment="Center"
+                                ui:StatusColor.Of="{Binding OverallStatus}" />
+                            <TextBlock Text="{Binding OverallStatusLabel}" />
                         </StackPanel>
+                    </Border>
+                    <StackPanel Margin="0,0,12,0">
+                        <TextBlock
+                            Style="{StaticResource Type.Section}"
+                            Text="{Binding ContextTitle}"
+                            TextTrimming="CharacterEllipsis" />
+                        <TextBlock
+                            Margin="0,2,0,0"
+                            Style="{StaticResource Type.Secondary}"
+                            Text="{Binding ContextSubtitle}" />
+                    </StackPanel>
+                </DockPanel>
 
-                        <!-- Section separator -->
-                        <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="8,2,8,0"/>
-
-                        <!-- ═══════════════════════════════════════════════════ -->
-                        <!-- CAPACITY / CIRCUIT METRICS SECTION                -->
-                        <!-- ═══════════════════════════════════════════════════ -->
-                        <ToggleButton Style="{StaticResource SectionHeaderToggle}"
-                                      IsChecked="{Binding IsCapacitySectionExpanded, Mode=TwoWay}">
-                            <TextBlock Text="{Binding CapacitySectionTitle}"
-                                       FontSize="9" FontWeight="SemiBold"
-                                       Foreground="{DynamicResource IconForegroundBrush}"/>
-                        </ToggleButton>
-
-                        <StackPanel Visibility="{Binding IsCapacitySectionExpanded, Converter={StaticResource BoolToVis}}">
-
-                            <!-- Gauges (Panel / Loop selected — backward-compat) -->
-                            <Grid Height="110" Margin="8,0,8,0"
-                                  Visibility="{Binding ShowGauges, Converter={StaticResource BoolToVis}}">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-                                <controls:GaugeControl Grid.Column="0"
-                                                       Value="{Binding MaUsed}"
-                                                       Maximum="{Binding MaMax}"
-                                                       Label="Controller Load"
-                                                       Unit="mA"/>
-                                <controls:GaugeControl Grid.Column="1"
-                                                       Value="{Binding AddressesUsed}"
-                                                       Maximum="{Binding AddressesMax}"
-                                                       Label="Addresses"
-                                                       Unit="addr"/>
-                            </Grid>
-
-                            <!-- Structured numeric summaries -->
-                            <StackPanel Margin="8,2,8,4"
-                                        Visibility="{Binding ShowGauges, Converter={StaticResource BoolToVis}}">
-
-                                <!-- Address row -->
-                                <Grid Margin="0,1">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-                                    <Ellipse Grid.Column="0" Width="6" Height="6" Margin="0,0,5,0"
-                                             VerticalAlignment="Center"
-                                             Fill="{Binding AddressCapacityStatus, Converter={StaticResource CapStatusToBrush}}"/>
-                                    <TextBlock Grid.Column="1"
-                                               Text="{Binding AddressSummary}"
-                                               FontSize="10"
-                                               Foreground="{DynamicResource ForegroundBrush}"
-                                               VerticalAlignment="Center"/>
-                                    <TextBlock Grid.Column="2"
-                                               Text="{Binding RemainingAddressesSummary}"
-                                               FontSize="9" Opacity="0.55"
-                                               Foreground="{DynamicResource ForegroundBrush}"
-                                               VerticalAlignment="Center"/>
-                                </Grid>
-
-                                <!-- mA row -->
-                                <Grid Margin="0,1">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-                                    <Ellipse Grid.Column="0" Width="6" Height="6" Margin="0,0,5,0"
-                                             VerticalAlignment="Center"
-                                             Fill="{Binding MaCapacityStatus, Converter={StaticResource CapStatusToBrush}}"/>
-                                    <TextBlock Grid.Column="1"
-                                               Text="{Binding MaSummary}"
-                                               FontSize="10"
-                                               Foreground="{DynamicResource ForegroundBrush}"
-                                               VerticalAlignment="Center"/>
-                                    <TextBlock Grid.Column="2"
-                                               Text="{Binding RemainingMaSummary}"
-                                               FontSize="9" Opacity="0.55"
-                                               Foreground="{DynamicResource ForegroundBrush}"
-                                               VerticalAlignment="Center"/>
-                                </Grid>
-
-                            </StackPanel>
-
-                            <!-- Empty state (no Panel/Loop/SubCircuit selected or no config assigned) -->
-                            <StackPanel HorizontalAlignment="Center" Margin="0,4,0,4"
-                                        Visibility="{Binding IsCapacityEmpty, Converter={StaticResource BoolToVis}}">
-                                <TextBlock Text="Select a panel, loop, or NAC circuit to view metrics"
-                                           FontSize="10" HorizontalAlignment="Center"
-                                           Foreground="{DynamicResource IconForegroundBrush}"
-                                           Opacity="0.5"/>
-                            </StackPanel>
-
-                            <!-- ── NAC SubCircuit metrics (shown when a SubCircuit is selected) ── -->
-                            <StackPanel Margin="8,4,8,4"
-                                        Visibility="{Binding ShowSubCircuitMetrics, Converter={StaticResource BoolToVis}}">
-
-                                <!-- Gauges: Normal load | Alarm load | V-Drop | Remaining V -->
-                                <Grid Height="110" Margin="0,0,0,4">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="{Binding ShowVDropGauge, Converter={StaticResource BoolToGridLength}}"/>
-                                        <ColumnDefinition Width="{Binding ShowRemainingVoltGauge, Converter={StaticResource BoolToGridLength}}"/>
-                                    </Grid.ColumnDefinitions>
-                                    <controls:GaugeControl Grid.Column="0"
-                                                           Value="{Binding MaNormal}"
-                                                           Maximum="{Binding ScMaMax}"
-                                                           Label="Normal Load"
-                                                           Unit="mA"/>
-                                    <controls:GaugeControl Grid.Column="1"
-                                                           Value="{Binding MaUsed}"
-                                                           Maximum="{Binding ScMaMax}"
-                                                           Label="Alarm Load"
-                                                           Unit="mA"/>
-                                    <controls:GaugeControl Grid.Column="2"
-                                                           Value="{Binding ScVDropVolts}"
-                                                           Maximum="{Binding ScVDropMax}"
-                                                           Label="V-Drop"
-                                                           Unit="V"
-                                                           Visibility="{Binding ShowVDropGauge, Converter={StaticResource BoolToVis}}"/>
-                                    <controls:GaugeControl Grid.Column="3"
-                                                           Value="{Binding ScRemainingVolts}"
-                                                           Maximum="{Binding ScNominalVoltage}"
-                                                           Label="Remaining V"
-                                                           Unit="V"
-                                                           Visibility="{Binding ShowRemainingVoltGauge, Converter={StaticResource BoolToVis}}"/>
-                                </Grid>
-
-                                <!-- Current draw header -->
-                                <TextBlock Text="CURRENT DRAW" FontSize="8" FontWeight="SemiBold"
-                                           Foreground="{DynamicResource IconForegroundBrush}"
-                                           Opacity="0.7" Margin="0,0,0,4"/>
-
-                                <!-- Normal draw row -->
-                                <Grid Margin="0,2">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-                                    <materialDesign:PackIcon Grid.Column="0" Kind="FlashOutline"
-                                                             Width="12" Height="12"
-                                                             VerticalAlignment="Center"
-                                                             Margin="0,0,5,0"
-                                                             Foreground="{DynamicResource IconForegroundBrush}"/>
-                                    <TextBlock Grid.Column="1" Text="Normal load"
-                                               FontSize="10"
-                                               Foreground="{DynamicResource ForegroundBrush}"
-                                               VerticalAlignment="Center"/>
-                                    <TextBlock Grid.Column="2"
-                                               FontSize="10" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource ForegroundBrush}"
-                                               VerticalAlignment="Center">
-                                        <Run Text="{Binding MaNormal, StringFormat=F1, Mode=OneWay}"/>
-                                        <Run Text=" mA"/>
-                                    </TextBlock>
-                                </Grid>
-
-                                <!-- Alarm draw row (highlighted) -->
-                                <Grid Margin="0,2">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-                                    <materialDesign:PackIcon Grid.Column="0" Kind="Flash"
-                                                             Width="12" Height="12"
-                                                             VerticalAlignment="Center"
-                                                             Margin="0,0,5,0"
-                                                             Foreground="#FFE57335"/>
-                                    <TextBlock Grid.Column="1" Text="Alarm load"
-                                               FontSize="10"
-                                               Foreground="{DynamicResource ForegroundBrush}"
-                                               VerticalAlignment="Center"/>
-                                    <TextBlock Grid.Column="2"
-                                               FontSize="10" FontWeight="SemiBold"
-                                               Foreground="#FFE57335"
-                                               VerticalAlignment="Center">
-                                        <Run Text="{Binding MaUsed, StringFormat=F1, Mode=OneWay}"/>
-                                        <Run Text=" mA"/>
-                                    </TextBlock>
-                                </Grid>
-
-                                <!-- Voltage drop row (shown when wire assigned) -->
-                                <Grid Margin="0,2"
-                                      Visibility="{Binding ShowVDropGauge, Converter={StaticResource BoolToVis}}">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-                                    <materialDesign:PackIcon Grid.Column="0" Kind="ArrowCollapseDown"
-                                                             Width="12" Height="12"
-                                                             VerticalAlignment="Center"
-                                                             Margin="0,0,5,0"
-                                                             Foreground="{DynamicResource IconForegroundBrush}"/>
-                                    <TextBlock Grid.Column="1" Text="Voltage drop"
-                                               FontSize="10"
-                                               Foreground="{DynamicResource ForegroundBrush}"
-                                               VerticalAlignment="Center"/>
-                                    <TextBlock Grid.Column="2"
-                                               FontSize="10" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource ForegroundBrush}"
-                                               VerticalAlignment="Center">
-                                        <Run Text="{Binding ScVDropVolts, StringFormat=F2, Mode=OneWay}"/>
-                                        <Run Text=" V  (max "/>
-                                        <Run Text="{Binding ScVDropMax, StringFormat=F1, Mode=OneWay}"/>
-                                        <Run Text=" V)"/>
-                                    </TextBlock>
-                                </Grid>
-
-                                <!-- Remaining voltage row (shown when PSU nominal voltage is configured) -->
-                                <Grid Margin="0,2"
-                                      Visibility="{Binding ShowRemainingVoltGauge, Converter={StaticResource BoolToVis}}">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-                                    <materialDesign:PackIcon Grid.Column="0" Kind="BatteryHigh"
-                                                             Width="12" Height="12"
-                                                             VerticalAlignment="Center"
-                                                             Margin="0,0,5,0"
-                                                             Foreground="{DynamicResource IconForegroundBrush}"/>
-                                    <TextBlock Grid.Column="1" Text="Remaining voltage"
-                                               FontSize="10"
-                                               Foreground="{DynamicResource ForegroundBrush}"
-                                               VerticalAlignment="Center"/>
-                                    <TextBlock Grid.Column="2"
-                                               FontSize="10" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource ForegroundBrush}"
-                                               VerticalAlignment="Center">
-                                        <Run Text="{Binding ScRemainingVolts, StringFormat=F2, Mode=OneWay}"/>
-                                        <Run Text=" V  (of "/>
-                                        <Run Text="{Binding ScNominalVoltage, StringFormat=F1, Mode=OneWay}"/>
-                                        <Run Text=" V)"/>
-                                    </TextBlock>
-                                </Grid>
-
-                                <!-- Member devices section -->
-                                <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="0,4,0,4"/>
-                                <!-- Section header with count -->
-                                <Grid Margin="0,2">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-                                    <materialDesign:PackIcon Grid.Column="0" Kind="Devices"
-                                                             Width="12" Height="12"
-                                                             VerticalAlignment="Center"
-                                                             Margin="0,0,5,0"
-                                                             Foreground="{DynamicResource IconForegroundBrush}"/>
-                                    <TextBlock Grid.Column="1" Text="MEMBER DEVICES"
-                                               FontSize="8" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource IconForegroundBrush}"
-                                               Opacity="0.7"
-                                               VerticalAlignment="Center"/>
-                                    <TextBlock Grid.Column="2"
-                                               Text="{Binding ChildDeviceCount}"
-                                               FontSize="10" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource ForegroundBrush}"
-                                               VerticalAlignment="Center"/>
-                                </Grid>
-                                <!-- Per-device rows: name | normal draw | alarm draw -->
-                                <Grid Margin="0,4,0,2">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="" FontSize="8"/>
-                                    <TextBlock Grid.Column="1" Text="Normal"
-                                               FontSize="8" FontWeight="SemiBold" Opacity="0.55"
-                                               Foreground="{DynamicResource IconForegroundBrush}"
-                                               Margin="0,0,8,0"/>
-                                    <TextBlock Grid.Column="2" Text="Alarm"
-                                               FontSize="8" FontWeight="SemiBold" Opacity="0.7"
-                                               Foreground="#FFE57335"/>
-                                </Grid>
-                                <ItemsControl ItemsSource="{Binding ScMembers}" Margin="0,0,0,0">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Grid Margin="0,2">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*"/>
-                                                    <ColumnDefinition Width="Auto"/>
-                                                    <ColumnDefinition Width="Auto"/>
-                                                </Grid.ColumnDefinitions>
-                                                <TextBlock Grid.Column="0"
-                                                           Text="{Binding Name}"
-                                                           FontSize="9"
-                                                           Foreground="{DynamicResource ForegroundBrush}"
-                                                           TextTrimming="CharacterEllipsis"
-                                                           VerticalAlignment="Center"/>
-                                                <TextBlock Grid.Column="1"
-                                                           Text="{Binding CurrentDraw}"
-                                                           FontSize="9" FontWeight="SemiBold"
-                                                           Foreground="{DynamicResource IconForegroundBrush}"
-                                                           Margin="0,0,8,0"
-                                                           VerticalAlignment="Center"/>
-                                                <TextBlock Grid.Column="2"
-                                                           Text="{Binding AlarmDraw}"
-                                                           FontSize="9" FontWeight="SemiBold"
-                                                           Foreground="#FFE57335"
-                                                           VerticalAlignment="Center"/>
-                                            </Grid>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-
-                            </StackPanel>
-
-                        </StackPanel>
-
-                        <!-- Section separator -->
-                        <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="8,2,8,0"/>
-
-                        <!-- ═══════════════════════════════════════════════════ -->
-                        <!-- HEALTH STATUS SECTION                              -->
-                        <!-- ═══════════════════════════════════════════════════ -->
-                        <ToggleButton Style="{StaticResource SectionHeaderToggle}"
-                                      IsChecked="{Binding IsHealthSectionExpanded, Mode=TwoWay}">
+                <WrapPanel Margin="0,0,0,4">
+                        <Button
+                            Margin="0,0,8,8"
+                            Command="{Binding HighlightIssuesCommand}"
+                            Style="{StaticResource Button.Secondary}"
+                            ToolTip="Highlight Issues in Revit">
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="HEALTH STATUS"
-                                           FontSize="9" FontWeight="SemiBold"
-                                           Foreground="{DynamicResource IconForegroundBrush}"
-                                           VerticalAlignment="Center"/>
-                                <Border CornerRadius="8" Padding="4,0" Margin="5,0,0,0"
-                                        Background="#40DC6B6B"
-                                        Visibility="{Binding TotalHealthIssueCount, Converter={StaticResource CountToVis}}">
-                                    <TextBlock Text="{Binding TotalHealthIssueCount}"
-                                               FontSize="8" Foreground="#FFDC6B6B"
-                                               VerticalAlignment="Center"/>
-                                </Border>
+                                <materialDesign:PackIcon Kind="Crosshairs" Style="{StaticResource ButtonIconLabel}" />
+                                <TextBlock Text="Highlight issues" />
                             </StackPanel>
-                        </ToggleButton>
+                        </Button>
+                        <Button
+                            Margin="0,0,8,8"
+                            Command="{Binding Toggle3DRoutingCommand}"
+                            Style="{StaticResource Button.Secondary}"
+                            ToolTip="Toggle 3D Cable Routing">
+                            <StackPanel Orientation="Horizontal">
+                                <materialDesign:PackIcon Kind="VectorPolyline" Style="{StaticResource ButtonIconLabel}" />
+                                <TextBlock Text="3D routing" />
+                            </StackPanel>
+                        </Button>
+                        <Button
+                            Margin="0,0,8,8"
+                            Command="{Binding RunSystemCheckCommand}"
+                            Style="{StaticResource Button.Secondary}"
+                            ToolTip="Run System Check: copies a review prompt with this system’s data for an AI assistant">
+                            <StackPanel Orientation="Horizontal">
+                                <materialDesign:PackIcon Kind="RobotHappy" Style="{StaticResource ButtonIconLabel}" />
+                                <TextBlock Text="System check" />
+                            </StackPanel>
+                        </Button>
+                </WrapPanel>
 
-                        <ItemsControl Margin="0,0,0,4"
-                                      ItemsSource="{Binding HealthIssues}"
-                                      Visibility="{Binding IsHealthSectionExpanded, Converter={StaticResource BoolToVis}}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Grid Margin="8,2,8,2">
+                <controls:CardColumnsPanel x:Name="Cards" MinColumnWidth="340">
+
+                <Border
+                    x:Name="CapacityCard"
+                    Style="{StaticResource Card}">
+                    <StackPanel>
+                        <ToggleButton
+                            AutomationProperties.Name="Capacity"
+                            IsChecked="{Binding IsCapacitySectionExpanded}"
+                            Style="{StaticResource Toggle.Section}">
+                            <TextBlock Text="{Binding CapacitySectionTitle}" />
+                        </ToggleButton>
+                        <StackPanel Margin="0,6,0,0" Visibility="{Binding IsCapacitySectionExpanded, Converter={StaticResource BoolToVis}}">
+                            <!--  Panel or loop  -->
+                            <StackPanel Visibility="{Binding ShowGauges, Converter={StaticResource BoolToVis}}">
+                                <Grid Margin="0,0,0,8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <controls:GaugeControl
+                                        Grid.Column="0"
+                                        Label="Controller load"
+                                        Maximum="{Binding MaMax}"
+                                        Unit="mA"
+                                        Value="{Binding MaUsed}" />
+                                    <controls:GaugeControl
+                                        Grid.Column="1"
+                                        Label="Addresses"
+                                        Maximum="{Binding AddressesMax}"
+                                        Unit="addr"
+                                        Value="{Binding AddressesUsed}" />
+                                </Grid>
+                                <DockPanel Style="{StaticResource Stat.Row}">
+                                    <materialDesign:PackIcon
+                                        Width="15"
+                                        Height="15"
+                                        Margin="0,0,8,0"
+                                        VerticalAlignment="Center"
+                                        ui:StatusColor.Of="{Binding AddressCapacityStatus}"
+                                        DockPanel.Dock="Left" />
+                                    <TextBlock Style="{StaticResource Stat.Value}" Text="{Binding RemainingAddressesSummary}" />
+                                    <TextBlock Style="{StaticResource Stat.Name}" Text="{Binding AddressSummary}" />
+                                </DockPanel>
+                                <DockPanel Style="{StaticResource Stat.Row}">
+                                    <materialDesign:PackIcon
+                                        Width="15"
+                                        Height="15"
+                                        Margin="0,0,8,0"
+                                        VerticalAlignment="Center"
+                                        ui:StatusColor.Of="{Binding MaCapacityStatus}"
+                                        DockPanel.Dock="Left" />
+                                    <TextBlock Style="{StaticResource Stat.Value}" Text="{Binding RemainingMaSummary}" />
+                                    <TextBlock Style="{StaticResource Stat.Name}" Text="{Binding MaSummary}" />
+                                </DockPanel>
+                            </StackPanel>
+
+                            <!--  Nothing that has a capacity of its own  -->
+                            <TextBlock Margin="0,4" Visibility="{Binding IsCapacityEmpty, Converter={StaticResource BoolToVis}}">
+                                <TextBlock.Style>
+                                    <Style BasedOn="{StaticResource Type.Secondary}" TargetType="{x:Type TextBlock}">
+                                        <Setter Property="Text" Value="Select a panel, loop, or NAC circuit to view metrics" />
+                                        <Setter Property="TextWrapping" Value="Wrap" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HasSelection}" Value="True">
+                                                <Setter Property="Text" Value="Choose the panel or loop type in the list on the left to see its capacity" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+
+                            <!--  Sub-circuit  -->
+                            <StackPanel Visibility="{Binding ShowSubCircuitMetrics, Converter={StaticResource BoolToVis}}">
+                                <Grid Margin="0,0,0,8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="{Binding ShowVDropGauge, Converter={StaticResource BoolToGridLength}}" />
+                                        <ColumnDefinition Width="{Binding ShowRemainingVoltGauge, Converter={StaticResource BoolToGridLength}}" />
+                                    </Grid.ColumnDefinitions>
+                                    <controls:GaugeControl
+                                        Grid.Column="0"
+                                        Label="Normal load"
+                                        Maximum="{Binding ScMaMax}"
+                                        Unit="mA"
+                                        Value="{Binding MaNormal}" />
+                                    <controls:GaugeControl
+                                        Grid.Column="1"
+                                        Label="Alarm load"
+                                        Maximum="{Binding ScMaMax}"
+                                        Unit="mA"
+                                        Value="{Binding MaUsed}" />
+                                    <controls:GaugeControl
+                                        Grid.Column="2"
+                                        Label="V-drop"
+                                        Maximum="{Binding ScVDropMax}"
+                                        Unit="V"
+                                        Visibility="{Binding ShowVDropGauge, Converter={StaticResource BoolToVis}}"
+                                        Value="{Binding ScVDropVolts}" />
+                                    <controls:GaugeControl
+                                        Grid.Column="3"
+                                        Label="Remaining V"
+                                        Maximum="{Binding ScNominalVoltage}"
+                                        Unit="V"
+                                        Visibility="{Binding ShowRemainingVoltGauge, Converter={StaticResource BoolToVis}}"
+                                        Value="{Binding ScRemainingVolts}" />
+                                </Grid>
+                                <DockPanel Style="{StaticResource Stat.Row}">
+                                    <materialDesign:PackIcon Kind="FlashOutline" Style="{StaticResource StatGlyph}" />
+                                    <TextBlock Style="{StaticResource Stat.Value}">
+                                        <Run Text="{Binding MaNormal, StringFormat=F1, Mode=OneWay}" />
+                                        <Run Text="mA" />
+                                    </TextBlock>
+                                    <TextBlock Style="{StaticResource Stat.Name}" Text="Normal load" />
+                                </DockPanel>
+                                <DockPanel Style="{StaticResource Stat.Row}">
+                                    <materialDesign:PackIcon Kind="Flash" Style="{StaticResource StatGlyph}" />
+                                    <TextBlock Style="{StaticResource Stat.Value}">
+                                        <Run Text="{Binding MaUsed, StringFormat=F1, Mode=OneWay}" />
+                                        <Run Text="mA" />
+                                    </TextBlock>
+                                    <TextBlock Style="{StaticResource Stat.Name}" Text="Alarm load" />
+                                </DockPanel>
+                                <DockPanel Style="{StaticResource Stat.Row}" Visibility="{Binding ShowVDropGauge, Converter={StaticResource BoolToVis}}">
+                                    <materialDesign:PackIcon Kind="ArrowCollapseDown" Style="{StaticResource StatGlyph}" />
+                                    <TextBlock Style="{StaticResource Stat.Value}">
+                                        <Run Text="{Binding ScVDropVolts, StringFormat=F2, Mode=OneWay}" />
+                                        <Run Text="V (max" />
+                                        <Run Text="{Binding ScVDropMax, StringFormat=F1, Mode=OneWay}" />
+                                        <Run Text="V)" />
+                                    </TextBlock>
+                                    <TextBlock Style="{StaticResource Stat.Name}" Text="Voltage drop" />
+                                </DockPanel>
+                                <DockPanel Style="{StaticResource Stat.Row}" Visibility="{Binding ShowRemainingVoltGauge, Converter={StaticResource BoolToVis}}">
+                                    <materialDesign:PackIcon Kind="BatteryHigh" Style="{StaticResource StatGlyph}" />
+                                    <TextBlock Style="{StaticResource Stat.Value}">
+                                        <Run Text="{Binding ScRemainingVolts, StringFormat=F2, Mode=OneWay}" />
+                                        <Run Text="V (of" />
+                                        <Run Text="{Binding ScNominalVoltage, StringFormat=F1, Mode=OneWay}" />
+                                        <Run Text="V)" />
+                                    </TextBlock>
+                                    <TextBlock Style="{StaticResource Stat.Name}" Text="Remaining voltage" />
+                                </DockPanel>
+
+                                <DockPanel Margin="0,12,0,2">
+                                    <Border DockPanel.Dock="Right" Style="{StaticResource Badge}">
+                                        <TextBlock Text="{Binding ChildDeviceCount}" />
+                                    </Border>
+                                    <TextBlock Style="{StaticResource Type.Heading}" Text="Member devices" />
+                                </DockPanel>
+                                <Grid Grid.IsSharedSizeScope="True">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <Grid>
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="10"/>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" MinWidth="72" SharedSizeGroup="ScNormal" />
+                                            <ColumnDefinition Width="Auto" MinWidth="72" SharedSizeGroup="ScAlarm" />
                                         </Grid.ColumnDefinitions>
-
-                                        <!-- Status dot -->
-                                        <Ellipse Grid.Column="0" Width="7" Height="7"
-                                                 VerticalAlignment="Center"
-                                                 Fill="{Binding Status, Converter={StaticResource HealthStatusToBrush}}"/>
-
-                                        <!-- Description -->
-                                        <TextBlock Grid.Column="1" Margin="6,0,4,0"
-                                                   Text="{Binding Description}"
-                                                   FontSize="10"
-                                                   Foreground="{DynamicResource ForegroundBrush}"
-                                                   VerticalAlignment="Center"
-                                                   TextTrimming="CharacterEllipsis"/>
-
-                                        <!-- Count badge (only when > 0) -->
-                                        <Border Grid.Column="2" CornerRadius="8" Padding="4,0" Margin="0,0,4,0"
-                                                Background="#33FFFFFF"
-                                                Visibility="{Binding HasCount, Converter={StaticResource BoolToVis}}">
-                                            <TextBlock Text="{Binding Count}"
-                                                       FontSize="9"
-                                                       Foreground="{DynamicResource ForegroundBrush}"
-                                                       VerticalAlignment="Center"/>
-                                        </Border>
-
-                                        <!-- Highlight button -->
-                                        <Button Grid.Column="3"
-                                                Command="{Binding HighlightCommand}"
-                                                ToolTip="Highlight in Revit"
-                                                Style="{StaticResource PulseActionButtonStyle}"
-                                                Padding="4,1" FontSize="8"
-                                                Visibility="{Binding HasCount, Converter={StaticResource BoolToVis}}">
-                                            <materialDesign:PackIcon Kind="Crosshairs"
-                                                                     Width="10" Height="10"
-                                                                     VerticalAlignment="Center"/>
-                                        </Button>
-
+                                        <TextBlock
+                                            Grid.Column="1"
+                                            Style="{StaticResource Type.Caption}"
+                                            Text="Normal"
+                                            TextAlignment="Right" />
+                                        <TextBlock
+                                            Grid.Column="2"
+                                            Style="{StaticResource Type.Caption}"
+                                            Text="Alarm"
+                                            TextAlignment="Right" />
                                     </Grid>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-
-                        <!-- Section separator + DISTRIBUTION (hidden for SubCircuit / NAC lines) -->
-                        <StackPanel Visibility="{Binding ShowSubCircuitMetrics, Converter={StaticResource InverseBoolToVis}}">
-
-                        <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="8,0,8,0"/>
-
-                        <!-- ═══════════════════════════════════════════════════ -->
-                        <!-- DISTRIBUTION SECTION                               -->
-                        <!-- ═══════════════════════════════════════════════════ -->
-                        <ToggleButton Style="{StaticResource SectionHeaderToggle}"
-                                      IsChecked="{Binding IsDistributionSectionExpanded, Mode=TwoWay}">
-                            <TextBlock Text="DISTRIBUTION"
-                                       FontSize="9" FontWeight="SemiBold"
-                                       Foreground="{DynamicResource IconForegroundBrush}"/>
-                        </ToggleButton>
-
-                        <ItemsControl Margin="0,0,0,4"
-                                      ItemsSource="{Binding DistributionGroups}"
-                                      Visibility="{Binding IsDistributionSectionExpanded, Converter={StaticResource BoolToVis}}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <StackPanel Margin="8,2,8,2">
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="Auto"/>
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Grid.Column="0"
-                                                       Text="{Binding Name}"
-                                                       FontSize="10"
-                                                       Foreground="{DynamicResource ForegroundBrush}"
-                                                       TextTrimming="CharacterEllipsis"/>
-                                            <TextBlock Grid.Column="1"
-                                                       Text="{Binding Count}"
-                                                       FontSize="10" FontWeight="SemiBold"
-                                                       Foreground="{DynamicResource ForegroundBrush}"
-                                                       HorizontalAlignment="Right"/>
-                                        </Grid>
-                                        <!-- Inline fraction bar -->
-                                        <ProgressBar Value="{Binding Fraction}" Maximum="1.0"
-                                                     Height="3" Margin="0,2,0,0"
-                                                     Foreground="#FF0078D7"
-                                                     Background="#22FFFFFF"
-                                                     BorderThickness="0"/>
-                                    </StackPanel>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-
-                        <TextBlock Margin="8,4,8,4" FontSize="10" Opacity="0.5"
-                                   Foreground="{DynamicResource IconForegroundBrush}"
-                                   Text="Select a panel or loop to view distribution"
-                                   Visibility="{Binding DistributionGroups.Count, Converter={StaticResource CountToVis}, ConverterParameter=Invert}"
-                                   HorizontalAlignment="Center"/>
-
-                        <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="8,0,8,0"/>
-
+                                    <ItemsControl
+                                        Grid.Row="1"
+                                        Focusable="False"
+                                        ItemsSource="{Binding ScMembers}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid MinHeight="24">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" MinWidth="72" SharedSizeGroup="ScNormal" />
+                                                        <ColumnDefinition Width="Auto" MinWidth="72" SharedSizeGroup="ScAlarm" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock
+                                                        Style="{StaticResource Stat.Name}"
+                                                        Text="{Binding Name}"
+                                                        ToolTip="{Binding Name}" />
+                                                    <TextBlock
+                                                        Grid.Column="1"
+                                                        Margin="12,0,0,0"
+                                                        Style="{StaticResource Stat.Value}"
+                                                        Text="{Binding CurrentDraw}" />
+                                                    <TextBlock
+                                                        Grid.Column="2"
+                                                        Margin="12,0,0,0"
+                                                        Style="{StaticResource Stat.Value}"
+                                                        Text="{Binding AlarmDraw}" />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </Grid>
+                            </StackPanel>
                         </StackPanel>
+                    </StackPanel>
+                </Border>
 
-                        <!-- ═══════════════════════════════════════════════════ -->
-                        <!-- CABLING & SPATIAL SECTION                          -->
-                        <!-- ═══════════════════════════════════════════════════ -->
-                        <ToggleButton Style="{StaticResource SectionHeaderToggle}"
-                                      IsChecked="{Binding IsCablingSectionExpanded, Mode=TwoWay}"
-                                      Visibility="{Binding ShowCablingSection, Converter={StaticResource BoolToVis}}">
-                            <TextBlock Text="CABLING &amp; SPATIAL"
-                                       FontSize="9" FontWeight="SemiBold"
-                                       Foreground="{DynamicResource IconForegroundBrush}"/>
+                <Border
+                    x:Name="BatteryCard"
+                    Style="{StaticResource Card}"
+                    Visibility="{Binding ShowBatterySection, Converter={StaticResource BoolToVis}}">
+                    <StackPanel>
+                        <ToggleButton
+                            AutomationProperties.Name="Battery / PSU"
+                            IsChecked="{Binding IsBatterySectionExpanded}"
+                            Style="{StaticResource Toggle.Section}">
+                            <TextBlock Text="Battery / PSU" />
                         </ToggleButton>
+                        <StackPanel Margin="0,6,0,0" Visibility="{Binding IsBatterySectionExpanded, Converter={StaticResource BoolToVis}}">
+                            <DockPanel Style="{StaticResource Stat.Row}">
+                                <materialDesign:PackIcon
+                                        Width="15"
+                                        Height="15"
+                                        Margin="0,0,8,0"
+                                        VerticalAlignment="Center"
+                                        ui:StatusColor.Of="{Binding BatteryCapacityStatus}"
+                                        DockPanel.Dock="Left" />
+                                <TextBlock
+                                    VerticalAlignment="Center"
+                                    Style="{StaticResource Type.Body}"
+                                    Text="{Binding BatteryCapacitySummary}" />
+                            </DockPanel>
+                            <DockPanel>
+                                <DockPanel.Style>
+                                    <Style BasedOn="{StaticResource Stat.Row}" TargetType="{x:Type DockPanel}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding BatteryRecommendedSummary}" Value="">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding BatteryRecommendedSummary}" Value="—">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </DockPanel.Style>
+                                <TextBlock Style="{StaticResource Stat.Value}" Text="{Binding BatteryRecommendedSummary}" />
+                                <TextBlock Style="{StaticResource Stat.Name}" Text="Recommended" />
+                            </DockPanel>
+                            <DockPanel Style="{StaticResource Stat.Row}">
+                                <TextBlock Style="{StaticResource Stat.Value}" Text="{Binding BatteryStandbyCurrentSummary}" />
+                                <TextBlock Style="{StaticResource Stat.Name}" Text="Standby load" />
+                            </DockPanel>
+                            <DockPanel Style="{StaticResource Stat.Row}">
+                                <TextBlock Style="{StaticResource Stat.Value}" Text="{Binding BatteryAlarmCurrentSummary}" />
+                                <TextBlock Style="{StaticResource Stat.Name}" Text="Alarm load" />
+                            </DockPanel>
+                            <DockPanel>
+                                <DockPanel.Style>
+                                    <Style BasedOn="{StaticResource Stat.Row}" TargetType="{x:Type DockPanel}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding BatteryPsuSummary}" Value="">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </DockPanel.Style>
+                                <materialDesign:PackIcon
+                                        Width="15"
+                                        Height="15"
+                                        Margin="0,0,8,0"
+                                        VerticalAlignment="Center"
+                                        ui:StatusColor.Of="{Binding BatteryPsuStatus}"
+                                        DockPanel.Dock="Left" />
+                                <TextBlock
+                                    VerticalAlignment="Center"
+                                    Style="{StaticResource Type.Body}"
+                                    Text="{Binding BatteryPsuSummary}" />
+                            </DockPanel>
+                            <TextBlock
+                                Margin="0,4,0,0"
+                                Style="{StaticResource Type.Caption}"
+                                Text="{Binding BatteryStandardSummary}" />
+                            <WrapPanel Margin="0,10,0,0">
+                                <Button
+                                    Margin="0,0,8,0"
+                                    Command="{Binding CopyBatteryReportCommand}"
+                                    Style="{StaticResource Button.Secondary}"
+                                    ToolTip="Copy the complete battery sizing report">
+                                    <StackPanel Orientation="Horizontal">
+                                        <materialDesign:PackIcon Kind="ContentCopy" Style="{StaticResource ButtonIconLabel}" />
+                                        <TextBlock Text="Copy report" />
+                                    </StackPanel>
+                                </Button>
+                                <Button
+                                    Command="{Binding SaveBatteryReportCommand}"
+                                    Style="{StaticResource Button.Secondary}"
+                                    ToolTip="Save the complete battery sizing report as UTF-8 text">
+                                    <StackPanel Orientation="Horizontal">
+                                        <materialDesign:PackIcon Kind="ContentSaveOutline" Style="{StaticResource ButtonIconLabel}" />
+                                        <TextBlock Text="Save report…" />
+                                    </StackPanel>
+                                </Button>
+                            </WrapPanel>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
 
-                        <StackPanel Margin="0,0,0,4"
-                                    Visibility="{Binding IsCablingSectionExpanded, Converter={StaticResource BoolToVis}}">
-
-                            <!-- Panel/multi-loop summary -->
-                            <Grid Margin="8,2,8,1"
-                                  Visibility="{Binding ShowCablingSection, Converter={StaticResource BoolToVis}}">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="Total cable" FontSize="10"
-                                           Foreground="{DynamicResource ForegroundBrush}"
-                                           VerticalAlignment="Center"/>
-                                <TextBlock Grid.Column="1" Text="{Binding TotalCableLengthDisplay}"
-                                           FontSize="10" FontWeight="SemiBold"
-                                           Foreground="{DynamicResource ForegroundBrush}"/>
-                            </Grid>
-                            <Grid Margin="8,1,8,4"
-                                  Visibility="{Binding ShowCablingSection, Converter={StaticResource BoolToVis}}">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="Longest loop" FontSize="10"
-                                           Foreground="{DynamicResource ForegroundBrush}"
-                                           VerticalAlignment="Center"/>
-                                <TextBlock Grid.Column="1" Text="{Binding LongestLoopDisplay}"
-                                           FontSize="10" Opacity="0.7"
-                                           Foreground="{DynamicResource ForegroundBrush}"
-                                           MaxWidth="120" TextTrimming="CharacterEllipsis"/>
-                            </Grid>
-
-                            <!-- Per-loop breakdown -->
-                            <ItemsControl Margin="0,0,0,0"
-                                          ItemsSource="{Binding LoopCablingInfos}">
+                <Border
+                    x:Name="CablingCard"
+                    Style="{StaticResource Card}"
+                    Visibility="{Binding ShowCablingSection, Converter={StaticResource BoolToVis}}">
+                    <StackPanel>
+                        <ToggleButton
+                            AutomationProperties.Name="Cabling"
+                            IsChecked="{Binding IsCablingSectionExpanded}"
+                            Style="{StaticResource Toggle.Section}">
+                            <TextBlock Text="Cabling" />
+                        </ToggleButton>
+                        <StackPanel Margin="0,6,0,0" Visibility="{Binding IsCablingSectionExpanded, Converter={StaticResource BoolToVis}}">
+                            <DockPanel Style="{StaticResource Stat.Row}">
+                                <TextBlock Style="{StaticResource Stat.Value}" Text="{Binding TotalCableLengthDisplay}" />
+                                <TextBlock Style="{StaticResource Stat.Name}" Text="Total cable" />
+                            </DockPanel>
+                            <DockPanel Style="{StaticResource Stat.Row}">
+                                <TextBlock Style="{StaticResource Stat.Value}" Text="{Binding LongestLoopDisplay}" />
+                                <TextBlock Style="{StaticResource Stat.Name}" Text="Longest loop" />
+                            </DockPanel>
+                            <Rectangle Margin="0,6" Style="{StaticResource Hairline}" />
+                            <ItemsControl Focusable="False" ItemsSource="{Binding LoopCablingInfos}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Grid Margin="8,1,8,1">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="Auto"/>
-                                                <ColumnDefinition Width="Auto"/>
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Grid.Column="0"
-                                                       Text="{Binding LoopName}"
-                                                       FontSize="10" Opacity="0.7"
-                                                       Foreground="{DynamicResource ForegroundBrush}"
-                                                       TextTrimming="CharacterEllipsis"/>
-                                            <TextBlock Grid.Column="1"
-                                                       Text="{Binding LengthDisplay}"
-                                                       FontSize="10"
-                                                       Foreground="{DynamicResource ForegroundBrush}"
-                                                       Margin="6,0,0,0"/>
-                                            <TextBlock Grid.Column="2"
-                                                       Text="{Binding MetresPerDevice, StringFormat={}{0:F1} m/dev}"
-                                                       FontSize="9" Opacity="0.55"
-                                                       Foreground="{DynamicResource ForegroundBrush}"
-                                                       Margin="6,0,0,0"/>
-                                        </Grid>
+                                        <DockPanel Style="{StaticResource Stat.Row}">
+                                            <TextBlock
+                                                Width="76"
+                                                DockPanel.Dock="Right"
+                                                Style="{StaticResource Type.Caption}"
+                                                Text="{Binding MetresPerDevice, StringFormat={}{0:F1} m/dev}"
+                                                TextAlignment="Right"
+                                                VerticalAlignment="Center" />
+                                            <TextBlock Style="{StaticResource Stat.Value}" Text="{Binding LengthDisplay}" />
+                                            <TextBlock Style="{StaticResource Stat.Name}" Text="{Binding LoopName}" />
+                                        </DockPanel>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-
-                            <!-- Placeholder fields (future: voltage drop / complexity score) -->
-                            <!-- <TextBlock Text="Voltage drop estimate: —" .../> -->
-                            <!-- <TextBlock Text="Complexity score: —" .../> -->
-
                         </StackPanel>
+                    </StackPanel>
+                </Border>
 
-                        <!-- Section separator (only when cabling is visible) -->
-                        <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="8,0,8,0"
-                                Visibility="{Binding ShowCablingSection, Converter={StaticResource BoolToVis}}"/>
-
-                        <!-- ═══════════════════════════════════════════════════ -->
-                        <!-- BATTERY / PSU SECTION                              -->
-                        <!-- ═══════════════════════════════════════════════════ -->
-                        <ToggleButton Style="{StaticResource SectionHeaderToggle}"
-                                      IsChecked="{Binding IsBatterySectionExpanded, Mode=TwoWay}"
-                                      Visibility="{Binding ShowBatterySection, Converter={StaticResource BoolToVis}}">
-                            <TextBlock Text="BATTERY / PSU"
-                                       FontSize="9" FontWeight="SemiBold"
-                                       Foreground="{DynamicResource IconForegroundBrush}"/>
-                        </ToggleButton>
-
-                        <StackPanel Margin="0,0,0,4"
-                                    Visibility="{Binding IsBatterySectionExpanded, Converter={StaticResource BoolToVis}}">
-
-                            <!-- Capacity row -->
-                            <Grid Margin="8,2,8,1"
-                                  Visibility="{Binding ShowBatterySection, Converter={StaticResource BoolToVis}}">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-                                <Ellipse Grid.Column="0" Width="6" Height="6" Margin="0,0,5,0"
-                                         VerticalAlignment="Center"
-                                         Fill="{Binding BatteryCapacityStatus, Converter={StaticResource CapStatusToBrush}}"/>
-                                <TextBlock Grid.Column="1"
-                                           Text="{Binding BatteryCapacitySummary}"
-                                           FontSize="10"
-                                           Foreground="{DynamicResource ForegroundBrush}"
-                                           VerticalAlignment="Center"
-                                           TextWrapping="Wrap"/>
-                            </Grid>
-
-                            <!-- Recommended battery row (hidden when empty) -->
-                            <Grid Margin="8,1,8,1">
-                                <Grid.Style>
-                                    <Style TargetType="Grid">
-                                        <Setter Property="Visibility" Value="Visible"/>
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding BatteryRecommendedSummary}" Value="">
-                                                <Setter Property="Visibility" Value="Collapsed"/>
-                                            </DataTrigger>
-                                            <DataTrigger Binding="{Binding BatteryRecommendedSummary}" Value="—">
-                                                <Setter Property="Visibility" Value="Collapsed"/>
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </Grid.Style>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="Recommended" FontSize="10"
-                                           Foreground="{DynamicResource ForegroundBrush}"
-                                           Opacity="0.75"
-                                           VerticalAlignment="Center"/>
-                                <TextBlock Grid.Column="1"
-                                           Text="{Binding BatteryRecommendedSummary}"
-                                           FontSize="10" FontWeight="SemiBold"
-                                           Foreground="{DynamicResource ForegroundBrush}"
-                                           TextWrapping="Wrap"/>
-                            </Grid>
-
-                            <!-- Standby current row -->
-                            <Grid Margin="8,1,8,1"
-                                  Visibility="{Binding ShowBatterySection, Converter={StaticResource BoolToVis}}">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="Standby load" FontSize="10"
-                                           Foreground="{DynamicResource ForegroundBrush}"
-                                           Opacity="0.75"
-                                           VerticalAlignment="Center"/>
-                                <TextBlock Grid.Column="1"
-                                           Text="{Binding BatteryStandbyCurrentSummary}"
-                                           FontSize="10" FontWeight="SemiBold"
-                                           Foreground="{DynamicResource ForegroundBrush}"/>
-                            </Grid>
-
-                            <!-- Alarm current row -->
-                            <Grid Margin="8,1,8,1"
-                                  Visibility="{Binding ShowBatterySection, Converter={StaticResource BoolToVis}}">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="Alarm load" FontSize="10"
-                                           Foreground="{DynamicResource ForegroundBrush}"
-                                           Opacity="0.75"
-                                           VerticalAlignment="Center"/>
-                                <TextBlock Grid.Column="1"
-                                           Text="{Binding BatteryAlarmCurrentSummary}"
-                                           FontSize="10" FontWeight="SemiBold"
-                                           Foreground="{DynamicResource ForegroundBrush}"/>
-                            </Grid>
-
-                            <!-- PSU output row (hidden when empty) -->
-                            <Grid Margin="8,1,8,1">
-                                <Grid.Style>
-                                    <Style TargetType="Grid">
-                                        <Setter Property="Visibility" Value="Visible"/>
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding BatteryPsuSummary}" Value="">
-                                                <Setter Property="Visibility" Value="Collapsed"/>
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </Grid.Style>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-                                <Ellipse Grid.Column="0" Width="6" Height="6" Margin="0,0,5,0"
-                                         VerticalAlignment="Center"
-                                         Fill="{Binding BatteryPsuStatus, Converter={StaticResource CapStatusToBrush}}"/>
-                                <TextBlock Grid.Column="1"
-                                           Text="{Binding BatteryPsuSummary}"
-                                           FontSize="10"
-                                           Foreground="{DynamicResource ForegroundBrush}"
-                                           VerticalAlignment="Center"
-                                           TextWrapping="Wrap"/>
-                            </Grid>
-
-                            <!-- Standard/params note row -->
-                            <Grid Margin="8,1,8,4"
-                                  Visibility="{Binding ShowBatterySection, Converter={StaticResource BoolToVis}}">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="{Binding BatteryStandardSummary}"
-                                           FontSize="9" Opacity="0.55"
-                                           Foreground="{DynamicResource IconForegroundBrush}"
-                                           TextWrapping="Wrap"/>
-                            </Grid>
-
-                            <StackPanel Orientation="Horizontal"
-                                        HorizontalAlignment="Right"
-                                        Margin="8,3,8,4"
-                                        Visibility="{Binding ShowBatterySection, Converter={StaticResource BoolToVis}}">
-                                <Button Command="{Binding CopyBatteryReportCommand}"
-                                        Style="{StaticResource PulseActionButtonStyle}"
-                                        Padding="6,3"
-                                        Margin="0,0,4,0"
-                                        ToolTip="Copy the complete battery sizing report">
-                                    <StackPanel Orientation="Horizontal">
-                                        <materialDesign:PackIcon Kind="ContentCopy" Width="12" Height="12" Margin="0,0,4,0"/>
-                                        <TextBlock Text="Copy report" FontSize="9"/>
-                                    </StackPanel>
-                                </Button>
-                                <Button Command="{Binding SaveBatteryReportCommand}"
-                                        Style="{StaticResource PulseActionButtonStyle}"
-                                        Padding="6,3"
-                                        ToolTip="Save the complete battery sizing report as UTF-8 text">
-                                    <StackPanel Orientation="Horizontal">
-                                        <materialDesign:PackIcon Kind="ContentSaveOutline" Width="12" Height="12" Margin="0,0,4,0"/>
-                                        <TextBlock Text="Save report…" FontSize="9"/>
-                                    </StackPanel>
-                                </Button>
+                <Border
+                    x:Name="HealthCard"
+                    Style="{StaticResource Card}">
+                    <StackPanel>
+                        <ToggleButton
+                            AutomationProperties.Name="Health status"
+                            IsChecked="{Binding IsHealthSectionExpanded}"
+                            Style="{StaticResource Toggle.Section}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="Health status" />
+                                <Border
+                                    Margin="8,0,0,0"
+                                    Style="{StaticResource Badge.Warning}"
+                                    Visibility="{Binding TotalHealthIssueCount, Converter={StaticResource CountToVis}}">
+                                    <TextBlock Text="{Binding TotalHealthIssueCount}" />
+                                </Border>
                             </StackPanel>
-
+                        </ToggleButton>
+                        <StackPanel Margin="0,6,0,0" Visibility="{Binding IsHealthSectionExpanded, Converter={StaticResource BoolToVis}}">
+                            <ItemsControl Focusable="False" ItemsSource="{Binding HealthIssues}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <DockPanel MinHeight="32">
+                                            <materialDesign:PackIcon
+                                        Width="15"
+                                        Height="15"
+                                        Margin="0,0,8,0"
+                                        VerticalAlignment="Center"
+                                        ui:StatusColor.Of="{Binding Mark}"
+                                        DockPanel.Dock="Left" />
+                                            <Button
+                                                AutomationProperties.Name="Highlight in Revit"
+                                                Command="{Binding HighlightCommand}"
+                                                DockPanel.Dock="Right"
+                                                Style="{StaticResource Button.Icon}"
+                                                ToolTip="Highlight in Revit"
+                                                Visibility="{Binding HasCount, Converter={StaticResource BoolToVis}}">
+                                                <materialDesign:PackIcon
+                                                    Width="16"
+                                                    Height="16"
+                                                    Kind="Crosshairs" />
+                                            </Button>
+                                            <Border
+                                                Margin="8,0,4,0"
+                                                ui:StatusColor.Of="{Binding Status}"
+                                                DockPanel.Dock="Right"
+                                                Style="{StaticResource Badge}"
+                                                Visibility="{Binding HasCount, Converter={StaticResource BoolToVis}}">
+                                                <TextBlock Text="{Binding Count}" />
+                                            </Border>
+                                            <TextBlock
+                                                VerticalAlignment="Center"
+                                                Style="{StaticResource Type.Body}"
+                                                Text="{Binding Description}" />
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
                         </StackPanel>
+                    </StackPanel>
+                </Border>
 
-                        <!-- Section separator (only when battery section is visible) -->
-                        <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="8,0,8,0"
-                                Visibility="{Binding ShowBatterySection, Converter={StaticResource BoolToVis}}"/>
-
+                <Border
+                    x:Name="DistributionCard"
+                    Style="{StaticResource Card}"
+                    Visibility="{Binding ShowSubCircuitMetrics, Converter={StaticResource InverseBoolToVis}}">
+                    <StackPanel>
+                        <ToggleButton
+                            AutomationProperties.Name="Distribution"
+                            IsChecked="{Binding IsDistributionSectionExpanded}"
+                            Style="{StaticResource Toggle.Section}">
+                            <TextBlock Text="Distribution" />
+                        </ToggleButton>
+                        <StackPanel Margin="0,6,0,0" Visibility="{Binding IsDistributionSectionExpanded, Converter={StaticResource BoolToVis}}">
+                            <ItemsControl Focusable="False" ItemsSource="{Binding DistributionGroups}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Margin="0,0,0,8">
+                                            <DockPanel Style="{StaticResource Stat.Row}">
+                                                <TextBlock Style="{StaticResource Stat.Value}" Text="{Binding Count}" />
+                                                <TextBlock Style="{StaticResource Stat.Name}" Text="{Binding Name}" />
+                                            </DockPanel>
+                                            <ProgressBar
+                                                Maximum="1"
+                                                Style="{StaticResource Progress.Bar}"
+                                                Value="{Binding Fraction, Mode=OneWay}" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock
+                                Margin="0,4,0,4"
+                                Style="{StaticResource Type.Secondary}"
+                                Text="No devices to show"
+                                Visibility="{Binding DistributionGroups.Count, Converter={StaticResource CountToVis}, ConverterParameter=Invert}" />
                         </StackPanel>
-                    </ScrollViewer>
+                    </StackPanel>
+                </Border>
+                </controls:CardColumnsPanel>
+            </StackPanel>
+        </ScrollViewer>
 
-                    <!-- ═══════════════════════════════════════════════════ -->
-                    <!-- QUICK ACTIONS — pinned to bottom                   -->
-                    <!-- ═══════════════════════════════════════════════════ -->
-                    <Border Grid.Row="1"
-                            BorderThickness="0,1,0,0"
-                            BorderBrush="{DynamicResource BorderBrush}">
-                        <StackPanel Margin="8,6,8,8">
-
-                            <TextBlock Text="QUICK ACTIONS"
-                                       FontSize="9" FontWeight="SemiBold"
-                                       Foreground="{DynamicResource IconForegroundBrush}"
-                                       Margin="0,0,0,5"/>
-
-                            <!-- Single-row action buttons -->
-                            <UniformGrid Rows="1" Columns="4" Margin="0,0,0,4">
-
-                                <!-- Run System Check -->
-                                <Button Command="{Binding RunSystemCheckCommand}"
-                                        Style="{StaticResource PulseActionButtonStyle}"
-                                        HorizontalContentAlignment="Center"
-                                        VerticalContentAlignment="Center"
-                                        Padding="6,6" Margin="0,0,2,0"
-                                        ToolTip="Run System Check">
-                                    <StackPanel Orientation="Horizontal">
-                                        <materialDesign:PackIcon Kind="RobotHappy" Width="13" Height="13"
-                                                                 VerticalAlignment="Center" Margin="0,0,5,0"
-                                                                 Foreground="{DynamicResource IconForegroundBrush}"/>
-                                        <TextBlock Text="Check" FontSize="10"
-                                                   VerticalAlignment="Center"
-                                                   Foreground="{DynamicResource ForegroundBrush}"/>
-                                    </StackPanel>
-                                </Button>
-
-                                <!-- Highlight Issues -->
-                                <Button Command="{Binding HighlightIssuesCommand}"
-                                        Style="{StaticResource PulseActionButtonStyle}"
-                                        HorizontalContentAlignment="Center"
-                                        VerticalContentAlignment="Center"
-                                        Padding="6,6" Margin="0,0,2,0"
-                                        ToolTip="Highlight Issues in Revit">
-                                    <StackPanel Orientation="Horizontal">
-                                        <materialDesign:PackIcon Kind="Crosshairs" Width="13" Height="13"
-                                                                 VerticalAlignment="Center" Margin="0,0,5,0"
-                                                                 Foreground="{DynamicResource IconForegroundBrush}"/>
-                                        <TextBlock Text="Highlight" FontSize="10"
-                                                   VerticalAlignment="Center"
-                                                   Foreground="{DynamicResource ForegroundBrush}"/>
-                                    </StackPanel>
-                                </Button>
-
-                                <!-- Toggle 3D Routing -->
-                                <Button Command="{Binding Toggle3DRoutingCommand}"
-                                        Style="{StaticResource PulseActionButtonStyle}"
-                                        HorizontalContentAlignment="Center"
-                                        VerticalContentAlignment="Center"
-                                        Padding="6,6" Margin="0,0,2,0"
-                                        ToolTip="Toggle 3D Cable Routing">
-                                    <StackPanel Orientation="Horizontal">
-                                        <materialDesign:PackIcon Kind="VectorPolyline" Width="13" Height="13"
-                                                                 VerticalAlignment="Center" Margin="0,0,5,0"
-                                                                 Foreground="{DynamicResource IconForegroundBrush}"/>
-                                        <TextBlock Text="3D Route" FontSize="10"
-                                                   VerticalAlignment="Center"
-                                                   Foreground="{DynamicResource ForegroundBrush}"/>
-                                    </StackPanel>
-                                </Button>
-
-
-
-                            </UniformGrid>
-
-                            <!-- Transient toast notification -->
-                            <Border CornerRadius="3" Padding="8,4"
-                                    Background="#40FFFFFF"
-                                    Visibility="{Binding ShowToast, Converter={StaticResource BoolToVis}}">
-                                <TextBlock Text="{Binding ToastText}"
-                                           FontSize="10" Foreground="{DynamicResource ForegroundBrush}"
-                                           TextWrapping="Wrap"/>
-                            </Border>
-
-                        </StackPanel>
-                    </Border>
-
-                </Grid>
-
-            </Border>
-
-        </Grid>
-    </Border>
+        <!--  Short confirmation of a quick action  -->
+        <Border
+            Margin="16"
+            Padding="14,8"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Bottom"
+            IsHitTestVisible="False"
+            Style="{StaticResource Floating}"
+            Visibility="{Binding ShowToast, Converter={StaticResource BoolToVis}}">
+            <TextBlock Style="{StaticResource Type.Body}" Text="{Binding ToastText}" />
+        </Border>
+    </Grid>
 </UserControl>

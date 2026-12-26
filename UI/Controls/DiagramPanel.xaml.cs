@@ -24,8 +24,8 @@ namespace Pulse.UI.Controls
 {
     public partial class DiagramPanel : UserControl
     {
-        private const double ExpandedWidth  = 300;
-        private const double CollapsedWidth = 28;
+        private const double ExpandedWidth  = 560;
+        private const double CollapsedWidth = 40;
 
         // Tracks the user's last expanded width so GridSplitter resizes are preserved
         // across collapse/expand cycles and across sessions.
@@ -223,12 +223,12 @@ namespace Pulse.UI.Controls
         /// <summary>Whether the panel is currently expanded.</summary>
         public bool IsExpanded => _isExpanded;
 
-        /// <summary>Restores the saved expanded width from a previous session. Always starts collapsed.</summary>
-        public void RestoreState(double savedExpandedWidth)
+        /// <summary>Restores the width and the open or hidden state of a previous session.</summary>
+        public void RestoreState(double savedExpandedWidth, bool expanded)
         {
             if (savedExpandedWidth >= CollapsedWidth + 1)
                 _expandedWidth = savedExpandedWidth;
-            _isExpanded = false;
+            _isExpanded = expanded;
             ApplyState();
         }
 
@@ -246,7 +246,7 @@ namespace Pulse.UI.Controls
 
         private void ApplyState(bool animate = false)
         {
-            if (animate && IsLoaded && Parent is Grid parentGrid)
+            if (animate && IsLoaded && !ThemeManager.ReducedMotion && Parent is Grid parentGrid)
             {
                 int col = Grid.GetColumn(this);
                 if (col >= 0 && col < parentGrid.ColumnDefinitions.Count)
@@ -263,7 +263,7 @@ namespace Pulse.UI.Controls
                     cd.MinWidth  = CollapsedWidth;
                     cd.MaxWidth  = double.MaxValue;
                     _isAnimating = true;
-                    parentGrid.SizeChanged -= OnParentGridSizeChanged;
+                    PageHost(parentGrid).SizeChanged -= OnParentGridSizeChanged;
 
                     var anim = new GridLengthAnimation
                     {
@@ -303,30 +303,35 @@ namespace Pulse.UI.Controls
 
         private void ApplyExpandedVisuals()
         {
-            HeaderBorder.Visibility          = Visibility.Visible;
-            DiagramContent.Visibility        = Visibility.Visible;
-            HeaderTitleStack.Visibility      = Visibility.Visible;
-            CollapsedLabel.Visibility        = Visibility.Collapsed;
-            CanvasSettingsButton.Visibility  = Visibility.Visible;
-            ToggleIcon.Kind                  = PackIconKind.ChevronRight;
+            HeaderBorder.Visibility   = Visibility.Visible;
+            ToggleHost.Visibility     = Visibility.Visible;
+            CanvasBackdrop.Visibility = Visibility.Visible;
+            DiagramContent.Visibility = Visibility.Visible;
+            CollapsedLabel.Visibility = Visibility.Collapsed;
         }
 
         private void ApplyCollapsedVisuals()
         {
-            HeaderBorder.Visibility          = Visibility.Collapsed;
-            DiagramContent.Visibility        = Visibility.Collapsed;
-            HeaderTitleStack.Visibility      = Visibility.Collapsed;
-            CollapsedLabel.Visibility        = Visibility.Visible;
-            CanvasSettingsButton.Visibility  = Visibility.Collapsed;
-            ToggleIcon.Kind                  = PackIconKind.ChevronLeft;
+            HeaderBorder.Visibility   = Visibility.Collapsed;
+            ToggleHost.Visibility     = Visibility.Collapsed;
+            CanvasBackdrop.Visibility = Visibility.Collapsed;
+            DiagramContent.Visibility = Visibility.Collapsed;
+            CollapsedLabel.Visibility = Visibility.Visible;
         }
 
-        // Minimum width the remaining columns must keep:
-        // topology MinWidth(250) + Margin(4) + splitter(1) + inspector(300) + Margin(4) + outer splitter(1) = 560.
-        private const double LeftBlockReserved = 560;
+        // Minimum width the remaining columns must keep: the page (456) and the splitter (12).
+        private const double LeftBlockReserved = 468;
 
         // Minimum column width when the panel is expanded.
-        private const double ExpandedMinWidth = 500;
+        private const double ExpandedMinWidth = 480;
+
+        /// <summary>
+        /// The element around the grid. A grid whose columns ask for more than there is reports the width it asked for;
+        /// the element around it keeps the width there is.
+        /// </summary>
+        private static FrameworkElement PageHost(Grid parentGrid) => parentGrid.Parent as FrameworkElement ?? parentGrid;
+
+        private static double AvailableWidth(Grid parentGrid) => PageHost(parentGrid).ActualWidth;
 
         private void SetParentColumnWidth(double width)
         {
@@ -338,17 +343,18 @@ namespace Pulse.UI.Controls
                     var cd      = parentGrid.ColumnDefinitions[col];
                     double minW = _isExpanded ? ExpandedMinWidth : CollapsedWidth;
                     double maxW = _isExpanded
-                        ? Math.Max(ExpandedMinWidth, parentGrid.ActualWidth - LeftBlockReserved)
+                        ? Math.Max(ExpandedMinWidth, AvailableWidth(parentGrid) - LeftBlockReserved)
                         : CollapsedWidth;
                     cd.MinWidth = minW;
                     cd.MaxWidth = maxW;
                     cd.Width    = new GridLength(Math.Max(minW, Math.Min(width, maxW)));
                 }
 
-                // Keep MaxWidth (and clamped Width) current whenever the parent grid is resized.
-                parentGrid.SizeChanged -= OnParentGridSizeChanged;
+                // Keep MaxWidth (and clamped Width) current whenever the page is resized.
+                var host = PageHost(parentGrid);
+                host.SizeChanged -= OnParentGridSizeChanged;
                 if (_isExpanded)
-                    parentGrid.SizeChanged += OnParentGridSizeChanged;
+                    host.SizeChanged += OnParentGridSizeChanged;
             }
         }
 
@@ -359,7 +365,7 @@ namespace Pulse.UI.Controls
             int col = Grid.GetColumn(this);
             if (col < 0 || col >= parentGrid.ColumnDefinitions.Count) return;
             var cd     = parentGrid.ColumnDefinitions[col];
-            double cap = Math.Max(ExpandedMinWidth, parentGrid.ActualWidth - LeftBlockReserved);
+            double cap = Math.Max(ExpandedMinWidth, AvailableWidth(parentGrid) - LeftBlockReserved);
             cd.MaxWidth = cap;
             // Clamp current width into [ExpandedMinWidth, cap].
             double cur = cd.Width.Value;
@@ -467,27 +473,7 @@ namespace Pulse.UI.Controls
                     DiagramContent.ReleaseMouseCapture();
                     DiagramContent.Cursor = Cursors.Arrow;
 
-                    if (_hasPaper && _paperW > 0 && _paperH > 0)
-                    {
-                        double vw = DiagramContent.ActualWidth;
-                        double vh = DiagramContent.ActualHeight;
-                        const double fitPad = 0.90;
-                        double scale = Math.Min(vw / _paperW, vh / _paperH) * fitPad;
-                        scale = Math.Max(ZoomMin, Math.Min(ZoomMax, scale));
-                        _zoom          = scale;
-                        _zoomST.ScaleX = scale;
-                        _zoomST.ScaleY = scale;
-                        _zoomTT.X      = vw / 2.0 - (_paperLeft + _paperW / 2.0) * scale;
-                        _zoomTT.Y      = vh / 2.0 - (_paperTop  + _paperH / 2.0) * scale;
-                    }
-                    else
-                    {
-                        _zoom          = 1.0;
-                        _zoomST.ScaleX = 1.0;
-                        _zoomST.ScaleY = 1.0;
-                        _zoomTT.X      = 0.0;
-                        _zoomTT.Y      = 0.0;
-                    }
+                    FitInView();
                     e.Handled = true;
                     return;
                 }
@@ -500,6 +486,34 @@ namespace Pulse.UI.Controls
                 DiagramContent.CaptureMouse();
                 DiagramContent.Cursor = Cursors.SizeAll;
                 e.Handled = true;
+            }
+        }
+
+        private void FitButton_Click(object sender, RoutedEventArgs e) => FitInView();
+
+        /// <summary>Fits the paper in the view, or goes back to 1:1 when no paper is chosen.</summary>
+        private void FitInView()
+        {
+            if (_hasPaper && _paperW > 0 && _paperH > 0)
+            {
+                double vw = DiagramContent.ActualWidth;
+                double vh = DiagramContent.ActualHeight;
+                const double fitPad = 0.90;
+                double scale = Math.Min(vw / _paperW, vh / _paperH) * fitPad;
+                scale = Math.Max(ZoomMin, Math.Min(ZoomMax, scale));
+                _zoom          = scale;
+                _zoomST.ScaleX = scale;
+                _zoomST.ScaleY = scale;
+                _zoomTT.X      = vw / 2.0 - (_paperLeft + _paperW / 2.0) * scale;
+                _zoomTT.Y      = vh / 2.0 - (_paperTop  + _paperH / 2.0) * scale;
+            }
+            else
+            {
+                _zoom          = 1.0;
+                _zoomST.ScaleX = 1.0;
+                _zoomST.ScaleY = 1.0;
+                _zoomTT.X      = 0.0;
+                _zoomTT.Y      = 0.0;
             }
         }
 
@@ -2050,7 +2064,7 @@ namespace Pulse.UI.Controls
                 LoopPopupWireCombo.ItemsSource = wireNames;
                 string currentWire = _currentVm.GetLoopWire(pName, lName);
                 LoopPopupWireCombo.SelectedItem = string.IsNullOrEmpty(currentWire) ? "(None)" : currentWire;
-                LoopPopupWireCombo.Visibility = wireNames.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+                LoopPopupWireRow.Visibility = wireNames.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
                 _suppressWireChange = false;
 
                 LoopPopup.IsOpen = true;
@@ -2214,32 +2228,20 @@ namespace Pulse.UI.Controls
 
                 var lbl = new TextBlock
                 {
-                    Text              = $"Out {i + 1}",
-                    FontSize          = 10,
-                    Width             = 44,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Opacity           = 0.60,
-                    Foreground        = (Brush)TryFindResource("ForegroundBrush")
-                                        ?? (Brush)Brushes.White
+                    Text  = $"Out {i + 1}",
+                    Style = (Style)FindResource("Type.Label"),
+                    Width = 48
                 };
 
                 var tb = new TextBox
                 {
-                    Text             = (existingLabels != null && existingLabels.Count > i)
-                                       ? existingLabels[i] : string.Empty,
-                    FontSize         = 11,
-                    Width            = 160,
-                    Padding          = new Thickness(6, 3, 6, 3),
-                    Foreground       = (Brush)TryFindResource("ForegroundBrush")
-                                       ?? (Brush)Brushes.White,
-                    Background       = (Brush)TryFindResource("BackgroundBrush")
-                                       ?? (Brush)new SolidColorBrush(Color.FromArgb(0xFF, 0x1E, 0x1E, 0x1E)),
-                    BorderBrush      = (Brush)TryFindResource("BorderBrush")
-                                       ?? (Brush)new SolidColorBrush(Color.FromArgb(0x55, 0xFF, 0xFF, 0xFF)),
-                    CaretBrush       = (Brush)TryFindResource("ForegroundBrush")
-                                       ?? (Brush)Brushes.White,
-                    VerticalContentAlignment = VerticalAlignment.Center
+                    Text   = (existingLabels != null && existingLabels.Count > i)
+                             ? existingLabels[i] : string.Empty,
+                    Style  = (Style)FindResource("Input.Text"),
+                    Height = (double)FindResource("Size.ControlSmall"),
+                    Width  = 182
                 };
+                System.Windows.Automation.AutomationProperties.SetName(tb, $"Output {i + 1} label");
 
                 row.Children.Add(lbl);
                 row.Children.Add(tb);
@@ -2302,20 +2304,20 @@ namespace Pulse.UI.Controls
 
         private static StackPanel MakeButtonContent(PackIconKind iconKind, string label)
         {
+            // Colour and type size come from the button (Button.MenuLine)
             var sp = new StackPanel { Orientation = Orientation.Horizontal };
             sp.Children.Add(new PackIcon
             {
                 Kind              = iconKind,
-                Width             = 13,
-                Height            = 13,
+                Width             = 15,
+                Height            = 15,
                 VerticalAlignment = VerticalAlignment.Center,
-                Margin            = new Thickness(0, 0, 6, 0)
+                Margin            = new Thickness(0, 0, 8, 0)
             });
             sp.Children.Add(new TextBlock
             {
                 Text              = label,
-                VerticalAlignment = VerticalAlignment.Center,
-                FontSize          = 11
+                VerticalAlignment = VerticalAlignment.Center
             });
             return sp;
         }
@@ -2624,6 +2626,19 @@ namespace Pulse.UI.Controls
             return result;
         }
 
+        /// <summary>Closes the menus of the diagram. True when one was open.</summary>
+        public bool CloseMenus()
+        {
+            bool closed = false;
+            foreach (var menu in new[] { LoopPopup, PanelPopup, LevelPopup, CanvasSettingsPopup })
+            {
+                if (!menu.IsOpen) continue;
+                menu.IsOpen = false;
+                closed = true;
+            }
+            return closed;
+        }
+
         // ── Canvas settings popup ───────────────────────────────────────
 
         private void CanvasSettingsButton_Click(object sender, RoutedEventArgs e)
@@ -2679,9 +2694,7 @@ namespace Pulse.UI.Controls
 
             foreach (var item in _currentVm.GetNonVisibleItems())
             {
-                var color = item.State == LevelState.Hidden
-                    ? Color.FromRgb(0xFF, 0xCC, 0x40)
-                    : Color.FromRgb(0xFF, 0x55, 0x55);
+                string colorKey = item.State == LevelState.Hidden ? "Status.Warning" : "Status.Error";
 
                 string kindDisplay;
                 if (item.Kind == "line")
@@ -2691,14 +2704,12 @@ namespace Pulse.UI.Controls
                 else
                     kindDisplay = "Text \u2193";
 
-                var row = new DockPanel { Margin = new Thickness(6, 1, 6, 1) };
+                var row = new DockPanel { Margin = new Thickness(12, 2, 8, 2) };
 
                 var restoreBtn = new Button
                 {
                     Content           = "Restore",
-                    Style             = (Style)FindResource("PulseActionButtonStyle"),
-                    Padding           = new Thickness(8, 3, 8, 3),
-                    FontSize          = 10,
+                    Style             = (Style)FindResource("Button.Plain"),
                     VerticalAlignment = VerticalAlignment.Center
                 };
 
@@ -2718,12 +2729,13 @@ namespace Pulse.UI.Controls
                 var label = new TextBlock
                 {
                     Text              = $"{captured.LevelName} \u2014 {kindDisplay}",
-                    FontSize          = 10,
-                    Foreground        = new SolidColorBrush(color),
+                    FontSize          = 12,
                     VerticalAlignment = VerticalAlignment.Center,
-                    Padding           = new Thickness(4, 0, 6, 0),
-                    TextTrimming      = TextTrimming.CharacterEllipsis
+                    Margin            = new Thickness(0, 0, 12, 0),
+                    TextTrimming      = TextTrimming.CharacterEllipsis,
+                    ToolTip           = item.State == LevelState.Hidden ? "Hidden" : "Deleted"
                 };
+                label.SetResourceReference(TextBlock.ForegroundProperty, colorKey);
                 row.Children.Add(label);
 
                 RestoreList.Children.Add(row);

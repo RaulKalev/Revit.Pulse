@@ -38,6 +38,32 @@ namespace Pulse.UI.Controls
         private readonly Typeface _boldTypeface = new Typeface(
             new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
 
+        /// <summary>
+        /// Colour of the diagram's own lines and texts. The layout engine describes them as white
+        /// in different strengths; here they become the theme's text colour, so the diagram reads
+        /// on a light surface too. Colours that mean something (wires, symbols, warnings) stay.
+        /// </summary>
+        public static readonly DependencyProperty InkProperty = DependencyProperty.Register(
+            nameof(Ink), typeof(Brush), typeof(DiagramVisualHost),
+            new PropertyMetadata(Brushes.White, OnThemeColorChanged));
+
+        /// <summary>Colour of the selected panel, loop or level.</summary>
+        public static readonly DependencyProperty SelectionInkProperty = DependencyProperty.Register(
+            nameof(SelectionInk), typeof(Brush), typeof(DiagramVisualHost),
+            new PropertyMetadata(new SolidColorBrush(Color.FromRgb(0x4F, 0xC3, 0xF7)), OnThemeColorChanged));
+
+        public Brush Ink
+        {
+            get => (Brush)GetValue(InkProperty);
+            set => SetValue(InkProperty, value);
+        }
+
+        public Brush SelectionInk
+        {
+            get => (Brush)GetValue(SelectionInkProperty);
+            set => SetValue(SelectionInkProperty, value);
+        }
+
         private DiagramLayoutSnapshot _snapshot;
         private string _selectedPanelKey;
         private string _selectedLoopKey;
@@ -48,6 +74,8 @@ namespace Pulse.UI.Controls
         {
             IsHitTestVisible = true;
             Focusable = false;
+            SetResourceReference(InkProperty, "Text.Primary");
+            SetResourceReference(SelectionInkProperty, "Accent");
             _children = new VisualCollection(this);
             foreach (DiagramLayerId layer in RenderedLayers)
             {
@@ -127,6 +155,29 @@ namespace Pulse.UI.Controls
         public DiagramHitRegion HitTestRegion(Point point)
             => _snapshot?.HitTest(new DiagramPoint(point.X, point.Y));
 
+        private static void OnThemeColorChanged(DependencyObject sender, DependencyPropertyChangedEventArgs e)
+        {
+            var host = (DiagramVisualHost)sender;
+            host._brushes.Clear();
+            host._pens.Clear();
+            if (host._snapshot != null)
+                host.SetSnapshot(host._snapshot, DiagramDirtyLayers.All);
+        }
+
+        /// <summary>The colour on screen for a colour of the layout: white in any strength is the ink.</summary>
+        private Color OnScreen(Color color)
+        {
+            bool isInk = (color.R == 0xFF && color.G == 0xFF && color.B == 0xFF)
+                      || (color.R == 0xBB && color.G == 0xBB && color.B == 0xBB && color.A != 0xFF);
+            if (!isInk || color.A == 0) return color;
+            Color ink = (Ink as SolidColorBrush)?.Color ?? Colors.White;
+            return Color.FromArgb(color.A, ink.R, ink.G, ink.B);
+        }
+
+        private string SelectionColor
+            => ((SelectionInk as SolidColorBrush)?.Color ?? Color.FromRgb(0x4F, 0xC3, 0xF7))
+                .ToString(CultureInfo.InvariantCulture);
+
         private void RenderIfDirty(DiagramLayerId layer, DiagramDirtyLayers flag,
             DiagramDirtyLayers dirtyLayers)
         {
@@ -157,7 +208,7 @@ namespace Pulse.UI.Controls
                         foreach (DiagramPrimitive primitive in _snapshot.GetLayer(layer))
                         {
                             if (MatchesSelection(primitive.TargetKey))
-                                DrawPrimitive(context, primitive, "#FF4FC3F7");
+                                DrawPrimitive(context, primitive, SelectionColor);
                         }
                     }
 
@@ -259,7 +310,7 @@ namespace Pulse.UI.Controls
                 FlowDirection.LeftToRight,
                 primitive.Bold ? _boldTypeface : _regularTypeface,
                 primitive.FontSize,
-                GetBrush(overrideForeground ?? primitive.Foreground) ?? Brushes.White,
+                GetBrush(overrideForeground ?? primitive.Foreground) ?? Ink ?? Brushes.White,
                 pixelsPerDip);
             if (primitive.MaxWidth > 0) formatted.MaxTextWidth = primitive.MaxWidth;
             Point position = ToPoint(primitive.Position);
@@ -296,7 +347,7 @@ namespace Pulse.UI.Controls
             try
             {
                 Color color = (Color)ColorConverter.ConvertFromString(value);
-                brush = new SolidColorBrush(color);
+                brush = new SolidColorBrush(OnScreen(color));
             }
             catch
             {

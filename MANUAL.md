@@ -14,11 +14,11 @@ Use this if you just want to get productive fast.
    Revit → **RK Tools → Fire Alarm**.
 
 2) **Map your parameters (first time only)**  
-   Pulse → **Settings (⚙)**  
+   Pulse → **Parameters** in the sidebar  
    Set which Revit parameters are used for **Panel**, **Loop**, and **Address**. Save.
 
 3) **Add / confirm your equipment library (first time only)**  
-   Pulse → **Configure Devices**  
+   Pulse → **Device configurator** in the sidebar  
    Add your **panel model**, **loop module**, and **wire types** (names you want to select later). Save.
 
 4) **Refresh**  
@@ -28,12 +28,12 @@ Use this if you just want to get productive fast.
    In the **Topology Tree**, select the correct **panel config** and **loop module config** from the dropdowns.  
    Assign a **wire type** to loops if you want consistent diagram labeling.
 
-6) **Use the Diagram + Dashboard**  
+6) **Use the Diagram, Capacity and Checks**  
    - Diagram: confirm the layout looks right (levels, loop sides, wire count).  
-   - Dashboard: watch capacity + health issues (addresses, mA, warnings/errors).
+   - **Capacity** and **Checks** in the sidebar: watch addresses, mA, batteries, warnings and errors.
 
 7) **Optional: run System Check**  
-   Click **Run System Check** to copy a system summary to clipboard and paste it into ChatGPT/Claude/etc.
+   Click **System check** to copy a system summary to clipboard and paste it into ChatGPT/Claude/etc.
 
 ---
 
@@ -153,11 +153,11 @@ The main capabilities are:
 
 ## 3. Initial Setup — Parameter Mapping
 
-Before Pulse can read your model data, it needs to know which Revit parameters on your devices correspond to the logical fields it uses internally. This is done in the **Settings** dialog.
+Before Pulse can read your model data, it needs to know which Revit parameters on your devices correspond to the logical fields it uses internally. This is done in the **Parameters** window.
 
 ### Opening Settings
 
-Click the **Settings (⚙)** button in the Pulse toolbar.
+Click **Parameters** in the Pulse sidebar.
 
 ### What to configure
 
@@ -193,7 +193,7 @@ Also set the **Revit Category** field at the top to the category Pulse should sc
 
 ### Saving
 
-Click **Save**. Pulse immediately applies the new mappings and re-runs a Refresh. Click **Reset to Defaults** at any time to revert the built-in default names.
+Click **Save**. Pulse immediately applies the new mappings and re-runs a Refresh. Click **Reset to defaults** at any time to revert the built-in default names.
 
 > Settings are stored in `%APPDATA%\Pulse\device-config.json` and are carried across documents and Revit sessions.
 
@@ -201,7 +201,7 @@ Click **Save**. Pulse immediately applies the new mappings and re-runs a Refresh
 
 ## 4. Device Configurator
 
-The **Device Configurator** (toolbar button: **Configure Devices**) is where you define your equipment library — the specific panel models, loop-card models, and cable types that are installed in your project. This information powers the capacity gauges and V-drop calculations.
+The **Device configurator** (in the sidebar, under *Set up*) is where you define your equipment library — the specific panel models, loop-card models, and cable types that are installed in your project. This information powers the capacity gauges and V-drop calculations.
 
 ### 4.1 Control Panels
 
@@ -293,32 +293,43 @@ Add, edit, or delete PSU configs with the **+**, pencil, and trash buttons. **Sa
 ## 5. Main Window Layout
 
 ```
-┌──────────────────────────────────────────────────────────┐
-│  Title Bar — Pulse · Fire Alarm        [−] [□] [×]       │
-├────────────────────┬─────────────────────────────────────┤
-│  Toolbar           │  Refresh · Settings · Configurator · │
-│                    │  Symbols · BOQ · System Check        │
-├────────────────────┼──────────────────────────────────────┤
-│                    │                                       │
-│  TOPOLOGY TREE     │   DIAGRAM PANEL  (schematic)         │
-│  Panel             │                                       │
-│   └─ Loop          │                                       │
-│       └─ Device    │                                       │
-│                    │                                       │
-├────────────────────┼──────────────────────────────────────┤
-│  INSPECTOR         │  SYSTEM INTELLIGENCE DASHBOARD        │
-│  (selected entity) │  Capacity · Health · Distribution ·  │
-│                    │  Cabling & Spatial · Quick Actions    │
-├────────────────────┴──────────────────────────────────────┤
-│  Status bar: device count · warnings · errors             │
-└──────────────────────────────────────────────────────────┘
+┌──────────────┬───────────────────────────────────────────────────┐
+│  Pulse       │  Topology                          [−] [□] [×]    │
+│  Fire Alarm  ├───────────────────────────────────────────────────┤
+│              │  View [Whole system ▾]   Warnings only · Reset    │
+│  SYSTEM      │                          view colours · Refresh   │
+│   Topology   ├─────────────────────────┬─────────────────────────┤
+│   Capacity   │  TOPOLOGY TREE          │  DIAGRAM                │
+│   Checks     │  Panel                  │  Fit · Settings ·       │
+│              │   └─ Loop               │  Paper · dpi · PNG ·    │
+│  SET UP      │       └─ Device         │  Print                  │
+│   Device     ├─────────────────────────┤                         │
+│   configur.  │  DETAILS AND METRICS    │                         │
+│   Symbols    │  Properties · Warnings  │                         │
+│   Parameters │  Capacity · Battery ·   │                         │
+│              │  Cabling · Health       │                         │
+│  DELIVER     │                         │                         │
+│   Bill of    │                         │                         │
+│   quantities │                         │                         │
+│              ├─────────────────────────┴─────────────────────────┤
+│  Appearance  │  Status · devices · warnings · errors             │
+└──────────────┴───────────────────────────────────────────────────┘
 ```
 
-- **Topology Tree** — left pane, top half: Panel → Loop → Device hierarchy.
-- **Diagram Panel** — right pane, top half: auto-generated schematic wiring diagram.
-- **Inspector** — left pane, bottom half: properties of the currently selected entity.
-- **System Intelligence Dashboard** — right pane, bottom half: live capacity gauges, health issues, distribution, and cabling data.
-- **Status bar** — across the bottom: total device count, active warning count, and error count.
+The **sidebar** on the left follows the order of the work: look at the system, set it up, deliver it.
+
+- **Topology** shows the Panel → Loop → Device tree. Under it, **Details and metrics** describe the item you have chosen.
+- **Capacity** shows the loads, addresses, battery and cable lengths of the chosen item on a page of its own.
+- **Checks** shows the health status and the device distribution. The red and amber numbers in the sidebar are the errors and warnings in the whole system.
+- **Device configurator**, **Symbols** and **Parameters** open the set-up windows (sections 4, 14 and 3).
+- **Bill of quantities** opens the schedule (section 16).
+- **Light appearance / Dark appearance** at the bottom switches the colours of all Pulse windows. The choice is remembered.
+
+The **View** list at the top chooses what the details, Capacity and Checks are about: the whole system, a panel or a loop. Clicking an item in the tree or the diagram does the same.
+
+The **Diagram** is on the right on every page. Drag the gap between it and the page to resize it, or hide it with **»** to give the page the whole width. The gap above **Details and metrics** can be dragged too, and the arrow in its heading hides it. In a narrow window the sidebar shows icons only, and **Details** and **Metrics** become two tabs.
+
+The **status bar** along the bottom shows what Pulse is doing, the device count, the warnings and the errors.
 
 ---
 
@@ -359,9 +370,9 @@ Clicking any node in the topology tree:
 2. **Highlights** the element with a temporary colour override.
 3. **Updates the Inspector** panel to show details for that entity.
 
-Click **Reset Overrides** (toolbar) to clear all temporary colour overrides in the model.
+Click **Reset view colours** (above the tree) to clear all temporary colour overrides in the model.
 
-Enable the **"Show Warnings Only"** toggle (toolbar) to collapse all nodes that have no warnings, making it easier to navigate to problems.
+Tick **Warnings only** (above the tree) to collapse all nodes that have no warnings, making it easier to navigate to problems.
 
 ### 6.3 Assigning Panel & Loop Configurations
 
@@ -390,7 +401,7 @@ Each loop also has a **wire type dropdown**:
 
 ## 7. Inspector Panel
 
-The Inspector shows details for whatever node is currently selected in the topology tree or diagram.
+The Inspector is the **Details** half of *Details and metrics*, under the topology tree. It shows details for whatever node is currently selected in the topology tree or diagram.
 
 | Entity | Information shown |
 |--------|------------------|
@@ -401,7 +412,7 @@ The Inspector shows details for whatever node is currently selected in the topol
 
 ### Editing SubCircuit properties in the Inspector
 
-When a SubCircuit is selected, several fields in the **PROPERTIES** section are editable inline:
+When a SubCircuit is selected, several fields in the **Properties** section are editable inline (they have a pencil beside them):
 
 - **Name** — double-click the title to rename. Press **Enter** or click elsewhere to confirm; **Escape** to cancel.
 - **V-Drop Limit %** — double-click the value to edit. Default is `16.7 %` (≈ 4 V on a 24 V NAC — the typical EN 54-4 limit).
@@ -424,7 +435,7 @@ The Diagram panel renders an auto-generated schematic wiring diagram based on th
 |--------|--------|
 | **Ctrl + Scroll** | Zoom in / out |
 | **Middle-drag** | Pan |
-| **Double-click middle mouse** | Fit the diagram to the paper boundary |
+| **Double-click middle mouse**, or the **Fit** button | Fit the diagram to the paper boundary |
 | **Right-click on canvas** | Context menu (Flip loop, Edit wires, etc.) |
 
 ### 8.2 Flip, Extra Wires & Rank
@@ -447,11 +458,11 @@ The diagram draws a horizontal line for each Revit level where devices exist.
 - **Delete** — removes the level line; can be restored from the non-visible list.
 - **Restore** — restores a previously hidden or deleted line.
 
-**Drag to move** — switch to **Move** mode (toolbar toggle) then drag a level line up or down to adjust its elevation offset. The position is saved to Extensible Storage and persists across sessions.
+**Drag to move** — right-click a level line → **Move**, then drag it up or down to adjust its elevation offset. The position is saved to Extensible Storage and persists across sessions.
 
 ### 8.4 PNG and Print/PDF Export
 
-Choose the active paper size and **150 dpi** or **300 dpi** in the Diagram header.
+Choose the active paper size and **150 dpi** or **300 dpi** in the diagram's tool bar.
 
 - **PNG** saves exactly the selected paper boundary, including the currently visible level lines, labels, symbols, and other canvas content.
 - **Print** opens the Windows print dialog and scales the selected paper boundary to the printer's printable area. Select **Microsoft Print to PDF** to create a PDF.
@@ -465,7 +476,7 @@ The number is the count of validation findings; hover to see their messages and
 click a badge to select the affected Revit element. Configured panels at 70% or
 higher address/current utilisation also show a percentage chip.
 
-Open **Canvas Settings** and toggle **Show warnings and capacity** to include or
+Open **Diagram settings** in the diagram's tool bar and toggle **Show warnings and capacity** to include or
 hide these annotations. The setting persists per machine, and PNG/print exports
 match the current toggle.
 
@@ -473,13 +484,13 @@ match the current toggle.
 
 ## 9. System Intelligence Dashboard
 
-The System Intelligence Dashboard is the right-side lower panel, providing a live read-out whenever a panel, loop, or SubCircuit is selected.
+The System Intelligence Dashboard gives a live read-out whenever a panel, loop, or SubCircuit is selected. You find it in three places: as the **Metrics** half of *Details and metrics* under the tree, and on the **Capacity** and **Checks** pages, which show the same sections with more room (capacity, battery and cabling on the first; health status and distribution on the second).
 
 ### 9.1 Capacity Section
 
 Only visible when a panel or loop with an **assigned configuration** is selected.
 
-When a **PSU host element** (an output module that owns NAC SubCircuits) is selected, the section switches to **CIRCUIT METRICS** mode instead, showing combined Normal Load and Alarm Load gauges across all hosted SubCircuits. See [Section 12.4](#124-psu-host-element--battery--psu-section) for the Battery/PSU section that also appears.
+When a **PSU host element** (an output module that owns NAC SubCircuits) is selected, the section switches to **Circuit metrics** instead, showing combined Normal Load and Alarm Load gauges across all hosted SubCircuits. See [Section 12.4](#124-psu-host-element--battery--psu-section) for the Battery/PSU section that also appears.
 
 | Gauge | What it shows |
 |-------|-------------|
@@ -607,9 +618,9 @@ Each SubCircuit has its own independent settings:
 |---------|----------------|---------|
 | **Wire type** | Dropdown on the SubCircuit card in the tree | — |
 | **Name** | Double-click the title in the Inspector | — |
-| **V-Drop Limit %** | Double-click value in Inspector PROPERTIES | 16.7 % (≈ 4 V on 24 V) |
-| **Cable Temperature (°C)** | Double-click value in Inspector PROPERTIES | 20 °C |
-| **EOL Resistor (Ω)** | Double-click value in Inspector PROPERTIES | 0 (no EOL) |
+| **V-Drop Limit %** | Double-click value in Inspector Properties | 16.7 % (≈ 4 V on 24 V) |
+| **Cable Temperature (°C)** | Double-click value in Inspector Properties | 20 °C |
+| **EOL Resistor (Ω)** | Double-click value in Inspector Properties | 0 (no EOL) |
 | **Min Device Voltage (V)** | Stored internally | 16 V |
 
 All SubCircuit data is saved to Revit Extensible Storage and reloaded when the document is reopened.
@@ -618,7 +629,7 @@ All SubCircuit data is saved to Revit Extensible Storage and reloaded when the d
 
 ## 12. Circuit Metrics (SubCircuit Gauges)
 
-When a **SubCircuit** node is selected, the System Intelligence Dashboard switches to **CIRCUIT METRICS** mode and shows four gauges.
+When a **SubCircuit** node is selected, the System Intelligence Dashboard switches to **Circuit metrics** and shows four gauges.
 
 ### 12.1 Normal Load & Alarm Load
 
@@ -683,7 +694,7 @@ The gauge maximum equals the nominal supply voltage. Pulse warns you when this v
 
 ### 12.4 PSU Host Element — Battery / PSU Section
 
-When you select the **PSU or output-module element** (the host device that owns one or more SubCircuit outputs) and it has a **PSU Config** assigned, the System Intelligence Dashboard shows a **BATTERY / PSU** section.
+When you select the **PSU or output-module element** (the host device that owns one or more SubCircuit outputs) and it has a **PSU Config** assigned, the System Intelligence Dashboard shows a **Battery / PSU** section.
 
 #### Header and load gauges
 
@@ -770,11 +781,11 @@ The toggle state (visible/hidden) is stored in Revit Extensible Storage. Re-open
 
 ## 14. Custom Symbol Mapping
 
-The **Symbol Mapping** window (toolbar button: **Symbol Mapping**) lets you assign a custom vector symbol to each device type, so the schematic diagram renders recognisable icons instead of generic squares.
+The **Symbols** window (in the sidebar, under *Set up*) lets you assign a custom vector symbol to each device type, so the schematic diagram renders recognisable icons instead of generic squares.
 
 ### How to map symbols
 
-1. Open Symbol Mapping from the toolbar.
+1. Open **Symbols** from the sidebar.
 2. The grid shows one row per unique device-type string found in the model (and how many devices use it).
 3. Use the **search box** to filter device types.
 4. In the symbol dropdown for each row, select a symbol from your custom library. You can also type a name freely.
@@ -804,9 +815,9 @@ property on each device in the Inspector after the next Refresh.
 
 ### Managing the library
 
-- Click **+ New Symbol** to open the Symbol Designer and draw a new symbol.
+- Click **New symbol** to open the Symbol Designer and draw a new symbol.
 - Click the **pencil (✏)** icon on an existing symbol row to re-open the Designer for editing.
-- Click **Clear All** to remove all current mappings.
+- Click **Clear all** to remove all current mappings.
 
 ---
 
@@ -842,7 +853,7 @@ The snap origin point defines the alignment anchor — when the symbol is placed
 
 ### Import from DXF or SVG
 
-Click **Import DXF** or **Import SVG** to import geometry from an external file. Imported geometry is converted to the supported primitive types.
+Click **Import DXF / SVG** to import geometry from an external file. Imported geometry is converted to the supported primitive types.
 
 ### Undo / Redo
 
@@ -850,21 +861,21 @@ Press **Ctrl+Z** to undo and **Ctrl+Y** (or **Ctrl+Shift+Z**) to redo drawing op
 
 ### Saving
 
-Click **Save** to add the symbol to your library (`%APPDATA%\Pulse\custom-symbols.json`). Existing symbols with the same ID are replaced. The symbol immediately becomes available in the Symbol Mapping window.
+Click **Save symbol** to add the symbol to your library (`%APPDATA%\Pulse\custom-symbols.json`). Existing symbols with the same ID are replaced. The symbol immediately becomes available in the Symbols window.
 
 ---
 
 ## 16. Bill of Quantities (BOQ) Window
 
-The **BOQ window** (toolbar button: **Open BOQ**) is a modeless, always-on-top schedule panel showing every fire-alarm device in a configurable grid.
+The **BOQ window** (**Bill of quantities** in the sidebar) is a schedule window of its own that shows every fire-alarm device in a configurable grid.
 
 ### Opening & Refreshing
 
-Click **Open BOQ** from the Pulse toolbar. The window stays open independently of the main Pulse window. Click **Refresh** inside the BOQ window to re-pull data from Revit.
+Click **Bill of quantities** in the Pulse sidebar. The window stays open independently of the main Pulse window. Click **Refresh** inside the BOQ window to re-pull data from Revit.
 
 ### 16.1 Column Management
 
-Click the **Settings (⚙)** button in the BOQ toolbar to open the settings drawer on the right side.
+Click **Columns and rules** at the top of the BOQ window to open or close the settings on the right side.
 
 **Standard columns** (always available):
 
@@ -880,17 +891,18 @@ Click the **Settings (⚙)** button in the BOQ toolbar to open the settings draw
 | … | Any other parameters Pulse discovers on device elements are added automatically |
 
 **Show / hide columns:**
-- In the settings drawer, each column has a checkbox. Tick to show, untick to hide.
-- The grid updates immediately.
+- The **Columns** list holds the columns that are shown.
+- Click **Add parameters** to choose which Revit parameters are in the table.
+- Select a column and click **−** to take it out of the table.
 
 **Re-order columns:**
-- Select a column in the settings list, then use **Move Up** and **Move Down** to change its position.
+- Select a column in the list, then use the **up** and **down** arrows to change its position.
 
 **Apply** saves the column layout and triggers a visual refresh of the grid.
 
 ### 16.2 Custom Formula Columns
 
-Click **+ Add Custom Column** in the settings drawer to create a column whose value is computed from other columns.
+Click **+** beside **Custom column** to create a column whose value is computed from other columns.
 
 | Kind | What it does | Example |
 |------|-------------|---------|
@@ -905,9 +917,9 @@ After creation the custom column appears in the grid and in the settings column 
 Grouping collapses individual device rows into a summary table where each row represents a unique combination of grouped field values.
 
 **To add a grouping rule:**
-1. In the settings drawer, click **+ Add Group**.
+1. Under **Grouping**, click **+**.
 2. Select the field key from the dropdown (only currently **visible** columns are listed).
-3. Set a priority number (lower = outer group, higher = inner group).
+3. The numbers show the order: 1 is the outer group, the next ones are inside it.
 4. Click **Apply**.
 
 When grouping is active:
@@ -922,21 +934,21 @@ Removing all grouping rules and clicking **Apply** restores individual device ro
 Sorting applies in addition to grouping.
 
 **To add a sorting rule:**
-1. Click **+ Add Sort**.
+1. Under **Sorting**, click **+**.
 2. Select the field key.
 3. Choose **Ascending** or **Descending**.
-4. Set a priority (lower priority sorts first).
+4. The numbers show the order: 1 sorts first.
 5. Click **Apply**.
 
 Multiple sort rules are applied in priority order. Sort rules persist across Refresh and Revit sessions.
 
 ### 16.5 Data and Settings Export
 
-- **Export CSV** — writes the visible columns and current grouped/sorted row order as UTF-8 CSV.
-- **Export XLSX** — writes the same view to an Excel workbook with a frozen header, filters, styled group rows, numeric formats, and fitted column widths.
+- **CSV** — writes the visible columns and current grouped/sorted row order as UTF-8 CSV.
+- **Export to Excel** — writes the same view to an Excel workbook with a frozen header, filters, styled group rows, numeric formats, and fitted column widths.
 
-- **Export Settings** — saves the current column visibility, order, grouping, and sorting configuration as a JSON file. Use this to share the layout with a colleague or back it up.
-- **Import Settings** — loads a previously exported JSON file and applies it.
+- **Export** (under the settings) — saves the current column visibility, order, grouping, and sorting configuration as a JSON file. Use this to share the layout with a colleague or back it up.
+- **Import** (under the settings) — loads a previously exported JSON file and applies it.
 
 Settings are also auto-saved when the BOQ window is closed and restored on re-opening.
 
@@ -944,7 +956,7 @@ Settings are also auto-saved when the BOQ window is closed and restored on re-op
 
 ## 17. AI System Check (Run System Check)
 
-The **Run System Check** button (toolbar or Quick Actions in the Dashboard) generates a structured plain-text summary of your entire fire alarm system and copies it to the clipboard.
+The **System check** button (with **Highlight issues** and **3D routing** above the metrics, and on the Capacity and Checks pages) generates a structured plain-text summary of your entire fire alarm system and copies it to the clipboard.
 
 The summary includes:
 - Total device count, panel count, loop count, error and warning counts.
@@ -1051,6 +1063,7 @@ Understanding where Pulse stores its data helps when working across documents an
 | **Diagram settings** (level line visibility) | Revit Extensible Storage — `PulseDiagramSettingsV2` schema | Per-document |
 | **BOQ settings** (column visibility, order, grouping, sorting) | Revit Extensible Storage — `PulseBoqSettingsV2` schema | Per-document |
 | **Window position and size** | `%APPDATA%\Pulse\window_placement.json` | Machine-wide |
+| **Light or dark appearance** | `%APPDATA%\Pulse\appearance.json` | Machine-wide |
 | **UI state** (tree expand/collapse state) | `%APPDATA%\Pulse\ui-state.json` | Machine-wide |
 
 Because topology assignments are stored inside the Revit file, a colleague who opens the same `.rvt` will see the same panel/loop configurations, loop coloring, SubCircuit definitions, and routing visibility states — provided they also have Pulse installed.

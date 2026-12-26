@@ -217,7 +217,7 @@ Optional feature interfaces (`IProvidesDiagramFeatures`,
 - If the window is **already open** it calls `MainViewModel.SwitchModule(moduleId)` — which activates the new module, reloads settings, and fires a refresh — then brings the window to the foreground.
 - If the window is **closed** it creates a new `MainWindow(uiApp, moduleId)`.
 
-`MainViewModel.ModuleIconKind` (`PackIconKind`) is updated whenever the active module changes. The toolbar and settings dialog header bind to this property, showing `PackIconKind.Fire` for Fire Alarm and `PackIconKind.LightbulbOn` for Lighting.
+`MainViewModel.ModuleIconKind` (`PackIconKind`) is updated whenever the active module changes. The sidebar and the Parameters window bind to this property, showing `PackIconKind.Fire` for Fire Alarm and `PackIconKind.LightbulbOn` for Lighting.
 
 ### 3.6 Ribbon Button Theming
 

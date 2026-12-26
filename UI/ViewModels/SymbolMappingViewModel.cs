@@ -119,6 +119,9 @@ namespace Pulse.UI.ViewModels
 
         public int TotalCount => _allEntries.Count;
 
+        /// <summary>Every device type has a symbol.</summary>
+        public bool IsAllMapped => TotalCount > 0 && MappedCount == TotalCount;
+
         // ─── Events ──────────────────────────────────────────────────────────
 
         /// <summary>Raised on Save. Carries deviceType → symbol dictionary.</summary>
@@ -293,6 +296,7 @@ namespace Pulse.UI.ViewModels
         {
             MappedCount = _allEntries.Count(e => !string.IsNullOrWhiteSpace(e.SymbolName));
             OnPropertyChanged(nameof(TotalCount));
+            OnPropertyChanged(nameof(IsAllMapped));
         }
 
         private Dictionary<string, string> GetMappings()

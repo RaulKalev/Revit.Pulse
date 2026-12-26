@@ -608,6 +608,7 @@ namespace Pulse.Core.Modules.Metrics
                         Description = $"Panel \"{panelLabel}\" — no device config assigned; battery check skipped",
                         Count       = 0,
                         Status      = HealthStatus.Ok,
+                        IsSkipped   = true,
                     });
                     continue;
                 }
@@ -624,6 +625,7 @@ namespace Pulse.Core.Modules.Metrics
                         Description = $"Panel \"{panelLabel}\" — battery unit size not set in config \"{cfgName}\"",
                         Count       = 0,
                         Status      = HealthStatus.Ok,
+                        IsSkipped   = true,
                     });
                     continue;
                 }
@@ -689,6 +691,7 @@ namespace Pulse.Core.Modules.Metrics
                         Description = $"NAC PSU \"{psuName}\" — battery unit size not set in config",
                         Count       = 0,
                         Status      = HealthStatus.Ok,
+                        IsSkipped   = true,
                     });
                     continue;
                 }
