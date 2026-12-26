@@ -8,6 +8,7 @@ namespace Pulse.UI
         public SettingsWindow(SettingsViewModel viewModel)
         {
             InitializeComponent();
+            DialogFrame.Apply(this);
             DataContext = viewModel;
 
             viewModel.SettingsSaved += _ => Close();

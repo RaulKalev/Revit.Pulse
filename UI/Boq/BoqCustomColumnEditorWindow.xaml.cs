@@ -16,6 +16,7 @@ namespace Pulse.UI.Boq
         public BoqCustomColumnEditorWindow(BoqCustomColumnEditorViewModel viewModel)
         {
             InitializeComponent();
+            DialogFrame.Apply(this);
             _vm = viewModel;
             DataContext = _vm;
 
@@ -50,8 +51,7 @@ namespace Pulse.UI.Boq
         private void UpdateDelimiterVisibility()
         {
             bool needsDelimiter = _vm.Kind != CustomColumnKind.Sum;
-            DelimiterLabel.Visibility = needsDelimiter ? Visibility.Visible : Visibility.Collapsed;
-            DelimiterBox.Visibility   = needsDelimiter ? Visibility.Visible : Visibility.Collapsed;
+            DelimiterRow.Visibility = needsDelimiter ? Visibility.Visible : Visibility.Collapsed;
         }
 
         private void AddSource_Click(object sender, RoutedEventArgs e)

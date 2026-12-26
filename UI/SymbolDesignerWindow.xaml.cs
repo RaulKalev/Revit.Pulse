@@ -101,6 +101,7 @@ namespace Pulse.UI
         public SymbolDesignerWindow(SymbolDesignerViewModel viewModel)
         {
             InitializeComponent();
+            DialogFrame.Apply(this);
 
             _vm = viewModel ?? throw new ArgumentNullException(nameof(viewModel));
             DataContext = _vm;

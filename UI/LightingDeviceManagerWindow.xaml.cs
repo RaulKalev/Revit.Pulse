@@ -13,6 +13,7 @@ namespace Pulse.UI
         public LightingDeviceManagerWindow(LightingDeviceManagerViewModel viewModel)
         {
             InitializeComponent();
+            DialogFrame.Apply(this);
             DataContext = viewModel;
 
             viewModel.Saved     += Close;

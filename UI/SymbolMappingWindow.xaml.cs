@@ -23,6 +23,7 @@ namespace Pulse.UI
         public SymbolMappingWindow(SymbolMappingViewModel viewModel)
         {
             InitializeComponent();
+            DialogFrame.Apply(this);
 
             _vm = viewModel;
             DataContext = viewModel;
