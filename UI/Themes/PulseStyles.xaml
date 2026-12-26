@@ -22,6 +22,10 @@
     <conv:NullToVisibilityConverter x:Key="NotEmptyToVis" />
     <conv:CountToVisibilityConverter x:Key="CountToVis" />
     <conv:ColorHexToBrushConverter x:Key="ColorHexToBrush" />
+    <conv:PropertyNameConverter x:Key="PropertyNameToText" />
+    <!--  ConverterParameter is the word for one: warning gives "3 warnings"  -->
+    <conv:CountTextConverter x:Key="CountToText" />
+    <conv:OrdinalConverter x:Key="Ordinal" />
 
     <!--  ============================== Focus ==============================  -->
     <!--  Keyboard-only focus ring (WPF shows FocusVisualStyle for keyboard navigation, not for mouse clicks)  -->
@@ -734,13 +738,10 @@
                         </Popup>
                     </Grid>
                     <ControlTemplate.Triggers>
-                        <MultiTrigger>
-                            <MultiTrigger.Conditions>
-                                <Condition Property="SelectedItem" Value="{x:Null}" />
-                                <Condition Property="Text" Value="" />
-                            </MultiTrigger.Conditions>
+                        <!--  Also when an empty choice stands for "none"  -->
+                        <Trigger Property="Text" Value="">
                             <Setter TargetName="Hint" Property="Visibility" Value="Visible" />
-                        </MultiTrigger>
+                        </Trigger>
                         <Trigger Property="IsEditable" Value="True">
                             <Setter TargetName="PART_EditableTextBox" Property="Visibility" Value="Visible" />
                             <Setter TargetName="ContentSite" Property="Visibility" Value="Hidden" />
@@ -1104,7 +1105,8 @@
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="FontSize" Value="{StaticResource FontSize.Secondary}" />
         <Setter Property="Height" Value="30" />
-        <Setter Property="Padding" Value="10,0" />
+        <!--  6 more on the left than a cell: the inset of the rows (4) and of a text column (2)  -->
+        <Setter Property="Padding" Value="16,0,10,0" />
         <Setter Property="HorizontalContentAlignment" Value="Left" />
         <Setter Property="Template">
             <Setter.Value>

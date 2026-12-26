@@ -36,8 +36,8 @@
                 x:Key="RowTool"
                 BasedOn="{StaticResource Button.Icon}"
                 TargetType="{x:Type ButtonBase}">
-                <Setter Property="Width" Value="26" />
-                <Setter Property="Height" Value="26" />
+                <Setter Property="Width" Value="24" />
+                <Setter Property="Height" Value="24" />
                 <Setter Property="VerticalAlignment" Value="Center" />
             </Style>
 
@@ -131,11 +131,15 @@
 
             <DataTemplate x:Key="NodeRow">
                 <StackPanel Visibility="{Binding IsVisible, Converter={StaticResource BoolToVis}}">
-                    <Border MinHeight="34" CornerRadius="{StaticResource Radius.Control}">
+                    <Border CornerRadius="{StaticResource Radius.Control}">
                         <Border.Style>
                             <Style TargetType="{x:Type Border}">
                                 <Setter Property="Background" Value="Transparent" />
+                                <Setter Property="MinHeight" Value="28" />
                                 <Style.Triggers>
+                                    <DataTrigger Binding="{Binding NodeType}" Value="Panel">
+                                        <Setter Property="MinHeight" Value="34" />
+                                    </DataTrigger>
                                     <Trigger Property="IsMouseOver" Value="True">
                                         <Setter Property="Background" Value="{DynamicResource Row.Hover}" />
                                     </Trigger>
@@ -148,7 +152,7 @@
                         <Grid Margin="{Binding Indent}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="24" />
-                                <ColumnDefinition Width="*" MinWidth="80" />
+                                <ColumnDefinition Width="*" MinWidth="72" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
 
@@ -428,29 +432,38 @@
         </ResourceDictionary>
     </UserControl.Resources>
 
-    <Grid>
-        <ScrollViewer Style="{StaticResource PageScroll}">
-            <ItemsControl Focusable="False" ItemsSource="{Binding RootNodes}">
-                <ItemsControl.ItemTemplate>
-                    <!--  A panel and everything on it is one card  -->
-                    <DataTemplate>
-                        <Border
-                            Margin="0,0,0,10"
-                            Padding="4"
-                            Style="{StaticResource Card}"
-                            Visibility="{Binding IsVisible, Converter={StaticResource BoolToVis}}">
-                            <ContentControl
-                                Content="{Binding}"
-                                ContentTemplate="{StaticResource NodeRow}"
-                                Focusable="False" />
-                        </Border>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
-        </ScrollViewer>
+    <Border Style="{StaticResource Surface}">
+        <Grid>
+            <ScrollViewer
+                Focusable="False"
+                HorizontalScrollBarVisibility="Disabled"
+                VerticalScrollBarVisibility="Auto">
+                <ItemsControl
+                    Margin="4,2"
+                    Focusable="False"
+                    ItemsSource="{Binding RootNodes}">
+                    <ItemsControl.ItemTemplate>
+                        <!--  A line after each panel and everything on it  -->
+                        <DataTemplate>
+                            <Border
+                                Padding="0,2"
+                                BorderBrush="{DynamicResource Separator}"
+                                BorderThickness="0,0,0,1"
+                                Visibility="{Binding IsVisible, Converter={StaticResource BoolToVis}}">
+                                <ContentControl
+                                    Content="{Binding}"
+                                    ContentTemplate="{StaticResource NodeRow}"
+                                    Focusable="False" />
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
 
-        <Border Style="{StaticResource Surface}" Visibility="{Binding RootNodes.Count, Converter={StaticResource CountToVis}, ConverterParameter=Invert}">
-            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+            <StackPanel
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Visibility="{Binding RootNodes.Count, Converter={StaticResource CountToVis}, ConverterParameter=Invert}">
                 <materialDesign:PackIcon Kind="DatabaseOffOutline" Style="{StaticResource EmptyGlyph}" />
                 <TextBlock
                     HorizontalAlignment="Center"
@@ -462,6 +475,6 @@
                     Style="{StaticResource Type.Secondary}"
                     Text="Press Refresh to collect system data" />
             </StackPanel>
-        </Border>
-    </Grid>
+        </Grid>
+    </Border>
 </UserControl>

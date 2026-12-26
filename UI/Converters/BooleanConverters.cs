@@ -97,4 +97,56 @@ namespace Pulse.UI.Converters
             throw new NotSupportedException();
         }
     }
+
+    /// <summary>
+    /// Makes a property's stored name readable: "_AddressCapacity" becomes "Address capacity". Names that are already
+    /// written in words, such as "Panel type", stay as they are.
+    /// </summary>
+    public class PropertyNameConverter : IValueConverter
+    {
+        public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+        {
+            string name = (value as string)?.TrimStart('_');
+            if (string.IsNullOrEmpty(name) || name.IndexOf(' ') >= 0) return name;
+
+            var text = new System.Text.StringBuilder(name.Length + 4);
+            for (int i = 0; i < name.Length; i++)
+            {
+                char c = name[i];
+                bool startsWord = i > 0 && char.IsUpper(c) && char.IsLower(name[i - 1]);
+                if (!startsWord) { text.Append(c == '_' ? ' ' : c); continue; }
+
+                // "HostID" keeps its abbreviation, "AddressCapacity" does not keep the capital
+                bool abbreviation = i + 1 < name.Length && char.IsUpper(name[i + 1]);
+                text.Append(' ').Append(abbreviation ? c : char.ToLowerInvariant(c));
+            }
+            return text.ToString();
+        }
+
+        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+            => throw new NotSupportedException();
+    }
+
+    /// <summary>A count with its word: ConverterParameter=warning gives "1 warning" and "3 warnings".</summary>
+    public class CountTextConverter : IValueConverter
+    {
+        public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+        {
+            int count = value is int n ? n : 0;
+            return count + " " + parameter + (count == 1 ? string.Empty : "s");
+        }
+
+        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+            => throw new NotSupportedException();
+    }
+
+    /// <summary>A zero-based place in a list as people count it: 0 becomes "1.".</summary>
+    public class OrdinalConverter : IValueConverter
+    {
+        public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+            => value is int index ? (index + 1) + "." : string.Empty;
+
+        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+            => throw new NotSupportedException();
+    }
 }

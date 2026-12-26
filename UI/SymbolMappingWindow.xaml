@@ -204,6 +204,7 @@
                                             IsReadOnly="True"
                                             ItemsSource="{Binding DataContext.AvailableRoles, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                             Style="{StaticResource Input.Combo}"
+                                            Tag="No role"
                                             Text="{Binding Role, UpdateSourceTrigger=PropertyChanged}"
                                             ToolTip="Functional role used by validation rules (isolator coverage, PSU fault monitoring, …)" />
                                         <StackPanel

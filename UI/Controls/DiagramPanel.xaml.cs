@@ -263,7 +263,7 @@ namespace Pulse.UI.Controls
                     cd.MinWidth  = CollapsedWidth;
                     cd.MaxWidth  = double.MaxValue;
                     _isAnimating = true;
-                    parentGrid.SizeChanged -= OnParentGridSizeChanged;
+                    PageHost(parentGrid).SizeChanged -= OnParentGridSizeChanged;
 
                     var anim = new GridLengthAnimation
                     {
@@ -319,11 +319,19 @@ namespace Pulse.UI.Controls
             CollapsedLabel.Visibility = Visibility.Visible;
         }
 
-        // Minimum width the remaining columns must keep: the page (440) and the splitter (12).
-        private const double LeftBlockReserved = 452;
+        // Minimum width the remaining columns must keep: the page (456) and the splitter (12).
+        private const double LeftBlockReserved = 468;
 
         // Minimum column width when the panel is expanded.
-        private const double ExpandedMinWidth = 500;
+        private const double ExpandedMinWidth = 480;
+
+        /// <summary>
+        /// The element around the grid. A grid whose columns ask for more than there is reports the width it asked for;
+        /// the element around it keeps the width there is.
+        /// </summary>
+        private static FrameworkElement PageHost(Grid parentGrid) => parentGrid.Parent as FrameworkElement ?? parentGrid;
+
+        private static double AvailableWidth(Grid parentGrid) => PageHost(parentGrid).ActualWidth;
 
         private void SetParentColumnWidth(double width)
         {
@@ -335,17 +343,18 @@ namespace Pulse.UI.Controls
                     var cd      = parentGrid.ColumnDefinitions[col];
                     double minW = _isExpanded ? ExpandedMinWidth : CollapsedWidth;
                     double maxW = _isExpanded
-                        ? Math.Max(ExpandedMinWidth, parentGrid.ActualWidth - LeftBlockReserved)
+                        ? Math.Max(ExpandedMinWidth, AvailableWidth(parentGrid) - LeftBlockReserved)
                         : CollapsedWidth;
                     cd.MinWidth = minW;
                     cd.MaxWidth = maxW;
                     cd.Width    = new GridLength(Math.Max(minW, Math.Min(width, maxW)));
                 }
 
-                // Keep MaxWidth (and clamped Width) current whenever the parent grid is resized.
-                parentGrid.SizeChanged -= OnParentGridSizeChanged;
+                // Keep MaxWidth (and clamped Width) current whenever the page is resized.
+                var host = PageHost(parentGrid);
+                host.SizeChanged -= OnParentGridSizeChanged;
                 if (_isExpanded)
-                    parentGrid.SizeChanged += OnParentGridSizeChanged;
+                    host.SizeChanged += OnParentGridSizeChanged;
             }
         }
 
@@ -356,7 +365,7 @@ namespace Pulse.UI.Controls
             int col = Grid.GetColumn(this);
             if (col < 0 || col >= parentGrid.ColumnDefinitions.Count) return;
             var cd     = parentGrid.ColumnDefinitions[col];
-            double cap = Math.Max(ExpandedMinWidth, parentGrid.ActualWidth - LeftBlockReserved);
+            double cap = Math.Max(ExpandedMinWidth, AvailableWidth(parentGrid) - LeftBlockReserved);
             cd.MaxWidth = cap;
             // Clamp current width into [ExpandedMinWidth, cap].
             double cur = cd.Width.Value;

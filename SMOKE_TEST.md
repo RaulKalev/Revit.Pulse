@@ -63,18 +63,20 @@ Every item must pass before the commit is considered safe.
 
 ## 7. Selection & Highlighting
 - [ ] Selecting a device in topology highlights it in Revit with color override.
-- [ ] "Reset Overrides" clears all temporary highlights.
-- [ ] "Show Warnings Only" filter shows only entities with warnings (ancestors visible).
-- [ ] Clearing "Show Warnings Only" restores all nodes.
+- [ ] **Reset view colours** clears all temporary highlights.
+- [ ] **Warnings only** shows only entities with warnings (ancestors visible).
+- [ ] Clearing **Warnings only** restores all nodes.
+- [ ] The **View** list above the tree selects the whole system, a panel or a loop, and follows a selection made in the tree or the diagram.
 
 ## 8. Settings
-- [ ] **Settings** dialog opens with current parameter mappings for Fire Alarm.
+- [ ] **Parameters** (sidebar) opens with current parameter mappings for Fire Alarm.
 - [ ] Editing a parameter name and saving persists to device-config.json.
-- [ ] "Reset to Defaults" restores original parameter names.
+- [ ] **Reset to defaults** restores original parameter names.
 - [ ] Missing parameter keys from newer versions are merged in from defaults.
 
 ## 9. Device Configurator
-- [ ] Opens with tabs: Panels, Loop Modules, Wires, Paper Sizes.
+- [ ] Opens with the sections Panels, Loop modules, Wires, Paper sizes and Power units in its sidebar.
+- [ ] A number typed with a decimal comma (`1,5`) is read as `1.5`.
 - [ ] Add/Edit/Delete operations work for each tab.
 - [ ] Saving persists to %APPDATA%\Pulse\device-config.json.
 - [ ] Closing the configurator triggers diagram redraw if config changed.
@@ -139,7 +141,11 @@ Every item must pass before the commit is considered safe.
 - [ ] Window position and size persist across sessions (window_placement.json).
 - [ ] Borderless resize works in all 5 directions.
 - [ ] Title bar drag-to-move, minimize, close all function.
-- [ ] Dark/Light theme resources load without XAML errors.
+- [ ] **Light appearance** / **Dark appearance** in the sidebar recolours the main window and every open dialog, and the choice is remembered after a restart.
+- [ ] With Windows high contrast on, all windows are readable.
+- [ ] The sidebar shows icons only below about 1240 px, and Details and Metrics become tabs in a narrow page.
+- [ ] The diagram can be hidden with **»**, shown again, and resized; its width is remembered.
+- [ ] **Capacity** and **Checks** show the sections of the item chosen in the tree.
 
 ## 13. Extensible Storage Persistence
 - [ ] Topology assignments (panel/loop configs, flip states, wire assignments, rank overrides, level offsets, symbol mappings) survive Revit save/close/reopen.
@@ -170,8 +176,8 @@ Every item must pass before the commit is considered safe.
 - [ ] Zero CS errors after each commit.
 
 ## 17. BOQ Window
-- [ ] **Open BOQ** button in toolbar opens the modeless BOQ window.
-- [ ] Re-clicking Open BOQ brings existing window to front (no duplicates).
+- [ ] **Bill of quantities** in the sidebar opens the modeless BOQ window.
+- [ ] Clicking it again brings existing window to front (no duplicates).
 - [ ] DataGrid is populated with one row per device after initial refresh.
 - [ ] Standard columns visible by default: Category, Family, Type, Level, Panel, Loop.
 - [ ] Family column shows Revit **family name**; Type column shows Revit **type name**.
@@ -186,8 +192,8 @@ Every item must pass before the commit is considered safe.
 - [ ] Grouping and sorting rules are **preserved** when pressing Refresh — not cleared.
 - [ ] Adding a sorting rule sorts grid rows in the chosen direction after Apply.
 - [ ] Custom Column editor opens and the new formula column appears in the grid.
-- [ ] Export CSV still writes the visible columns in the active sorted/grouped row order.
-- [ ] Export XLSX opens cleanly in desktop Excel with the same rows and columns.
+- [ ] **CSV** still writes the visible columns in the active sorted/grouped row order.
+- [ ] **Export to Excel** opens cleanly in desktop Excel with the same rows and columns.
 - [ ] The XLSX header is frozen and filterable; group rows are bold; quantity/length cells are numeric; column widths are readable.
-- [ ] Export Settings writes a valid JSON file; Import Settings restores that state.
+- [ ] **Export** under the settings writes a valid JSON file; **Import** restores that state.
 - [ ] Closing the BOQ window auto-saves settings; re-opening shows last saved state.

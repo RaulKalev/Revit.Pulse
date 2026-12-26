@@ -219,9 +219,9 @@
                                             <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
                                             <TextBlock Style="{StaticResource Type.Caption}">
                                                 <Run Text="{Binding MaxLoopCount, Mode=OneWay}" />
-                                                <Run Text=" loops · " />
+                                                <Run Text="loops ·" />
                                                 <Run Text="{Binding AddressesPerLoop, Mode=OneWay}" />
-                                                <Run Text=" addr/loop" />
+                                                <Run Text="addr/loop" />
                                             </TextBlock>
                                         </StackPanel>
                                     </DataTemplate>
@@ -489,9 +489,9 @@
                                             <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
                                             <TextBlock Style="{StaticResource Type.Caption}">
                                                 <Run Text="{Binding MaxLoopCount, Mode=OneWay}" />
-                                                <Run Text=" loops · " />
+                                                <Run Text="loops ·" />
                                                 <Run Text="{Binding AddressesPerLoop, Mode=OneWay}" />
-                                                <Run Text=" addr/loop" />
+                                                <Run Text="addr/loop" />
                                             </TextBlock>
                                         </StackPanel>
                                     </DataTemplate>
@@ -655,7 +655,7 @@
                                                 <Run Text="{Binding CoreCount, Mode=OneWay}" />
                                                 <Run Text="×" />
                                                 <Run Text="{Binding CoreSizeMm2, Mode=OneWay}" />
-                                                <Run Text=" mm²" />
+                                                <Run Text="mm²" />
                                             </TextBlock>
                                         </StackPanel>
                                     </DataTemplate>
@@ -862,9 +862,9 @@
                                             <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
                                             <TextBlock Style="{StaticResource Type.Caption}">
                                                 <Run Text="{Binding WidthMm, Mode=OneWay}" />
-                                                <Run Text=" × " />
+                                                <Run Text="×" />
                                                 <Run Text="{Binding HeightMm, Mode=OneWay}" />
-                                                <Run Text=" mm" />
+                                                <Run Text="mm" />
                                             </TextBlock>
                                         </StackPanel>
                                     </DataTemplate>
@@ -1058,9 +1058,9 @@
                                             <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
                                             <TextBlock Style="{StaticResource Type.Caption}">
                                                 <Run Text="{Binding BatteryUnitAh, Mode=OneWay}" />
-                                                <Run Text=" Ah · " />
+                                                <Run Text="Ah ·" />
                                                 <Run Text="{Binding PsuOutputCurrentA, Mode=OneWay}" />
-                                                <Run Text=" A" />
+                                                <Run Text="A" />
                                             </TextBlock>
                                         </StackPanel>
                                     </DataTemplate>

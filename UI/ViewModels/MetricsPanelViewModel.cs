@@ -263,7 +263,7 @@ namespace Pulse.UI.ViewModels
 
         /// <summary>Header label for the capacity section — context-sensitive.</summary>
         public string CapacitySectionTitle
-            => ShowSubCircuitMetrics ? "CIRCUIT METRICS" : "CAPACITY";
+            => ShowSubCircuitMetrics ? "Circuit metrics" : "Capacity";
 
         // True when ScMaMax > 0 so the Normal Load / Alarm Load arc gauges should render.
         // When false (output current max unknown) the gauge columns collapse and the text

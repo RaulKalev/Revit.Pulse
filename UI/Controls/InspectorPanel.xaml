@@ -84,7 +84,7 @@
                         HorizontalAlignment="Left"
                         DockPanel.Dock="Top"
                         Style="{StaticResource Badge.Accent}">
-                        <TextBlock Text="{Binding EntityType}" />
+                        <TextBlock Text="{Binding EntityType, Converter={StaticResource PropertyNameToText}}" />
                     </Border>
                     <Grid Margin="0,6,0,0" DockPanel.Dock="Top">
                         <TextBlock
@@ -118,10 +118,7 @@
                                     Margin="0,0,4,0"
                                     VerticalAlignment="Center"
                                     Kind="AlertOutline" />
-                                <TextBlock>
-                                    <Run Text="{Binding WarningCount, Mode=OneWay}" />
-                                    <Run Text="warnings" />
-                                </TextBlock>
+                                <TextBlock Text="{Binding WarningCount, Converter={StaticResource CountToText}, ConverterParameter=warning}" />
                             </StackPanel>
                         </Border>
                         <Border Style="{StaticResource Badge}" Visibility="{Binding ChildDeviceCount, Converter={StaticResource CountToVis}}">
@@ -132,10 +129,7 @@
                                     Margin="0,0,4,0"
                                     VerticalAlignment="Center"
                                     Kind="AccessPoint" />
-                                <TextBlock>
-                                    <Run Text="{Binding ChildDeviceCount, Mode=OneWay}" />
-                                    <Run Text="devices" />
-                                </TextBlock>
+                                <TextBlock Text="{Binding ChildDeviceCount, Converter={StaticResource CountToText}, ConverterParameter=device}" />
                             </StackPanel>
                         </Border>
                     </WrapPanel>
@@ -197,8 +191,8 @@
                                         <TextBlock
                                             VerticalAlignment="Top"
                                             Style="{StaticResource PropertyName}"
-                                            Text="{Binding Key}"
-                                            ToolTip="{Binding Key}" />
+                                            Text="{Binding Key, Converter={StaticResource PropertyNameToText}}"
+                                            ToolTip="{Binding Key, Converter={StaticResource PropertyNameToText}}" />
                                         <TextBlock
                                             Grid.Column="1"
                                             VerticalAlignment="Top"

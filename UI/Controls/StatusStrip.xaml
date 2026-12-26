@@ -34,26 +34,17 @@
         AutomationProperties.Name="Status">
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
             <materialDesign:PackIcon Kind="AccessPoint" Style="{StaticResource CountGlyph}" />
-            <TextBlock Style="{StaticResource CountText}">
-                <Run Text="{Binding TotalDevices, Mode=OneWay}" />
-                <Run Text="devices" />
-            </TextBlock>
+            <TextBlock Style="{StaticResource CountText}" Text="{Binding TotalDevices, Converter={StaticResource CountToText}, ConverterParameter=device}" />
             <materialDesign:PackIcon
                 Foreground="{DynamicResource Status.Warning}"
                 Kind="Alert"
                 Style="{StaticResource CountGlyph}" />
-            <TextBlock Style="{StaticResource CountText}">
-                <Run Text="{Binding TotalWarnings, Mode=OneWay}" />
-                <Run Text="warnings" />
-            </TextBlock>
+            <TextBlock Style="{StaticResource CountText}" Text="{Binding TotalWarnings, Converter={StaticResource CountToText}, ConverterParameter=warning}" />
             <materialDesign:PackIcon
                 Foreground="{DynamicResource Status.Error}"
                 Kind="CloseCircle"
                 Style="{StaticResource CountGlyph}" />
-            <TextBlock Style="{StaticResource CountText}">
-                <Run Text="{Binding TotalErrors, Mode=OneWay}" />
-                <Run Text="errors" />
-            </TextBlock>
+            <TextBlock Style="{StaticResource CountText}" Text="{Binding TotalErrors, Converter={StaticResource CountToText}, ConverterParameter=error}" />
         </StackPanel>
         <materialDesign:PackIcon
             Width="15"

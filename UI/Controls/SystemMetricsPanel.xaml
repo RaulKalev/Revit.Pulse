@@ -156,11 +156,19 @@
                             </StackPanel>
 
                             <!--  Nothing that has a capacity of its own  -->
-                            <TextBlock
-                                Margin="0,4,0,4"
-                                Style="{StaticResource Type.Secondary}"
-                                Text="Select a panel, loop, or NAC circuit to view metrics"
-                                Visibility="{Binding IsCapacityEmpty, Converter={StaticResource BoolToVis}}" />
+                            <TextBlock Margin="0,4" Visibility="{Binding IsCapacityEmpty, Converter={StaticResource BoolToVis}}">
+                                <TextBlock.Style>
+                                    <Style BasedOn="{StaticResource Type.Secondary}" TargetType="{x:Type TextBlock}">
+                                        <Setter Property="Text" Value="Select a panel, loop, or NAC circuit to view metrics" />
+                                        <Setter Property="TextWrapping" Value="Wrap" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HasSelection}" Value="True">
+                                                <Setter Property="Text" Value="Choose the panel or loop type in the list on the left to see its capacity" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
 
                             <!--  Sub-circuit  -->
                             <StackPanel Visibility="{Binding ShowSubCircuitMetrics, Converter={StaticResource BoolToVis}}">
@@ -202,7 +210,7 @@
                                     <materialDesign:PackIcon Kind="FlashOutline" Style="{StaticResource StatGlyph}" />
                                     <TextBlock Style="{StaticResource Stat.Value}">
                                         <Run Text="{Binding MaNormal, StringFormat=F1, Mode=OneWay}" />
-                                        <Run Text=" mA" />
+                                        <Run Text="mA" />
                                     </TextBlock>
                                     <TextBlock Style="{StaticResource Stat.Name}" Text="Normal load" />
                                 </DockPanel>
@@ -210,7 +218,7 @@
                                     <materialDesign:PackIcon Kind="Flash" Style="{StaticResource StatGlyph}" />
                                     <TextBlock Style="{StaticResource Stat.Value}">
                                         <Run Text="{Binding MaUsed, StringFormat=F1, Mode=OneWay}" />
-                                        <Run Text=" mA" />
+                                        <Run Text="mA" />
                                     </TextBlock>
                                     <TextBlock Style="{StaticResource Stat.Name}" Text="Alarm load" />
                                 </DockPanel>
@@ -218,9 +226,9 @@
                                     <materialDesign:PackIcon Kind="ArrowCollapseDown" Style="{StaticResource StatGlyph}" />
                                     <TextBlock Style="{StaticResource Stat.Value}">
                                         <Run Text="{Binding ScVDropVolts, StringFormat=F2, Mode=OneWay}" />
-                                        <Run Text=" V (max " />
+                                        <Run Text="V (max" />
                                         <Run Text="{Binding ScVDropMax, StringFormat=F1, Mode=OneWay}" />
-                                        <Run Text=" V)" />
+                                        <Run Text="V)" />
                                     </TextBlock>
                                     <TextBlock Style="{StaticResource Stat.Name}" Text="Voltage drop" />
                                 </DockPanel>
@@ -228,9 +236,9 @@
                                     <materialDesign:PackIcon Kind="BatteryHigh" Style="{StaticResource StatGlyph}" />
                                     <TextBlock Style="{StaticResource Stat.Value}">
                                         <Run Text="{Binding ScRemainingVolts, StringFormat=F2, Mode=OneWay}" />
-                                        <Run Text=" V (of " />
+                                        <Run Text="V (of" />
                                         <Run Text="{Binding ScNominalVoltage, StringFormat=F1, Mode=OneWay}" />
-                                        <Run Text=" V)" />
+                                        <Run Text="V)" />
                                     </TextBlock>
                                     <TextBlock Style="{StaticResource Stat.Name}" Text="Remaining voltage" />
                                 </DockPanel>

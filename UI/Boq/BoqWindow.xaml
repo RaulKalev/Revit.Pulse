@@ -275,7 +275,7 @@
                                                 Width="20"
                                                 VerticalAlignment="Center"
                                                 Style="{StaticResource Type.Secondary}"
-                                                Text="{Binding Priority, StringFormat='{}{0}.'}" />
+                                                Text="{Binding Priority, Converter={StaticResource Ordinal}}" />
                                             <ComboBox
                                                 AutomationProperties.Name="Field"
                                                 ItemsSource="{Binding DataContext.AvailableFieldKeys, RelativeSource={RelativeSource AncestorType=Window}}"
@@ -329,7 +329,7 @@
                                                 Width="20"
                                                 VerticalAlignment="Center"
                                                 Style="{StaticResource Type.Secondary}"
-                                                Text="{Binding Priority, StringFormat='{}{0}.'}" />
+                                                Text="{Binding Priority, Converter={StaticResource Ordinal}}" />
                                             <CheckBox
                                                 Margin="10,0,0,0"
                                                 Content="Descending"

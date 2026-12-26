@@ -493,141 +493,144 @@
                     </DockPanel>
                 </Border>
 
-                <Grid Grid.Row="1">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" MinWidth="440" />
-                        <ColumnDefinition Width="12" />
-                        <!--  Width, MinWidth and MaxWidth are kept by DiagramPanel  -->
-                        <ColumnDefinition Width="560" MinWidth="40" />
-                    </Grid.ColumnDefinitions>
+                <!--  The host has the size of the page even when the columns ask for more, so DiagramPanel can fit them in it  -->
+                <Border Grid.Row="1">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" MinWidth="456" />
+                            <ColumnDefinition Width="12" />
+                            <!--  Width, MinWidth and MaxWidth are kept by DiagramPanel  -->
+                            <ColumnDefinition Width="560" MinWidth="40" />
+                        </Grid.ColumnDefinitions>
 
-                    <!--  Topology: the tree, and everything about the chosen item under it  -->
-                    <Grid x:Name="TopologyPage" ui:Motion.Reveal="True">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="*" MinHeight="140" />
-                            <RowDefinition Height="12" />
-                            <RowDefinition x:Name="DetailsRow" Height="300" />
-                        </Grid.RowDefinitions>
+                        <!--  Topology: the tree, and everything about the chosen item under it  -->
+                        <Grid x:Name="TopologyPage" ui:Motion.Reveal="True">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="*" MinHeight="140" />
+                                <RowDefinition Height="12" />
+                                <RowDefinition x:Name="DetailsRow" Height="300" />
+                            </Grid.RowDefinitions>
 
-                        <controls:TopologyView DataContext="{Binding Topology}" />
+                            <controls:TopologyView DataContext="{Binding Topology}" />
+
+                            <GridSplitter
+                                x:Name="DetailsSplitter"
+                                Grid.Row="1"
+                                Height="12"
+                                HorizontalAlignment="Stretch"
+                                VerticalAlignment="Stretch"
+                                AutomationProperties.Name="Resize the details"
+                                Cursor="SizeNS"
+                                ResizeBehavior="PreviousAndNext"
+                                ResizeDirection="Rows"
+                                Style="{StaticResource Splitter.Rows}" />
+
+                            <Border Grid.Row="2" Style="{StaticResource Surface}">
+                                <DockPanel>
+                                    <!--  In a wide page details and metrics stand side by side, in a narrow one the tabs choose  -->
+                                    <DockPanel
+                                        Height="38"
+                                        Margin="8,0,6,0"
+                                        DockPanel.Dock="Top">
+                                        <Button
+                                            x:Name="DetailsToggle"
+                                            AutomationProperties.Name="Hide the details"
+                                            Click="DetailsToggle_Click"
+                                            DockPanel.Dock="Right"
+                                            Style="{StaticResource Button.Icon}"
+                                            ToolTip="Hide the details">
+                                            <materialDesign:PackIcon
+                                                x:Name="DetailsToggleIcon"
+                                                Width="18"
+                                                Height="18"
+                                                Kind="ChevronDown" />
+                                        </Button>
+                                        <Grid>
+                                            <Border
+                                                x:Name="DetailsTabs"
+                                                HorizontalAlignment="Left"
+                                                VerticalAlignment="Center"
+                                                Style="{StaticResource Segmented}">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <RadioButton
+                                                        x:Name="DetailsTab"
+                                                        Checked="DetailsTab_Checked"
+                                                        Content="Details"
+                                                        GroupName="Details"
+                                                        IsChecked="True"
+                                                        Style="{StaticResource Segment}" />
+                                                    <RadioButton
+                                                        x:Name="MetricsTab"
+                                                        Checked="DetailsTab_Checked"
+                                                        Content="Metrics"
+                                                        GroupName="Details"
+                                                        Style="{StaticResource Segment}" />
+                                                </StackPanel>
+                                            </Border>
+                                            <TextBlock
+                                                x:Name="DetailsHeading"
+                                                Margin="8,0,0,0"
+                                                Style="{StaticResource Type.Heading}"
+                                                Text="Details and metrics"
+                                                Visibility="Collapsed" />
+                                        </Grid>
+                                    </DockPanel>
+                                    <Border
+                                        x:Name="DetailsBody"
+                                        BorderBrush="{DynamicResource Separator}"
+                                        BorderThickness="0,1,0,0">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition x:Name="InspectorColumn" Width="*" />
+                                                <ColumnDefinition x:Name="MetricsColumn" Width="0" />
+                                            </Grid.ColumnDefinitions>
+                                            <controls:InspectorPanel x:Name="Inspector" DataContext="{Binding Inspector}" />
+                                            <Border
+                                                x:Name="MetricsHost"
+                                                Grid.Column="1"
+                                                BorderBrush="{DynamicResource Separator}">
+                                                <controls:SystemMetricsPanel x:Name="MetricsPanel" DataContext="{Binding Metrics}" />
+                                            </Border>
+                                        </Grid>
+                                    </Border>
+                                </DockPanel>
+                            </Border>
+                        </Grid>
+
+                        <!--  Capacity: loads, addresses, batteries and cables  -->
+                        <controls:SystemMetricsPanel
+                            x:Name="CapacityPage"
+                            ui:Motion.Reveal="True"
+                            ContentMargin="0,0,6,12"
+                            DataContext="{Binding Metrics}"
+                            Mode="Capacity"
+                            Visibility="Collapsed" />
+
+                        <!--  Checks: what is wrong and where  -->
+                        <controls:SystemMetricsPanel
+                            x:Name="ChecksPage"
+                            ui:Motion.Reveal="True"
+                            ContentMargin="0,0,6,12"
+                            DataContext="{Binding Metrics}"
+                            Mode="Checks"
+                            Visibility="Collapsed" />
 
                         <GridSplitter
-                            x:Name="DetailsSplitter"
-                            Grid.Row="1"
-                            Height="12"
+                            x:Name="DiagramSplitter"
+                            Grid.Column="1"
+                            Width="12"
                             HorizontalAlignment="Stretch"
                             VerticalAlignment="Stretch"
-                            AutomationProperties.Name="Resize the details"
-                            Cursor="SizeNS"
-                            ResizeBehavior="PreviousAndNext"
-                            ResizeDirection="Rows"
-                            Style="{StaticResource Splitter.Rows}" />
+                            AutomationProperties.Name="Resize the diagram"
+                            Cursor="SizeWE"
+                            ResizeDirection="Columns" />
 
-                        <Border Grid.Row="2" Style="{StaticResource Surface}">
-                            <DockPanel>
-                                <!--  In a wide page details and metrics stand side by side, in a narrow one the tabs choose  -->
-                                <DockPanel
-                                    Height="38"
-                                    Margin="8,0,6,0"
-                                    DockPanel.Dock="Top">
-                                    <Button
-                                        x:Name="DetailsToggle"
-                                        AutomationProperties.Name="Hide the details"
-                                        Click="DetailsToggle_Click"
-                                        DockPanel.Dock="Right"
-                                        Style="{StaticResource Button.Icon}"
-                                        ToolTip="Hide the details">
-                                        <materialDesign:PackIcon
-                                            x:Name="DetailsToggleIcon"
-                                            Width="18"
-                                            Height="18"
-                                            Kind="ChevronDown" />
-                                    </Button>
-                                    <Grid>
-                                        <Border
-                                            x:Name="DetailsTabs"
-                                            HorizontalAlignment="Left"
-                                            VerticalAlignment="Center"
-                                            Style="{StaticResource Segmented}">
-                                            <StackPanel Orientation="Horizontal">
-                                                <RadioButton
-                                                    x:Name="DetailsTab"
-                                                    Checked="DetailsTab_Checked"
-                                                    Content="Details"
-                                                    GroupName="Details"
-                                                    IsChecked="True"
-                                                    Style="{StaticResource Segment}" />
-                                                <RadioButton
-                                                    x:Name="MetricsTab"
-                                                    Checked="DetailsTab_Checked"
-                                                    Content="Metrics"
-                                                    GroupName="Details"
-                                                    Style="{StaticResource Segment}" />
-                                            </StackPanel>
-                                        </Border>
-                                        <TextBlock
-                                            x:Name="DetailsHeading"
-                                            Margin="8,0,0,0"
-                                            Style="{StaticResource Type.Heading}"
-                                            Text="Details and metrics"
-                                            Visibility="Collapsed" />
-                                    </Grid>
-                                </DockPanel>
-                                <Border
-                                    x:Name="DetailsBody"
-                                    BorderBrush="{DynamicResource Separator}"
-                                    BorderThickness="0,1,0,0">
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition x:Name="InspectorColumn" Width="*" />
-                                            <ColumnDefinition x:Name="MetricsColumn" Width="0" />
-                                        </Grid.ColumnDefinitions>
-                                        <controls:InspectorPanel x:Name="Inspector" DataContext="{Binding Inspector}" />
-                                        <Border
-                                            x:Name="MetricsHost"
-                                            Grid.Column="1"
-                                            BorderBrush="{DynamicResource Separator}">
-                                            <controls:SystemMetricsPanel x:Name="MetricsPanel" DataContext="{Binding Metrics}" />
-                                        </Border>
-                                    </Grid>
-                                </Border>
-                            </DockPanel>
-                        </Border>
+                        <controls:DiagramPanel
+                            x:Name="TheDiagramPanel"
+                            Grid.Column="2"
+                            DataContext="{Binding Diagram}" />
                     </Grid>
-
-                    <!--  Capacity: loads, addresses, batteries and cables  -->
-                    <controls:SystemMetricsPanel
-                        x:Name="CapacityPage"
-                        ui:Motion.Reveal="True"
-                        ContentMargin="0,0,6,12"
-                        DataContext="{Binding Metrics}"
-                        Mode="Capacity"
-                        Visibility="Collapsed" />
-
-                    <!--  Checks: what is wrong and where  -->
-                    <controls:SystemMetricsPanel
-                        x:Name="ChecksPage"
-                        ui:Motion.Reveal="True"
-                        ContentMargin="0,0,6,12"
-                        DataContext="{Binding Metrics}"
-                        Mode="Checks"
-                        Visibility="Collapsed" />
-
-                    <GridSplitter
-                        x:Name="DiagramSplitter"
-                        Grid.Column="1"
-                        Width="12"
-                        HorizontalAlignment="Stretch"
-                        VerticalAlignment="Stretch"
-                        AutomationProperties.Name="Resize the diagram"
-                        Cursor="SizeWE"
-                        ResizeDirection="Columns" />
-
-                    <controls:DiagramPanel
-                        x:Name="TheDiagramPanel"
-                        Grid.Column="2"
-                        DataContext="{Binding Diagram}" />
-                </Grid>
+                </Border>
             </Grid>
 
             <!--  Status line: result of the last action and the size of the system  -->
