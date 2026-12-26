@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Linq;
 using System.Windows;
@@ -9,7 +8,6 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
-using System.Windows.Shapes;
 using System.Windows.Threading;
 using MaterialDesignThemes.Wpf;
 using Microsoft.Win32;
@@ -30,8 +28,6 @@ namespace Pulse.UI.Controls
         // Tracks the user's last expanded width so GridSplitter resizes are preserved
         // across collapse/expand cycles and across sessions.
         private double _expandedWidth = ExpandedWidth;
-        private const double MarginTop      = 16;
-        private const double MarginBottom   = 16;
 
         private bool _isExpanded  = false;
         private bool _isAnimating = false;
@@ -42,7 +38,7 @@ namespace Pulse.UI.Controls
         private const double ZoomStep = 0.12;   // fractional step per wheel tick
         private double _zoom = 1.0;
 
-        /// <summary>The zoom at which the whole drawing is seen. Less than 1 when panels stand side by side.</summary>
+        /// <summary>The zoom at which the whole drawing is seen.</summary>
         private double _wholeZoom = 1.0;
 
         /// <summary>True once the user has zoomed or moved the drawing: from then on it stays where they put it.</summary>
@@ -66,12 +62,6 @@ namespace Pulse.UI.Controls
         // ── Move mode ─────────────────────────────────────────────────────
         private bool      _inMoveMode;
         private LevelInfo _movingLevel;
-        private double    _moveOriginalElev;
-        // Cached after each DrawLevels — used by Move mouse handler
-        private double _drawMinElev;
-        private double _drawRange;
-        private double _drawDrawH;
-        private double _drawOriginY;
         private double _pendingMoveElevation;
         private double? _pendingDragY;
         private bool _dragRenderScheduled;
@@ -81,16 +71,10 @@ namespace Pulse.UI.Controls
         private string _popupTargetLevel;
         private string _popupTargetKind;
 
-        // Tracks visual elements by tag for highlighting
-        private readonly Dictionary<string, FrameworkElement> _visualElements =
-            new Dictionary<string, FrameworkElement>();
-        private FrameworkElement _selectedVisual;
-        private Brush            _selectedOriginalBrush;
-        private string           _highlightKey;
+        // The level line or name whose menu is open
+        private string _highlightKey;
 
         // ── Retained renderer ─────────────────────────────────────────────
-        // The legacy renderer remains available as a temporary parity fallback.
-        private static readonly bool UseLegacyRenderer = false;
         private readonly DiagramLayoutEngine _layoutEngine = new DiagramLayoutEngine();
         private readonly DiagramVisualHost _visualHost = new DiagramVisualHost();
         private DiagramLayoutSnapshot _layoutSnapshot;
@@ -108,52 +92,6 @@ namespace Pulse.UI.Controls
 
         // Canvas drawing settings (loaded from disk, editable via popup)
         private DiagramCanvasSettings _canvasSettings = new DiagramCanvasSettings();
-
-        // ── Repetition compression ────────────────────────────────────────
-
-        private struct WireSlot
-        {
-            public bool   IsDots;        // true = ··· placeholder
-            public string DeviceType;    // meaningful when IsDots == false
-            public int    AddressIndex;  // index into loopInfo.DeviceAddresses / DeviceTypesByAddress
-        }
-
-        /// <summary>
-        /// Compresses a wire row of <paramref name="count"/> raw device types (starting at
-        /// <paramref name="offset"/> in <paramref name="allTypes"/>) into a slot list.
-        /// Runs of 4+ consecutive identical types are collapsed to: first + dots + last.
-        /// </summary>
-        private static List<WireSlot> BuildCompressedRow(
-            IReadOnlyList<string> allTypes, int offset, int count)
-        {
-            var raw = new string[count];
-            for (int i = 0; i < count; i++)
-                raw[i] = (offset + i < allTypes.Count) ? allTypes[offset + i] : null;
-
-            var result = new List<WireSlot>(count);
-            int j = 0;
-            while (j < count)
-            {
-                string type     = raw[j];
-                int    runStart = j;
-                // Advance while same type (null == null is OK for string ==)
-                while (j < count && raw[j] == type) j++;
-                int runLen = j - runStart;
-
-                if (runLen >= 4)
-                {
-                    result.Add(new WireSlot { DeviceType = raw[runStart], AddressIndex = offset + runStart }); // first
-                    result.Add(new WireSlot { IsDots     = true,          AddressIndex = -1 });                // ···
-                    result.Add(new WireSlot { DeviceType = raw[j - 1],   AddressIndex = offset + j - 1 });    // last
-                }
-                else
-                {
-                    for (int k = runStart; k < j; k++)
-                        result.Add(new WireSlot { DeviceType = raw[k], AddressIndex = offset + k });
-                }
-            }
-            return result;
-        }
 
         public DiagramPanel()
         {
@@ -389,25 +327,20 @@ namespace Pulse.UI.Controls
         {
             if (_currentVm != null)
             {
-                _currentVm.PropertyChanged            -= OnDiagramViewModelPropertyChanged;
-                _currentVm.FlipStateChanged           = null;
+                _currentVm.PropertyChanged -= OnDiagramViewModelPropertyChanged;
             }
 
             _currentVm = DataContext as DiagramViewModel;
 
             if (_currentVm != null)
             {
-                _currentVm.PropertyChanged            += OnDiagramViewModelPropertyChanged;
-                _currentVm.FlipStateChanged           = ScheduleFullRender;
+                _currentVm.PropertyChanged += OnDiagramViewModelPropertyChanged;
             }
 
             ApplyConfigurationSnapshot();
 
             ScheduleFullRender();
         }
-
-        private void OnLevelsChanged(object sender, NotifyCollectionChangedEventArgs e)
-            => ScheduleFullRender();
 
         private void OnDiagramViewModelPropertyChanged(object sender, PropertyChangedEventArgs e)
         {
@@ -418,7 +351,7 @@ namespace Pulse.UI.Controls
         private void ApplyConfigurationSnapshot()
         {
             ConfigurationSnapshot snapshot = _configurationSnapshots.GetSnapshot();
-            _symbolLibrary = snapshot.CustomSymbols;
+            _symbolLibrary = BuiltInSymbols.With(snapshot.CustomSymbols);
             _canvasSettings = snapshot.DiagramCanvas;
             _deviceStore = snapshot.DeviceConfig;
         }
@@ -464,14 +397,13 @@ namespace Pulse.UI.Controls
         {
             // Always mark handled so the inner ScrollViewer never consumes wheel events.
             e.Handled = true;
-            if (!Keyboard.IsKeyDown(Key.LeftCtrl) && !Keyboard.IsKeyDown(Key.RightCtrl)) return;
 
             // Mouse position relative to DiagramContent (the viewport)
             Point mouse = e.GetPosition(DiagramContent);
 
             double oldZoom = _zoom;
             double delta   = e.Delta > 0 ? ZoomStep : -ZoomStep;
-            _zoom = Math.Max(ZoomMin, Math.Min(ZoomMax, _zoom + _zoom * delta));
+            _zoom = Math.Max(Math.Min(ZoomMin, _wholeZoom), Math.Min(ZoomMax, _zoom + _zoom * delta));
             _isViewMoved = true;
 
             // Zoom towards the cursor:
@@ -479,6 +411,7 @@ namespace Pulse.UI.Controls
             double ratio    = _zoom / oldZoom;
             _zoomST.ScaleX  = _zoom;
             _zoomST.ScaleY  = _zoom;
+            _visualHost.ShowAtZoom(_zoom);
             _zoomTT.X       = mouse.X - (mouse.X - _zoomTT.X) * ratio;
             _zoomTT.Y       = mouse.Y - (mouse.Y - _zoomTT.Y) * ratio;
 
@@ -523,11 +456,12 @@ namespace Pulse.UI.Controls
                 double vh = DiagramContent.ActualHeight;
                 const double fitPad = 0.90;
                 double scale = Math.Min(vw / _paperW, vh / _paperH) * fitPad;
-                scale = Math.Max(ZoomMin, Math.Min(ZoomMax, scale));
+                scale = Math.Max(Math.Min(ZoomMin, _wholeZoom), Math.Min(ZoomMax, scale));
                 _isViewMoved   = true;
                 _zoom          = scale;
                 _zoomST.ScaleX = scale;
                 _zoomST.ScaleY = scale;
+                _visualHost.ShowAtZoom(_zoom);
                 _zoomTT.X      = vw / 2.0 - (_paperLeft + _paperW / 2.0) * scale;
                 _zoomTT.Y      = vh / 2.0 - (_paperTop  + _paperH / 2.0) * scale;
             }
@@ -546,44 +480,12 @@ namespace Pulse.UI.Controls
             _zoom          = _wholeZoom;
             _zoomST.ScaleX = _wholeZoom;
             _zoomST.ScaleY = _wholeZoom;
+            _visualHost.ShowAtZoom(_zoom);
             _zoomTT.X      = 0.0;
             _zoomTT.Y      = 0.0;
         }
 
-        /// <summary>Smaller than this the names cannot be read any more: then the drawing is scrolled.</summary>
-        private const double SmallestWholeZoom = 0.6;
-
-        private bool HasPaperSize()
-        {
-            string id = _canvasSettings?.SelectedPaperSizeId;
-            return !string.IsNullOrEmpty(id)
-                && _deviceStore?.PaperSizes?.Any(paper => paper.Id == id && paper.WidthMm > 0 && paper.HeightMm > 0) == true;
-        }
-
         // ── Drawing ───────────────────────────────────────────────────────
-
-        private void DrawLevels()
-        {
-            if (!UseLegacyRenderer)
-            {
-                RenderRetainedDiagram(DiagramDirtyLayers.All);
-                return;
-            }
-
-            using (PerformanceScope scope = PerformanceTrace.Start("Diagram.Render"))
-            {
-                DrawLevelsCore();
-                scope.SetCounter("uiElements", DiagramCanvas.Children.Count);
-                scope.SetCounter("diagramPrimitives", DiagramCanvas.Children.Count);
-                scope.SetCounter("indexedVisuals", _visualElements.Count);
-                scope.SetCounter("levels", _currentVm?.Levels?.Count ?? 0);
-                scope.SetCounter("panels", _currentVm?.Panels?.Count ?? 0);
-                if (scope.IsEnabled)
-                    scope.SetCounter("hitTestElements", DiagramCanvas.Children
-                        .OfType<UIElement>()
-                        .Count(element => element.IsHitTestVisible));
-            }
-        }
 
         private void ScheduleFullRender()
             => ScheduleRender(DiagramDirtyLayers.All);
@@ -618,20 +520,15 @@ namespace Pulse.UI.Controls
 
                 using (PerformanceScope layoutScope = PerformanceTrace.Start("Diagram.Layout"))
                 {
-                    // Panels side by side need more width than the pane has. The drawing is made for the zoom at which it
-                    // is seen whole, so that it still fills the height
-                    double needed = DiagramLayoutEngine.WidthNeeded(_currentVm.Scene);
-                    _wholeZoom = needed > DiagramContent.ActualWidth && !HasPaperSize()
-                        ? Math.Max(SmallestWholeZoom, DiagramContent.ActualWidth / needed)
-                        : 1.0;
-                    var request = new DiagramLayoutRequest(
+                    // The drawing is as large as its symbols need; the layout says at which zoom all of it is seen
+                    _layoutSnapshot = _layoutEngine.Build(new DiagramLayoutRequest(
                         _currentVm.Scene,
                         _canvasSettings,
                         _deviceStore?.PaperSizes,
                         _symbolLibrary,
-                        DiagramContent.ActualWidth / _wholeZoom,
-                        DiagramContent.ActualHeight / _wholeZoom);
-                    _layoutSnapshot = _layoutEngine.Build(request);
+                        DiagramContent.ActualWidth,
+                        DiagramContent.ActualHeight));
+                    _wholeZoom = _layoutSnapshot.WholeZoom;
                     layoutScope.SetCounter("primitives", _layoutSnapshot.PrimitiveCount);
                     layoutScope.SetCounter("hitRegions", _layoutSnapshot.HitRegions.Count);
                 }
@@ -662,10 +559,6 @@ namespace Pulse.UI.Controls
                     _paperH = paper.Height;
                 }
                 if (!_isViewMoved && _zoom != _wholeZoom) ShowWhole();
-                _drawMinElev = _layoutSnapshot.MinimumElevation;
-                _drawRange = _layoutSnapshot.ElevationRange;
-                _drawDrawH = _layoutSnapshot.DrawHeight;
-                _drawOriginY = _layoutSnapshot.DrawTop;
                 UpdateRestoreButton();
 
                 scope.SetCounter("uiElements", 1);
@@ -679,1244 +572,13 @@ namespace Pulse.UI.Controls
 
         private void UpdateSelectionLayer()
         {
-            if (UseLegacyRenderer || _visualHost == null) return;
+            if (_visualHost == null) return;
             using (PerformanceScope scope = PerformanceTrace.Start("Diagram.SelectionRender"))
             {
                 _visualHost.UpdateSelection(_selectedPanelName,
                     _currentVm?.SelectedLoopKey, _highlightKey);
                 scope.SetCounter("baseVisuals", _visualHost.VisualLayerCount - 1);
                 scope.SetCounter("selectionVisuals", 1);
-            }
-        }
-
-        private void DrawLevelsCore()
-        {
-            ClearHighlight();
-            _visualElements.Clear();
-            DiagramCanvas.Children.Clear();
-
-            if (_currentVm == null || _currentVm.Levels.Count == 0) return;
-
-            double w = DiagramContent.ActualWidth;
-            double h = DiagramContent.ActualHeight;
-
-            // Reset side-group cache each full redraw
-            _loopSideGroupsCache.Clear();
-            if (w < 1 || h < 1) return;
-
-            DiagramCanvas.Height = h;
-
-            var allLevels = _currentVm.Levels.OrderBy(l => l.Elevation).ToList();
-            var panelOverlayBounds = new Dictionary<string, Rect>(StringComparer.OrdinalIgnoreCase);
-            var loopOverlayAnchors = new Dictionary<string, System.Windows.Point>(StringComparer.OrdinalIgnoreCase);
-
-            // Levels with a Deleted line are excluded from the Y-range.
-            var rangeLevels = allLevels
-                .Where(l => _currentVm.GetLineState(l.Name) != LevelState.Deleted)
-                .ToList();
-
-            if (rangeLevels.Count == 0) return;
-
-            double minElev = rangeLevels.First().Elevation;
-            double maxElev = rangeLevels.Last().Elevation;
-            double range   = maxElev - minElev;
-            if (range < 0.001) range = 1.0;
-
-            // ── 1. Paper bounds — computed first, define the drawing coordinate system ─────────────
-            // The paper fits the viewport at fitFactor preserving aspect ratio.
-            // All content (level lines, panels, devices) is confined to the paper's inner margin.
-            const double paperPad  = 10.0;
-            var selPaper   = string.IsNullOrEmpty(_canvasSettings.SelectedPaperSizeId)
-                                 ? null
-                                 : _deviceStore.PaperSizes
-                                             .FirstOrDefault(p => p.Id == _canvasSettings.SelectedPaperSizeId);
-            bool   hasPaper      = selPaper != null && selPaper.WidthMm > 0 && selPaper.HeightMm > 0;
-            _hasPaper = hasPaper;
-            double pLeft = 0, pTop = 0, pW = 0, pH = 0, paperScale = 0;
-            double marginLeftPx = 0, marginTopPx = 0, marginRightPx = 0, marginBottomPx = 0;
-            if (hasPaper)
-            {
-                double availW  = w - 2 * paperPad;
-                double availH  = h - 2 * paperPad;
-                // Anchor the px/mm scale to A4 landscape (297×210 mm) filling 85% of the
-                // viewport.  Every other paper size uses the SAME scale, so A3 (420×297)
-                // renders 41% larger than A4, A2 another 41% above that, etc.
-                const double anchorW   = 297.0;   // A4 landscape width mm
-                const double anchorH   = 210.0;   // A4 landscape height mm
-                const double anchorFit = 0.85;
-                paperScale       = Math.Min(availW * anchorFit / anchorW,
-                                            availH * anchorFit / anchorH);
-                pW               = selPaper.WidthMm  * paperScale;
-                pH               = selPaper.HeightMm * paperScale;
-                pLeft            = paperPad + (availW - pW) / 2.0;
-                pTop             = paperPad + (availH - pH) / 2.0;
-                _paperLeft = pLeft; _paperTop = pTop; _paperW = pW; _paperH = pH;
-                marginLeftPx     = selPaper.MarginLeftMm   * paperScale;
-                marginTopPx      = selPaper.MarginTopMm    * paperScale;
-                marginRightPx    = selPaper.MarginRightMm  * paperScale;
-                marginBottomPx   = selPaper.MarginBottomMm * paperScale;
-            }
-
-            // Effective drawing bounds — level lines and panels must stay within these.
-            double drawLeft   = hasPaper ? pLeft + marginLeftPx   : 8.0;
-            double drawTop    = hasPaper ? pTop  + marginTopPx    : MarginTop;
-            double drawBottom = hasPaper ? pTop  + pH - marginBottomPx : h - MarginBottom;
-            double drawH      = drawBottom - drawTop;
-
-            // ── 2. Pre-pass: compute required canvas width ─────────────────────────────────────────
-            // Panels are centred within the drawing area; right-flipped loops may extend beyond it.
-            double effectiveW  = hasPaper ? pW - marginLeftPx - marginRightPx : w - drawLeft - 8.0;
-            double laneCenterX = drawLeft + effectiveW / 2.0;
-            double totalW      = hasPaper ? pLeft + pW + pLeft : w;
-            // Pre-estimated right bound used inside the pre-pass (drawRight is declared after this loop).
-            double drawRightPre = hasPaper ? pLeft + pW - marginRightPx : totalW - 4.0;
-            foreach (var panelPre in _currentVm.Panels)
-            {
-                if (!panelPre.Elevation.HasValue) continue;
-                int lcPre = Math.Min(
-                    panelPre.ConfigLoopCount > 0 ? panelPre.ConfigLoopCount : panelPre.LoopInfos.Count,
-                    16);
-                if (lcPre == 0) continue;
-                const double lsWPre  = 200.0 - 26.0; // leftSecW
-                double slWPre  = lsWPre / lcPre;
-                double rLPre   = laneCenterX - 100.0;
-                for (int liPre = 0; liPre < Math.Min(panelPre.LoopInfos.Count, lcPre); liPre++)
-                {
-                    var infPre = panelPre.LoopInfos[liPre];
-                    if (infPre.Levels == null || infPre.Levels.Count == 0) continue;
-                    bool flPre  = _currentVm.IsLoopFlipped(panelPre.Name, infPre.Name);
-                    if (!flPre) continue;  // left-extending loops never widen the canvas
-                    int  totPre = infPre.DeviceTypesByAddress.Count;
-                    if (totPre == 0) continue;
-                    int  wcPre  = _currentVm.GetLoopWireCount(panelPre.Name, infPre.Name);
-                    int  mprPre = (int)Math.Ceiling((double)totPre / wcPre);
-                    double lxPre = rLPre + slWPre * (liPre + 0.5);
-                    double dsPre = (_canvasSettings.DeviceSpacingPx > 0)
-                        ? _canvasSettings.DeviceSpacingPx
-                        : (mprPre > 0 ? (drawRightPre - lxPre) / (mprPre + 1) : drawRightPre - lxPre);
-                    // When wireCount > 2 there are inner rows whose devices reach col maxPerRow+1,
-                    // so the far connector must sit one column further out at maxPerRow+2.
-                    int extraColPre = wcPre > 2 ? 1 : 0;
-                    double fePre   = lxPre + dsPre * (mprPre + 1 + extraColPre);
-                    totalW = Math.Max(totalW, fePre + 10.0);
-                }
-            }
-            DiagramCanvas.Width = totalW;
-
-            // Final right draw-bound — no-paper follows expanded totalW; paper bound is fixed.
-            double drawRight = hasPaper ? pLeft + pW - marginRightPx : totalW - 4.0;
-            effectiveW       = drawRight - drawLeft;
-
-            // ── 3. Paper border ──────────────────────────────────────────────────────────────────────
-            if (hasPaper)
-            {
-                var paperBorder = new System.Windows.Shapes.Rectangle
-                {
-                    Width            = pW,
-                    Height           = pH,
-                    Stroke           = new SolidColorBrush(Color.FromArgb(0x55, 0xBB, 0xBB, 0xBB)),
-                    StrokeThickness  = 1.0,
-                    StrokeDashArray  = new DoubleCollection { 6, 4 },
-                    Fill             = Brushes.Transparent,
-                    IsHitTestVisible = false
-                };
-                Canvas.SetLeft(paperBorder, pLeft);
-                Canvas.SetTop(paperBorder, pTop);
-                DiagramCanvas.Children.Add(paperBorder);
-
-                var paperLabel = new TextBlock
-                {
-                    Text             = selPaper.Name,
-                    FontSize         = 8,
-                    Foreground       = new SolidColorBrush(Color.FromArgb(0x55, 0xBB, 0xBB, 0xBB)),
-                    IsHitTestVisible = false
-                };
-                Canvas.SetLeft(paperLabel, pLeft + 5);
-                Canvas.SetTop(paperLabel,  pTop  - 14);
-                DiagramCanvas.Children.Add(paperLabel);
-            }
-
-            // Cache for move-mode Y↔elevation conversion
-            _drawMinElev = minElev;
-            _drawRange   = range;
-            _drawDrawH   = drawH;
-            _drawOriginY = drawTop;
-
-            for (int i = 0; i < rangeLevels.Count; i++)
-            {
-                var level     = rangeLevels[i];
-                var lineState = _currentVm.GetLineState(level.Name);
-
-                double t = (level.Elevation - minElev) / range;
-                double y = drawTop + (1.0 - t) * drawH;
-
-                // ── Line ──────────────────────────────────────────────────
-                bool isMovingLevel = _inMoveMode && _movingLevel != null
-                                      && level.Name == _movingLevel.Name;
-
-                if (lineState == LevelState.Visible || isMovingLevel)
-                {
-                    // Hit-test overlay only for normally-visible (clickable) lines
-                    if (lineState == LevelState.Visible)
-                    {
-                        var hitLine = new Line
-                        {
-                            X1              = drawLeft,
-                            X2              = drawRight,
-                            Y1              = y,
-                            Y2              = y,
-                            Stroke          = Brushes.Transparent,
-                            StrokeThickness = 10,
-                            Tag             = level.Name + "|line",
-                            Cursor          = Cursors.Hand
-                        };
-                        DiagramCanvas.Children.Add(hitLine);
-                    }
-
-                    var lineVisualBrush = isMovingLevel
-                        ? new SolidColorBrush(Color.FromArgb(0xFF, 0xFF, 0xC1, 0x07)) // amber
-                        : new SolidColorBrush(Color.FromArgb(0x55, 0xFF, 0xFF, 0xFF));
-                    double lineThickness = isMovingLevel ? 2.0 : 1.0;
-
-                    var line = new Line
-                    {
-                        X1               = drawLeft,
-                        X2               = drawRight,
-                        Y1               = y,
-                        Y2               = y,
-                        Stroke           = lineVisualBrush,
-                        StrokeThickness  = lineThickness,
-                        IsHitTestVisible = false
-                    };
-                    if (!isMovingLevel)
-                        line.StrokeDashArray = new DoubleCollection { 10, 4, 4, 4 };
-                    DiagramCanvas.Children.Add(line);
-                    _visualElements[level.Name + "|line"] = line;
-                }
-
-                // ── Text above this line (this level's name) ──────────────
-                if (_currentVm.GetTextAboveState(level.Name) == LevelState.Visible)
-                {
-                    var nameLabel = new TextBlock
-                    {
-                        Text         = level.Name,
-                        FontSize     = 8,
-                        FontWeight   = FontWeights.SemiBold,
-                        Foreground   = new SolidColorBrush(Color.FromArgb(0xAA, 0xFF, 0xFF, 0xFF)),
-                        MaxWidth     = effectiveW - 16,
-                        TextTrimming = TextTrimming.CharacterEllipsis,
-                        Tag          = level.Name + "|text-above",
-                        Cursor       = Cursors.Hand
-                    };
-                    if (hasPaper) Canvas.SetLeft(nameLabel, drawLeft);
-                    else          Canvas.SetRight(nameLabel, 0);
-                    Canvas.SetTop(nameLabel, y - 13);
-                    DiagramCanvas.Children.Add(nameLabel);
-                    _visualElements[level.Name + "|text-above"] = nameLabel;
-                }
-
-                // ── Text below this line (previous level's name) ──────────
-                if (i > 0)
-                {
-                    string prevName = null;
-                    for (int p = i - 1; p >= 0; p--)
-                    {
-                        if (_currentVm.GetLineState(rangeLevels[p].Name) != LevelState.Deleted)
-                        {
-                            prevName = rangeLevels[p].Name;
-                            break;
-                        }
-                    }
-
-                    if (prevName != null && _currentVm.GetTextBelowState(prevName) == LevelState.Visible)
-                    {
-                        var prevLabel = new TextBlock
-                        {
-                            Text         = prevName,
-                            FontSize     = 8,
-                            FontWeight   = FontWeights.SemiBold,
-                            Foreground   = new SolidColorBrush(Color.FromArgb(0xAA, 0xFF, 0xFF, 0xFF)),
-                            MaxWidth     = effectiveW - 16,
-                            TextTrimming = TextTrimming.CharacterEllipsis,
-                            Tag          = prevName + "|text-below",
-                            Cursor       = Cursors.Hand
-                        };
-                        if (hasPaper) Canvas.SetLeft(prevLabel, drawLeft);
-                        else          Canvas.SetRight(prevLabel, 0);
-                        Canvas.SetTop(prevLabel, y + 1);
-                        DiagramCanvas.Children.Add(prevLabel);
-                        _visualElements[prevName + "|text-below"] = prevLabel;
-                    }
-                }
-            }
-
-            // ── Panels ──────────────────────────────────────────────────────────
-            if (_currentVm.Panels.Count > 0)
-            {
-                // Build a quick elevation→Y lookup for the visible levels
-                var yLookup = rangeLevels
-                    .Select(l => new
-                    {
-                        l.Elevation,
-                        Y = drawTop + (1.0 - (l.Elevation - minElev) / range) * drawH
-                    })
-                    .ToList();
-
-                foreach (var panel in _currentVm.Panels)
-                {
-                    if (!panel.Elevation.HasValue) continue;
-
-                    double panelElev = panel.Elevation.Value;
-
-                    // Floor: highest level at-or-below the panel
-                    var floorEntry = yLookup.LastOrDefault(e2 => e2.Elevation <= panelElev + 0.001);
-                    // Ceiling: lowest level strictly above the panel
-                    var ceilEntry  = yLookup.FirstOrDefault(e2 => e2.Elevation > panelElev + 0.001);
-
-                    if (floorEntry == null) continue;
-
-                    double zoneBottom = floorEntry.Y;
-                    double zoneTop    = ceilEntry != null ? ceilEntry.Y : drawTop;
-
-                    // Fixed panel size — does not scale with canvas
-                    const double panelFixedW = 200.0;
-                    const double panelFixedH = 80.0;
-
-                    // Skip zone if it is too narrow to contain the panel
-                    if (zoneBottom - zoneTop < panelFixedH + 8) continue;
-
-                    double rectW    = panelFixedW;
-                    double rectH    = panelFixedH;
-                    double rectLeft = drawLeft + (effectiveW - rectW) / 2.0;  // centred within drawing area
-
-                    // Per-panel user settings (name, outCount, supply) — needed before rectTop
-                    var panelCfg = GetPanelCfg(panel.Name);
-
-                    // Height of everything drawn below the panel bottom edge:
-                    //   • No outputs            → 0   (10 px gap directly from panel bottom)
-                    //   • Outputs, no labels    → 14  (output cell height)
-                    //   • Outputs with N labels → 14 + 8 + (N-1)*12  (cells + L-shaped lines)
-                    int preLabeledCount = 0;
-                    if (panelCfg.OutCount > 0)
-                        for (int pi = 0; pi < panelCfg.OutCount; pi++)
-                            if (panelCfg.OutputLabels.Count > pi
-                                && !string.IsNullOrWhiteSpace(panelCfg.OutputLabels[pi]))
-                                preLabeledCount++;
-
-                    // Cells are nudged 1px up into the panel border; 13px of the 14px cell hangs below.
-                    double belowPanelH = panelCfg.OutCount == 0  ? 0.0
-                                       : preLabeledCount == 0    ? 13.0
-                                       : 13.0 + 8.0 + (preLabeledCount - 1) * 12.0;
-
-                    double rectTop  = zoneBottom - 10.0 - belowPanelH - rectH;
-
-                    // Left section (loops + body) and right section (power/battery)
-                    const double rightSecW = 26.0;
-                    double leftSecW        = rectW - rightSecW;
-
-                    // Common brushes
-                    bool isPanelSelected = _selectedPanelName == panel.Name;
-                    var panelStroke = isPanelSelected
-                        ? new SolidColorBrush(Color.FromArgb(0xFF, 0x4F, 0xC3, 0xF7))
-                        : new SolidColorBrush(Color.FromArgb(0xCC, 0xFF, 0xFF, 0xFF));
-                    var panelDim    = new SolidColorBrush(Color.FromArgb(0x66, 0xFF, 0xFF, 0xFF));
-                    var panelDimmer = new SolidColorBrush(Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF));
-
-                    // Panel-local line helper (separate name from the loop-wire helper defined later)
-                    void PLine(Brush br, double x1, double y1, double x2, double y2, double thick = 1.0) =>
-                        DiagramCanvas.Children.Add(new Line
-                        {
-                            X1 = x1, Y1 = y1, X2 = x2, Y2 = y2,
-                            Stroke = br, StrokeThickness = thick, IsHitTestVisible = false
-                        });
-
-                    // ── Outer rectangle ──────────────────────────────────
-                    var panelRect = new System.Windows.Shapes.Rectangle
-                    {
-                        Width            = rectW,
-                        Height           = rectH,
-                        Stroke           = panelStroke,
-                        StrokeThickness  = 1,
-                        Fill             = new SolidColorBrush(Color.FromArgb(0x18, 0xFF, 0xFF, 0xFF)),
-                        RadiusX          = 3,
-                        RadiusY          = 3,
-                        IsHitTestVisible = false
-                    };
-                    Canvas.SetLeft(panelRect, rectLeft);
-                    Canvas.SetTop(panelRect,  rectTop);
-                    DiagramCanvas.Children.Add(panelRect);
-                    panelOverlayBounds[panel.Name] = new Rect(rectLeft, rectTop, rectW, rectH);
-
-                    // ── Clickable transparent overlay — opens the panel editor popup ──
-                    var panelClickTarget = new System.Windows.Shapes.Rectangle
-                    {
-                        Width            = rectW,
-                        Height           = rectH,
-                        Fill             = Brushes.Transparent,
-                        IsHitTestVisible = true,
-                        Cursor           = Cursors.Hand,
-                        Tag              = panel.Name
-                    };
-                    Canvas.SetLeft(panelClickTarget, rectLeft);
-                    Canvas.SetTop(panelClickTarget,  rectTop);
-                    // Capture loop-local values for the lambda
-                    var _pName   = panel.Name;
-                    var _pLeft   = rectLeft;
-                    var _pTop    = rectTop;
-                    var _pW      = rectW;
-                    panelClickTarget.MouseLeftButtonUp += (_, e) =>
-                    {
-                        _selectedPanelName = _pName;
-                        DrawLevels();
-                        ShowPanelEditPopup(_pName, _pLeft + _pW / 2, _pTop);
-                        e.Handled = true;
-                    };
-                    DiagramCanvas.Children.Add(panelClickTarget);
-
-                    // ── Loop output header (left section only) ───────────
-                    int loopCount = panel.ConfigLoopCount > 0
-                        ? panel.ConfigLoopCount
-                        : panel.LoopInfos.Count;
-                    loopCount = Math.Min(loopCount, 16);
-
-                    const double lblFont   = 7.0;
-                    // Size the header to exactly fit the longest expected loop label ("Loop 10") + margin
-                    var _headerProbe = new TextBlock { Text = "Loop 10", FontSize = lblFont };
-                    _headerProbe.Measure(new System.Windows.Size(double.PositiveInfinity, double.PositiveInfinity));
-                    double headerH     = _headerProbe.DesiredSize.Width + 8.0;
-                    double approxLineH = lblFont * 1.55;
-
-                    if (loopCount > 0 && rectH > headerH + 12)
-                    {
-                        double slotW = leftSecW / loopCount;
-
-                        // Bottom border of header (left section only)
-                        PLine(panelDim,
-                              rectLeft + 1,        rectTop + headerH,
-                              rectLeft + leftSecW,  rectTop + headerH);
-
-                        for (int li = 0; li < loopCount; li++)
-                        {
-                            double cellLeft  = rectLeft + slotW * li;
-                            double cellRight = cellLeft + slotW;
-
-                            if (li < loopCount - 1)
-                                PLine(panelDimmer, cellRight, rectTop + 1, cellRight, rectTop + headerH - 1);
-
-                            string rawName   = li < panel.LoopInfos.Count ? panel.LoopInfos[li].Name : $"{li + 1}";
-                            string fullLabel = rawName.StartsWith("Loop ", StringComparison.OrdinalIgnoreCase)
-                                ? rawName : $"Loop {rawName}";
-
-                            double lw = headerH - 4;
-                            var rotLabel = new TextBlock
-                            {
-                                Text             = fullLabel,
-                                FontSize         = lblFont,
-                                Foreground       = panelStroke,
-                                IsHitTestVisible = false,
-                                Width            = lw,
-                                TextTrimming     = TextTrimming.CharacterEllipsis
-                            };
-                            double cx = cellLeft + slotW / 2.0;
-                            rotLabel.RenderTransform = new System.Windows.Media.RotateTransform(-90);
-                            Canvas.SetLeft(rotLabel, cx - approxLineH / 2.0);
-                            Canvas.SetTop(rotLabel,  rectTop + 2 + lw);
-                            DiagramCanvas.Children.Add(rotLabel);
-                        }
-                    }
-
-                    // ── Right section (power / battery) ──────────────────
-                    double rsLeft = rectLeft + leftSecW;
-                    double rsCX   = rsLeft + rightSecW / 2.0;
-
-                    // Vertical divider between sections
-                    PLine(panelDim, rsLeft, rectTop + 1, rsLeft, rectTop + rectH - 1);
-
-                    // ---- Battery symbol — scaled to 0.5×0.5 so it fits the top half ----
-                    double batAreaCY = rectTop + rectH / 4.0;
-                    var batSymbol = new BatterySymbol
-                    {
-                        StrokeBrush     = panelStroke,
-                        DimBrush        = panelDim,
-                        RenderTransform = new System.Windows.Media.ScaleTransform(0.5, 0.5)
-                    };
-                    // Scaled: 52→26 wide, 60→30 tall. Centre it in the top-half cell.
-                    Canvas.SetLeft(batSymbol, rsCX - 13);        // 13 = 26/2
-                    Canvas.SetTop(batSymbol,  batAreaCY - 15);   // 15 = 30/2
-                    DiagramCanvas.Children.Add(batSymbol);
-
-                    // ---- Horizontal divider at panel vertical centre (battery / PSU boundary) ----
-                    double rsDivY = rectTop + rectH / 2.0;
-                    PLine(panelDim, rsLeft + 1, rsDivY, rsLeft + rightSecW - 1, rsDivY);
-
-                    // ---- PSU / diagonal section — half width, centred ----
-                    double diagTop   = rsDivY + 1;
-                    double diagBoxH  = (rectTop + rectH - 2) - diagTop;
-                    double psuW      = rightSecW - 4;
-                    var psuSymbol = new PSUSymbol
-                    {
-                        StrokeBrush = panelStroke,
-                        DimBrush    = panelDim,
-                        Width       = psuW,
-                        Height      = diagBoxH
-                    };
-                    Canvas.SetLeft(psuSymbol, rsLeft + (rightSecW - psuW) / 2.0);
-                    Canvas.SetTop(psuSymbol,  diagTop);
-                    DiagramCanvas.Children.Add(psuSymbol);
-
-                    // ── Power connection: from right panel edge → L-path → IEC earth symbol + label ──
-                    double pwrY        = rsDivY;                    // at the battery/PSU divider line
-                    double gndX0       = rectLeft + rectW;          // panel right edge
-                    double gndHorizLen = 14.0;                      // horizontal lead
-                    double gndVertLen  = 14.0;                      // vertical drop
-                    double gndX1       = gndX0 + gndHorizLen;      // elbow / earth symbol centre X
-                    double gndY1       = pwrY  + gndVertLen;        // top bar of earth symbol
-
-                    // Horizontal lead from panel edge to elbow
-                    PLine(panelDim, gndX0, pwrY, gndX1, pwrY);
-                    // Vertical drop from elbow to earth symbol
-                    PLine(panelDim, gndX1, pwrY, gndX1, gndY1);
-                    // IEC earth symbol — three decreasing bars below the vertical
-                    PLine(panelStroke, gndX1 - 6, gndY1,     gndX1 + 6, gndY1);     // bar 1 (widest)
-                    PLine(panelStroke, gndX1 - 4, gndY1 + 4, gndX1 + 4, gndY1 + 4); // bar 2
-                    PLine(panelStroke, gndX1 - 2, gndY1 + 8, gndX1 + 2, gndY1 + 8); // bar 3 (narrowest)
-
-                    // "Toide 230V" label + stub line at bottom-right corner of panel
-                    double toideY      = rectTop + rectH - 1;    // 1px up so line bottom aligns with panel bottom edge
-                    double toideLineX0 = rectLeft + rectW - 3;   // overlap panel stroke to eliminate gap
-                    double toideLabelX = rectLeft + rectW + 5;   // text starts 5px from panel edge
-
-                    var pwrLabel = new TextBlock
-                    {
-                        Text = panelCfg.Supply, FontSize = 6,
-                        Foreground = panelDim, IsHitTestVisible = false
-                    };
-                    pwrLabel.Measure(new System.Windows.Size(double.PositiveInfinity, double.PositiveInfinity));
-                    double toideStubLen = (toideLabelX - toideLineX0) + pwrLabel.DesiredSize.Width + 10.0;
-
-                    PLine(panelDim, toideLineX0, toideY, toideLineX0 + toideStubLen, toideY);
-
-                    Canvas.SetLeft(pwrLabel, toideLabelX);
-                    Canvas.SetTop(pwrLabel,  toideY - pwrLabel.DesiredSize.Height - 1);
-                    DiagramCanvas.Children.Add(pwrLabel);
-
-                    // ── Body: subtitle lines + panel name (left section, below header) ──
-                    double bodyTop = (loopCount > 0 && rectH > headerH + 12)
-                        ? rectTop + headerH + 2
-                        : rectTop;
-                    double bodyH = (rectTop + rectH) - bodyTop;
-
-                    // Sub-title lines from per-panel settings
-                    var _nameParts = panelCfg.Name.Split('\n');
-                    string _sub1Text = _nameParts.Length > 0 ? _nameParts[0] : string.Empty;
-                    string _sub2Text = _nameParts.Length > 1 ? _nameParts[1] : string.Empty;
-
-                    // Sub-title 1
-                    var sub1 = new TextBlock
-                    {
-                        Text = _sub1Text,
-                        FontSize = 5.5, FontWeight = FontWeights.SemiBold,
-                        Foreground = panelDim,
-                        TextAlignment = TextAlignment.Center,
-                        MaxWidth = leftSecW - 4, IsHitTestVisible = false,
-                        TextWrapping = TextWrapping.NoWrap,
-                        TextTrimming = TextTrimming.CharacterEllipsis
-                    };
-                    sub1.Measure(new System.Windows.Size(leftSecW - 4, double.PositiveInfinity));
-                    Canvas.SetLeft(sub1, rectLeft + 2);
-                    Canvas.SetTop(sub1,  bodyTop + 3);
-                    DiagramCanvas.Children.Add(sub1);
-
-                    // Sub-title 2
-                    var sub2 = new TextBlock
-                    {
-                        Text = _sub2Text,
-                        FontSize = 5.5,
-                        Foreground = panelDim,
-                        TextAlignment = TextAlignment.Center,
-                        MaxWidth = leftSecW - 4, IsHitTestVisible = false,
-                        TextWrapping = TextWrapping.NoWrap,
-                        TextTrimming = TextTrimming.CharacterEllipsis
-                    };
-                    sub2.Measure(new System.Windows.Size(leftSecW - 4, double.PositiveInfinity));
-                    Canvas.SetLeft(sub2, rectLeft + 2);
-                    Canvas.SetTop(sub2,  bodyTop + 11);
-                    DiagramCanvas.Children.Add(sub2);
-
-                    // Main panel name (larger, bold)
-                    double nameAreaTop = bodyTop + 22;
-                    double nameAreaH   = bodyH - 22;
-                    var panelLabel = new TextBlock
-                    {
-                        Text          = panel.Name,
-                        FontSize      = 11,
-                        FontWeight    = FontWeights.Bold,
-                        Foreground    = panelStroke,
-                        TextWrapping  = TextWrapping.Wrap,
-                        TextAlignment = TextAlignment.Center,
-                        MaxWidth      = leftSecW - 8,
-                        IsHitTestVisible = false
-                    };
-                    panelLabel.Measure(new System.Windows.Size(leftSecW - 8, double.PositiveInfinity));
-                    double labelH = panelLabel.DesiredSize.Height;
-                    Canvas.SetLeft(panelLabel, rectLeft + 4);
-                    Canvas.SetTop(panelLabel,  nameAreaTop + Math.Max(0, (nameAreaH - labelH) / 2.0));
-                    DiagramCanvas.Children.Add(panelLabel);
-
-                    // ── Output cells below bottom-left of panel ───────────
-                    int outCount = panelCfg.OutCount;
-                    const double outCellW  = 11.0;
-                    const double outCellH  = 14.0;
-                    double outStartX       = rectLeft + 4;
-                    double outY            = rectTop + rectH - 1.0;  // 1px overlap with panel bottom edge
-
-                    for (int oi = 0; oi < outCount; oi++)
-                    {
-                        double ocx = outStartX + oi * outCellW;
-                        var outRect = new System.Windows.Shapes.Rectangle
-                        {
-                            Width = outCellW, Height = outCellH,
-                            Stroke = panelDim, StrokeThickness = 1,
-                            Fill = new SolidColorBrush(Color.FromArgb(0x10, 0xFF, 0xFF, 0xFF)),
-                            IsHitTestVisible = false
-                        };
-                        Canvas.SetLeft(outRect, ocx);
-                        Canvas.SetTop(outRect,  outY);
-                        DiagramCanvas.Children.Add(outRect);
-
-                        const double outLblFont   = 4.5;
-                        const double outLblLineH  = outLblFont * 1.55;  // approx rendered line height
-                        double       outLblWidth  = outCellH - 2;        // text Width = visual span along cell height
-                        var outLbl = new TextBlock
-                        {
-                            Text             = $"Out{oi + 1}",
-                            FontSize         = outLblFont,
-                            Foreground       = panelStroke,
-                            IsHitTestVisible = false,
-                            Width            = outLblWidth,
-                            TextAlignment    = TextAlignment.Center,
-                            TextTrimming     = TextTrimming.CharacterEllipsis
-                        };
-                        outLbl.RenderTransform = new System.Windows.Media.RotateTransform(-90);
-                        // After -90° rotation: visual width  = outLblLineH (text height → horiz span)
-                        //                      visual height = outLblWidth  (text Width  → vert  span)
-                        // Horizontal centre: SetLeft = ocx + outCellW/2 - outLblLineH/2
-                        // Vertical   centre: SetTop  = outY + outCellH/2 + outLblWidth/2
-                        Canvas.SetLeft(outLbl, ocx  + outCellW  / 2.0 - outLblLineH / 2.0);
-                        Canvas.SetTop(outLbl,  outY + outCellH  / 2.0 + outLblWidth  / 2.0);
-                        DiagramCanvas.Children.Add(outLbl);
-                    }
-
-                    // ── Output lines (one per labeled output, L-shaped: stub down then right) ───────
-                    {
-                        const double lineLen   = 200.0;  // length of horizontal run
-                        const double lineGapY  = 12.0;   // vertical spacing between horizontal lines
-                        const double firstGapY =  8.0;   // gap from bottom of output cells to first line
-                        const double lineThick =  0.8;
-                        const double lblFontSz =  5.5;
-
-                        // Collect labeled output indices, sorted right-to-left so the
-                        // rightmost cell gets the topmost (shallowest) line — no stubs
-                        // ever cross a horizontal run.
-                        var labeledOuts = new System.Collections.Generic.List<int>();
-                        for (int oi = 0; oi < outCount; oi++)
-                            if (panelCfg.OutputLabels.Count > oi
-                                && !string.IsNullOrWhiteSpace(panelCfg.OutputLabels[oi]))
-                                labeledOuts.Add(oi);
-                        labeledOuts.Sort((a, b) => b.CompareTo(a)); // descending → rightmost first
-
-                        double lineY0 = outY + outCellH + firstGapY;
-
-                        for (int slot = 0; slot < labeledOuts.Count; slot++)
-                        {
-                            int    oi      = labeledOuts[slot];
-                            string userLbl = panelCfg.OutputLabels[oi];
-                            double stubX   = outStartX + oi * outCellW + outCellW / 2.0;
-                            double ly      = lineY0 + slot * lineGapY;
-
-                            // Vertical stub from cell bottom to the horizontal run
-                            PLine(panelStroke, stubX, outY + outCellH, stubX, ly, lineThick);
-
-                            // Horizontal run to the right
-                            PLine(panelStroke, stubX, ly, outStartX + lineLen, ly, lineThick);
-
-                            // Label above the horizontal run
-                            var lineLbl = new TextBlock
-                            {
-                                Text             = userLbl,
-                                FontSize         = lblFontSz,
-                                Foreground       = panelStroke,
-                                IsHitTestVisible = false
-                            };
-                            Canvas.SetLeft(lineLbl, stubX + 2);
-                            Canvas.SetTop(lineLbl,  ly - lblFontSz * 1.35);
-                            DiagramCanvas.Children.Add(lineLbl);
-                        }
-                    }
-
-                    // ── Loop wires (closed rectangular loops) ────────────────────
-                    if (loopCount > 0 && panel.LoopInfos.Count > 0)
-                    {
-                        double slotWire        = leftSecW / loopCount;
-                        const double circR     = 3.5;
-                        double loopH           = _canvasSettings.WireSpacingPx;
-                        double wireLeft  = drawLeft;
-                        var strokeBrush = new SolidColorBrush(Color.FromArgb(0x99, 0xFF, 0xFF, 0xFF));
-                        var circleFill  = new SolidColorBrush(Color.FromArgb(0x44, 0xFF, 0xFF, 0xFF));
-                        var circleStroke= new SolidColorBrush(Color.FromArgb(0xCC, 0xFF, 0xFF, 0xFF));
-
-                        // Pass 1: find the majority level (most devices) for each loop
-                        var loopMajority = new Dictionary<int, (double Elevation, int TotalDevices, IReadOnlyList<(string, int)> TypeCounts)>();
-                        for (int li2 = 0; li2 < panel.LoopInfos.Count; li2++)
-                        {
-                            var inf = panel.LoopInfos[li2];
-                            if (inf.Levels == null || inf.Levels.Count == 0) continue;
-                            var majority  = inf.Levels.OrderByDescending(ld => ld.DeviceCount).First();
-                            int totalDevs = inf.Levels.Sum(ld => ld.DeviceCount);
-                            loopMajority[li2] = (majority.Elevation, totalDevs, majority.TypeCounts);
-                        }
-
-                        // Pass 2: per-side stagger maps — key = "elevKey|L" or "elevKey|R"
-                        // Loops are bucketed by (majority elevation, side) independently.
-                        var sideLevelMap = new Dictionary<string, List<int>>();
-                        foreach (var kvp in loopMajority)
-                        {
-                            var loopInfo2 = panel.LoopInfos[kvp.Key];
-                            bool flip2    = _currentVm.IsLoopFlipped(panel.Name, loopInfo2.Name);
-                            string side2  = flip2 ? "R" : "L";
-                            string sKey   = Math.Round(kvp.Value.Elevation, 3).ToString("F3") + "|" + side2;
-                            if (!sideLevelMap.TryGetValue(sKey, out var sl))
-                                sideLevelMap[sKey] = sl = new List<int>();
-                            sl.Add(kvp.Key);
-                        }
-
-                        double wireRight = drawRight;
-
-                        // Sort each side group by rank (override → natural index fallback),
-                        // then build the side-group cache used by the Move Up / Move Down popup.
-                        foreach (var sKey in sideLevelMap.Keys.ToList())
-                        {
-                            sideLevelMap[sKey].Sort((a, b) =>
-                            {
-                                int rA = _currentVm.GetLoopRank(panel.Name, panel.LoopInfos[a].Name, a);
-                                int rB = _currentVm.GetLoopRank(panel.Name, panel.LoopInfos[b].Name, b);
-                                return rA.CompareTo(rB);
-                            });
-                            var orderedKeys = sideLevelMap[sKey]
-                                .Select(idx => panel.Name + "::" + panel.LoopInfos[idx].Name)
-                                .ToList();
-                            foreach (var lk in orderedKeys)
-                                _loopSideGroupsCache[lk] = orderedKeys;
-                        }
-
-                        // Pass 2.5: pre-compute effective height for every loop so the Y-placement
-                        // pass has all heights available without revisiting GetLoopWireCount twice.
-                        double wireSpacingGlobal = _canvasSettings.WireSpacingPx;
-                        var loopEffH = new Dictionary<int, double>();
-                        foreach (var kvp in loopMajority)
-                        {
-                            int wc2 = _currentVm.GetLoopWireCount(panel.Name, panel.LoopInfos[kvp.Key].Name);
-                            loopEffH[kvp.Key] = wireSpacingGlobal * (wc2 - 1);
-                        }
-
-                        // Pass 3: draw one closed rectangle per loop, evenly spaced within zone
-                        for (int li = 0; li < panel.LoopInfos.Count; li++)
-                        {
-                            if (!loopMajority.TryGetValue(li, out var maj)) continue;
-
-                            var loopInfo  = panel.LoopInfos[li];
-                            string loopKey = panel.Name + "::" + loopInfo.Name;
-                            bool flipped  = _currentVm.IsLoopFlipped(panel.Name, loopInfo.Name);
-                            bool selected = _currentVm.SelectedLoopKey == loopKey;
-
-                            // Resolve wire color: selected → accent blue; wire color → wire hex; default → dim white
-                            Brush wireBrush;
-                            if (selected)
-                            {
-                                wireBrush = new SolidColorBrush(Color.FromArgb(0xFF, 0x4F, 0xC3, 0xF7));
-                            }
-                            else
-                            {
-                                string wireHex = _currentVm.GetLoopWireColor(panel.Name, loopInfo.Name);
-                                if (!string.IsNullOrEmpty(wireHex))
-                                {
-                                    try
-                                    {
-                                        var wc = (Color)System.Windows.Media.ColorConverter.ConvertFromString(wireHex);
-                                        wireBrush = new SolidColorBrush(Color.FromArgb(0xDD, wc.R, wc.G, wc.B));
-                                    }
-                                    catch { wireBrush = strokeBrush; }
-                                }
-                                else
-                                {
-                                    wireBrush = strokeBrush;
-                                }
-                            }
-
-                            double laneX     = rectLeft + slotWire * (li + 0.5);
-                            string elevKeyStr = Math.Round(maj.Elevation, 3).ToString("F3");
-                            string sideKey   = elevKeyStr + "|" + (flipped ? "R" : "L");
-
-                            var closest  = yLookup
-                                .OrderBy(e2 => Math.Abs(e2.Elevation - maj.Elevation)).First();
-                            double levelY = closest.Y;
-
-                            // Zone ceiling = Y of the next level line above (smaller Y = higher up)
-                            double zoneTopY = yLookup
-                                .Where(e2 => e2.Y < levelY - 1)
-                                .Select(e2 => e2.Y)
-                                .DefaultIfEmpty(drawTop)
-                                .Max();
-
-                            // Per-loop wire geometry (height pre-computed in pass 2.5)
-                            int    wireCount      = _currentVm.GetLoopWireCount(panel.Name, loopInfo.Name);
-                            double wireSpacing    = wireSpacingGlobal;
-                            double effectiveLoopH = loopEffH.TryGetValue(li, out var _leh) ? _leh : wireSpacing * (wireCount - 1);
-
-                            var sideList = sideLevelMap.TryGetValue(sideKey, out var sl2)
-                                ? sl2 : new List<int>();
-                            int n    = Math.Max(sideList.Count, 1);
-                            int rank = sideList.IndexOf(li);  // 0 = Loop 1 = bottom
-                            if (rank < 0) rank = 0;
-
-                            // Use the tallest loop in the group so effectiveLevelY is consistent
-                            // for all loops sharing the same zone.
-                            double maxGroupH = sideList.Count > 0
-                                ? sideList.Max(idx => loopEffH.TryGetValue(idx, out var _h) ? _h : 0)
-                                : effectiveLoopH;
-
-                            // Loops must stay above the panel rect when on its floor level
-                            double effectiveLevelY = Math.Min(levelY, rectTop - maxGroupH - 2);
-                            double zoneAvail       = effectiveLevelY - zoneTopY;
-                            if (zoneAvail < effectiveLoopH + 4) continue; // zone too tight
-
-                            // Gap-based bottom-up placement:
-                            // rank 0 → bottommost (Loop 1), rank n-1 → topmost
-                            // Equal gap between every pair of adjacent boxes and at both ends.
-                            double totalBoxH = sideList.Sum(idx => loopEffH.TryGetValue(idx, out var _lh) ? _lh : 0);
-                            double gap = Math.Max(2.0, (zoneAvail - totalBoxH) / (n + 1));
-
-                            // Sum heights of all loops ranked below this one
-                            double heightsBelow = 0;
-                            for (int r = 0; r < rank; r++)
-                                heightsBelow += loopEffH.TryGetValue(sideList[r], out var _lb) ? _lb : 0;
-
-                            double botY = effectiveLevelY - gap * (rank + 1) - heightsBelow;
-                            double topY = botY - effectiveLoopH;
-
-                            // ── Compute farEdge — direction depends on flip flag ───────────────
-                            int    total     = loopInfo.DeviceTypesByAddress.Count;
-                            int    maxPerRow = total > 0 ? (int)Math.Ceiling((double)total / wireCount) : 0;
-                            // Default span: distance from spine to the natural draw boundary
-                            double span0     = flipped ? drawRight - laneX : laneX - drawLeft;
-
-                            // Device spacing: fixed setting or auto-fit to default span
-                            double deviceSpacing = (_canvasSettings.DeviceSpacingPx > 0 && total > 0)
-                                ? _canvasSettings.DeviceSpacingPx
-                                : (maxPerRow > 0 ? span0 / (maxPerRow + 1) : span0);
-
-                            // ── Pre-compute per-wire slot lists when repetitions enabled ──────
-                            bool showRep = _canvasSettings.ShowRepetitions && total > 0;
-                            List<WireSlot>[] wireSlotsByWi = null;
-                            int compressedMaxPerRow = maxPerRow;
-                            if (showRep)
-                            {
-                                // Compress all devices globally, then split evenly across wires
-                                // so each wire gets the same number of visual slots regardless
-                                // of how the uncollapsed devices were distributed.
-                                var allSlots   = BuildCompressedRow(loopInfo.DeviceTypesByAddress, 0, total);
-                                int totalSlots = allSlots.Count;
-                                wireSlotsByWi  = new List<WireSlot>[wireCount];
-                                int slotRem    = totalSlots;
-                                int slotOff    = 0;
-                                for (int wi2 = wireCount - 1; wi2 >= 0; wi2--)
-                                {
-                                    int sc = (slotRem + wi2) / (wi2 + 1);
-                                    wireSlotsByWi[wi2] = allSlots.GetRange(slotOff, sc);
-                                    slotOff += sc;
-                                    slotRem -= sc;
-                                }
-                                // Ensure no wire ends with a dots slot — always end on a device.
-                                // If a cut landed after "..." steal the following device from the next wire.
-                                for (int wi2 = wireCount - 1; wi2 > 0; wi2--)
-                                {
-                                    var wSlots = wireSlotsByWi[wi2];
-                                    if (wSlots.Count > 0 && wSlots[wSlots.Count - 1].IsDots)
-                                    {
-                                        var nextSlots = wireSlotsByWi[wi2 - 1];
-                                        if (nextSlots.Count > 0)
-                                        {
-                                            wSlots.Add(nextSlots[0]);
-                                            nextSlots.RemoveAt(0);
-                                        }
-                                    }
-                                }
-                                compressedMaxPerRow = wireSlotsByWi.Max(s => s?.Count ?? 0);
-                            }
-
-                            // farEdge: use compressed slot count when collapsed, uncompressed otherwise.
-                            int effectiveMaxPerRow = showRep ? compressedMaxPerRow : maxPerRow;
-                            double farEdge = laneX;
-                            if (total > 0)
-                            {
-                                int extraCol = wireCount > 2 ? 1 : 0;
-                                double requiredReach = deviceSpacing * (effectiveMaxPerRow + 1 + extraCol);
-                                farEdge = flipped ? laneX + requiredReach : laneX - requiredReach;
-                            }
-
-                            // ── Serpentine: left spine + horizontal wires + right pair connectors ──
-                            // wireYs[0]=bottom row (botY), wireYs[wc-1]=top row (topY)
-                            double[] wireYs = new double[wireCount];
-                            for (int wi = 0; wi < wireCount; wi++)
-                                wireYs[wi] = botY - wi * wireSpacing;
-
-                            // Spine: panel head → topmost row. Row 0 and row wireCount-1 both touch it;
-                            // inner rows start at nearX so they never visually connect to the spine.
-                            Line(wireBrush, laneX, rectTop, laneX, wireYs[wireCount - 1]);
-
-                            // di=0 is the column nearest the spine; columns go away from laneX
-                            double dirSign = flipped ? 1.0 : -1.0;
-                            // nearX: one device-column away from spine — inner-pair connector column
-                            double nearX   = laneX + dirSign * deviceSpacing;
-
-                            // Row 0 and row wireCount-1 are "spine rows" — their horizontals start at laneX.
-                            // Inner rows start at nearX and have devices pushed one extra column away.
-                            double gapHalf  = deviceSpacing * 0.44;
-                            double wireX0   = Math.Min(laneX,  farEdge);
-                            double wireX1   = Math.Max(laneX,  farEdge);
-                            double nearX_lo = Math.Min(nearX, farEdge);
-                            double nearX_hi = Math.Max(nearX, farEdge);
-
-                            // Pre-compute per-wire device counts (same allocation used later for devices)
-                            int[] wdCounts = new int[wireCount];
-                            int[] wdStarts = new int[wireCount];
-                            {
-                                int rem = total;
-                                for (int wi = wireCount - 1; wi >= 0; wi--)
-                                {
-                                    int wd    = (rem + wi) / (wi + 1);
-                                    int rowFB = wireCount - 1 - wi;
-                                    wdCounts[rowFB] = wd;
-                                    rem -= wd;
-                                }
-                                int s2 = 0;
-                                for (int r = 0; r < wireCount; r++) { wdStarts[r] = s2; s2 += wdCounts[r]; }
-                            }
-
-                            for (int wi = 0; wi < wireCount; wi++)
-                            {
-                                double wyH       = wireYs[wi];
-                                bool revWire     = (wi % 2 == 1);
-                                bool isSpineRow  = (wi == 0 || wi == wireCount - 1);
-                                int  colOffset   = isSpineRow ? 1 : 2;  // inner rows push devices 1 col further out
-                                double rowX0     = isSpineRow ? wireX0 : nearX_lo;
-                                double rowX1     = isSpineRow ? wireX1 : nearX_hi;
-                                var slotRow      = wireSlotsByWi?[wireCount - 1 - wi];
-                                if (slotRow == null || !slotRow.Any(s => s.IsDots))
-                                {
-                                    Line(wireBrush, rowX0, wyH, rowX1, wyH);
-                                }
-                                else
-                                {
-                                    int slotCntH = slotRow.Count;
-                                    int rowDevsW = wdCounts[wi];
-                                    // Use fixed spacing from settings — do not stretch slots to fill span
-                                    double rowSpW    = deviceSpacing;
-                                    double rowGapW   = rowSpW * 0.44;
-                                    var gaps = new List<(double lo, double hi)>();
-                                    for (int si = 0; si < slotCntH; si++)
-                                    {
-                                        if (!slotRow[si].IsDots) continue;
-                                        int lDi   = revWire ? slotCntH - 1 - si : si;
-                                        double sx = laneX + dirSign * (deviceSpacing * colOffset + rowSpW * lDi);
-                                        gaps.Add((sx - rowGapW, sx + rowGapW));
-                                    }
-                                    gaps.Sort((a, b) => a.lo.CompareTo(b.lo));
-                                    double curX = rowX0;
-                                    foreach (var g in gaps)
-                                    {
-                                        if (g.lo > curX) Line(wireBrush, curX, wyH, g.lo, wyH);
-                                        curX = Math.Max(curX, g.hi);
-                                    }
-                                    if (curX < rowX1) Line(wireBrush, curX, wyH, rowX1, wyH);
-                                }
-                            }
-
-                            // Far-side connectors: outer pairs (0↔1), (2↔3), … at farEdge.
-                            for (int wi = 0; wi + 1 < wireCount; wi += 2)
-                                Line(wireBrush, farEdge, wireYs[wi], farEdge, wireYs[wi + 1]);
-
-                            // Near connectors: inner transitions (1↔2), (3↔4), … at nearX.
-                            for (int wi = 1; wi + 1 < wireCount; wi += 2)
-                                Line(wireBrush, nearX, wireYs[wi], nearX, wireYs[wi + 1]);
-
-                            // ── Hit-test rectangle ─────────────────────────────────
-                            var hitRect = new System.Windows.Shapes.Rectangle
-                            {
-                                Width  = Math.Max(Math.Abs(farEdge - laneX), 8),
-                                Height = effectiveLoopH + 4,
-                                Fill   = Brushes.Transparent,
-                                Tag    = "loop::" + loopKey,
-                                Cursor = Cursors.Hand
-                            };
-                            Canvas.SetLeft(hitRect, wireX0);
-                            Canvas.SetTop(hitRect,  topY - 2);
-                            DiagramCanvas.Children.Add(hitRect);
-                            loopOverlayAnchors[loopKey] = new System.Windows.Point(
-                                laneX + dirSign * 10.0,
-                                topY);
-
-                            if (total <= 0) continue;
-
-                            var flatTypes = loopInfo.DeviceTypesByAddress;
-
-                            // ── Per-wire device allocation already computed above ─────────────
-
-                            // ── Device drawing ─────────────────────────────────────
-                            // rowFB=0 → bottom wire, lowest addresses, L→R ascending
-                            // rowFB=1 → next wire, L→R but address order reversed
-                            for (int rowFB = 0; rowFB < wireCount; rowFB++)
-                            {
-                                double wY      = wireYs[rowFB];
-                                int wireDevs   = wdCounts[rowFB];
-                                int wireStart  = wdStarts[rowFB];
-                                bool revRow    = (rowFB % 2 == 1);
-                                var slots      = wireSlotsByWi?[wireCount - 1 - rowFB];
-                                int slotCount  = slots != null ? slots.Count : wireDevs;
-
-                                bool isSpineRow2 = (rowFB == 0 || rowFB == wireCount - 1);
-                                int  devColOff   = isSpineRow2 ? 1 : 2; // inner rows: push 1 col away from nearX connector
-                                // Use fixed spacing from settings — do not stretch collapsed slots
-                                double rowDevSp = deviceSpacing;
-                                double rowDotStep = rowDevSp * 0.44 * 0.65;
-                                for (int di = 0; di < slotCount; di++)
-                                {
-                                    // First device anchored at col devColOff; rest spaced by rowDevSp
-                                    double devX = laneX + dirSign * (deviceSpacing * devColOff + rowDevSp * di);
-
-                                    // Reversed rows: map display index to reversed slot/address
-                                    int edi = revRow && slots != null ? slotCount - 1 - di : di;
-
-                                    if (slots != null && slots[edi].IsDots)
-                                    {
-                                        double dotR    = 1.5;
-                                        double dotStep = rowDotStep;
-                                        for (int d = -1; d <= 1; d++)
-                                        {
-                                            var dot = new Ellipse
-                                            {
-                                                Width = dotR * 2, Height = dotR * 2,
-                                                Fill  = wireBrush, IsHitTestVisible = false
-                                            };
-                                            Canvas.SetLeft(dot, devX + d * dotStep - dotR);
-                                            Canvas.SetTop(dot,  wY  - dotR);
-                                            DiagramCanvas.Children.Add(dot);
-                                        }
-                                        continue;
-                                    }
-
-                                    string devType;
-                                    int    addrIdx;
-                                    if (slots != null)
-                                    {
-                                        devType = slots[edi].DeviceType;
-                                        addrIdx = slots[edi].AddressIndex;
-                                    }
-                                    else
-                                    {
-                                        int physDi = revRow ? wireDevs - 1 - di : di;
-                                        addrIdx    = wireStart + physDi;
-                                        devType    = addrIdx < flatTypes.Count ? flatTypes[addrIdx] : null;
-                                    }
-
-                                    // ── Address label (rotated pill above device) ──────────────
-                                    if (_canvasSettings.ShowAddressLabels)
-                                    {
-                                        string devAddr = addrIdx >= 0 && addrIdx < loopInfo.DeviceAddresses.Count
-                                            ? loopInfo.DeviceAddresses[addrIdx] : string.Empty;
-                                        string shortLoop = loopInfo.Name.StartsWith("Loop ",
-                                            StringComparison.OrdinalIgnoreCase)
-                                            ? loopInfo.Name.Substring(5).Trim() : loopInfo.Name;
-                                        if (int.TryParse(shortLoop, out int ln)) shortLoop = ln.ToString("D2");
-                                        if (int.TryParse(devAddr,   out int an)) devAddr   = an.ToString("D3");
-                                        string labelText = shortLoop + "." + devAddr;
-
-                                        const double labelFontSize = 7.0;
-                                        const double labelPadH     = 2.0;
-                                        const double labelPadV     = 0.8;
-                                        const double borderThick   = 0.75;
-                                        const double labelBorderH  = labelFontSize + labelPadV * 2 + borderThick * 2 + 0.5;
-                                        double labelOffset = _canvasSettings.LabelOffsetPx;
-
-                                        var addrLabel = new Border
-                                        {
-                                            Height           = labelBorderH,
-                                            BorderBrush      = wireBrush,
-                                            BorderThickness  = new Thickness(borderThick),
-                                            CornerRadius     = new CornerRadius(labelBorderH / 2.0),
-                                            Background       = Brushes.Transparent,
-                                            Padding          = new Thickness(labelPadH, labelPadV, labelPadH, labelPadV),
-                                            IsHitTestVisible = false,
-                                            LayoutTransform  = new System.Windows.Media.RotateTransform(-90),
-                                            Child = new TextBlock
-                                            {
-                                                Text              = labelText,
-                                                FontSize          = labelFontSize,
-                                                Foreground        = wireBrush,
-                                                VerticalAlignment = VerticalAlignment.Center
-                                            }
-                                        };
-                                        addrLabel.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-                                        double pillVisualLen = addrLabel.DesiredSize.Height;
-                                        double idealTop = wY - circR - labelOffset - pillVisualLen;
-                                        double safeTop  = Math.Max(MarginTop - 2.0, idealTop);
-                                        Canvas.SetLeft(addrLabel, devX - labelBorderH / 2.0);
-                                        Canvas.SetTop(addrLabel,  safeTop);
-                                        DiagramCanvas.Children.Add(addrLabel);
-                                    }
-
-                                    // ── Symbol / circle ────────────────────────────────────────
-                                    string slotSymKey = devType != null
-                                        ? _currentVm.GetDeviceTypeSymbol(devType) : null;
-                                    CustomSymbolDefinition slotSym = slotSymKey != null && _symbolLibrary != null
-                                        ? _symbolLibrary.FirstOrDefault(s =>
-                                            string.Equals(s.Name, slotSymKey, StringComparison.OrdinalIgnoreCase))
-                                        : null;
-
-                                    if (slotSym != null)
-                                    {
-                                        AddSymbolToCanvas(devX, wY, circR * 2.8, slotSym, circleStroke);
-                                    }
-                                    else
-                                    {
-                                        var circle = new Ellipse
-                                        {
-                                            Width = circR * 2, Height = circR * 2,
-                                            Stroke = circleStroke, StrokeThickness = 1,
-                                            Fill = circleFill, IsHitTestVisible = false
-                                        };
-                                        Canvas.SetLeft(circle, devX - circR);
-                                        Canvas.SetTop(circle,  wY  - circR);
-                                        DiagramCanvas.Children.Add(circle);
-                                    }
-                                }
-                            }
-                        }
-
-                        // Local helper to add a line without repeating boilerplate
-                        void Line(Brush stroke, double x1, double y1, double x2, double y2) =>
-                            DiagramCanvas.Children.Add(new Line
-                            {
-                                X1 = x1, Y1 = y1, X2 = x2, Y2 = y2,
-                                Stroke = stroke, StrokeThickness = 1, IsHitTestVisible = false
-                            });
-                    }
-                }
-            }
-
-            DrawDiagramOverlays(panelOverlayBounds, loopOverlayAnchors);
-            UpdateRestoreButton();
-        }
-
-        private void DrawDiagramOverlays(
-            IReadOnlyDictionary<string, Rect> panelBounds,
-            IReadOnlyDictionary<string, System.Windows.Point> loopAnchors)
-        {
-            if (!_canvasSettings.ShowWarnings || _currentVm?.Scene == null) return;
-
-            foreach (var overlay in _currentVm.Scene.Overlays)
-            {
-                FrameworkElement visual;
-                double left;
-                double top;
-
-                if (overlay.Kind == Pulse.Core.Graph.Canvas.OverlayKind.CapacityGauge)
-                {
-                    if (!panelBounds.TryGetValue(overlay.TargetKey, out Rect panelRect)) continue;
-                    var label = new TextBlock
-                    {
-                        Text = $"{Math.Round((overlay.Fraction ?? 0) * 100)}%",
-                        FontSize = 7,
-                        FontWeight = FontWeights.SemiBold,
-                        Foreground = Brushes.Black
-                    };
-                    var chip = new Border
-                    {
-                        Background = GetOverlayBrush(overlay.Severity),
-                        BorderBrush = new SolidColorBrush(Color.FromArgb(0xCC, 0xFF, 0xFF, 0xFF)),
-                        BorderThickness = new Thickness(0.5),
-                        CornerRadius = new CornerRadius(5),
-                        Padding = new Thickness(4, 1, 4, 1),
-                        Child = label,
-                        ToolTip = overlay.Message
-                    };
-                    chip.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-                    visual = chip;
-                    left = panelRect.Left + 4;
-                    top = panelRect.Top - chip.DesiredSize.Height / 2.0;
-                }
-                else
-                {
-                    bool isPanel = panelBounds.TryGetValue(overlay.TargetKey, out Rect panelRect);
-                    System.Windows.Point anchor;
-                    if (isPanel)
-                        anchor = new System.Windows.Point(panelRect.Right, panelRect.Top);
-                    else if (!loopAnchors.TryGetValue(overlay.TargetKey, out anchor))
-                        continue;
-
-                    const double diameter = 18.0;
-                    visual = new Border
-                    {
-                        Width = diameter,
-                        Height = diameter,
-                        CornerRadius = new CornerRadius(diameter / 2.0),
-                        Background = GetOverlayBrush(overlay.Severity),
-                        BorderBrush = new SolidColorBrush(Color.FromArgb(0xEE, 0xFF, 0xFF, 0xFF)),
-                        BorderThickness = new Thickness(1),
-                        ToolTip = overlay.Message,
-                        Child = new TextBlock
-                        {
-                            Text = overlay.Count.ToString(),
-                            FontSize = 8,
-                            FontWeight = FontWeights.Bold,
-                            Foreground = Brushes.Black,
-                            HorizontalAlignment = HorizontalAlignment.Center,
-                            VerticalAlignment = VerticalAlignment.Center,
-                            TextAlignment = TextAlignment.Center
-                        }
-                    };
-                    left = anchor.X - diameter / 2.0;
-                    top = anchor.Y - diameter / 2.0;
-                }
-
-                visual.IsHitTestVisible = true;
-                if (overlay.RevitElementId.HasValue)
-                {
-                    visual.Cursor = Cursors.Hand;
-                    long elementId = overlay.RevitElementId.Value;
-                    visual.MouseLeftButtonUp += (_, e) =>
-                    {
-                        _currentVm.SelectOverlayElement(elementId);
-                        e.Handled = true;
-                    };
-                }
-                Canvas.SetLeft(visual, left);
-                Canvas.SetTop(visual, top);
-                Panel.SetZIndex(visual, 100);
-                DiagramCanvas.Children.Add(visual);
-            }
-        }
-
-        private static Brush GetOverlayBrush(Pulse.Core.Rules.Severity severity)
-        {
-            switch (severity)
-            {
-                case Pulse.Core.Rules.Severity.Error:
-                    return new SolidColorBrush(Color.FromRgb(220, 107, 107));
-                case Pulse.Core.Rules.Severity.Warning:
-                    return new SolidColorBrush(Color.FromRgb(255, 193, 7));
-                default:
-                    return new SolidColorBrush(Color.FromRgb(100, 181, 246));
             }
         }
 
@@ -1942,14 +604,21 @@ namespace Pulse.UI.Controls
 
         private void LoopPopupAddLine_Click(object sender, RoutedEventArgs e)
         {
-            _currentVm?.AddLineToSelectedLoop(); // act before close so SelectedLoopKey is still set
+            _currentVm?.SetRowsOfSelectedLoop(RowsOfPopupLoop() + 1); // act before close so SelectedLoopKey is still set
             LoopPopup.IsOpen = false;
         }
 
         private void LoopPopupRemoveLine_Click(object sender, RoutedEventArgs e)
         {
-            _currentVm?.RemoveLineFromSelectedLoop();
+            _currentVm?.SetRowsOfSelectedLoop(RowsOfPopupLoop() - 1);
             LoopPopup.IsOpen = false;
+        }
+
+        /// <summary>The rows the loop is drawn with. A long loop has more than two before anybody chose a number.</summary>
+        private int RowsOfPopupLoop()
+        {
+            int rows = 0;
+            return _popupLoopKey != null && _layoutSnapshot?.LoopRows.TryGetValue(_popupLoopKey, out rows) == true ? rows : 2;
         }
 
         private void LoopPopupMoveUp_Click(object sender, RoutedEventArgs e)
@@ -2014,11 +683,10 @@ namespace Pulse.UI.Controls
 
             if (_currentVm == null) return;
 
-            DiagramHitRegion retainedHit = UseLegacyRenderer || _layoutSnapshot == null
+            DiagramHitRegion retainedHit = _layoutSnapshot == null
                 ? null
                 : _visualHost.HitTestRegion(e.GetPosition(_visualHost));
-            var tag = retainedHit?.ActionKey
-                ?? (e.OriginalSource as FrameworkElement)?.Tag as string;
+            string tag = retainedHit?.ActionKey;
             if (string.IsNullOrEmpty(tag)) return;
 
             // ── Overlay click → select the corresponding Revit element ───
@@ -2059,14 +727,14 @@ namespace Pulse.UI.Controls
                     PackIconKind.SwapHorizontal,
                     isFlipped ? "Flip to left side" : "Flip to right side");
 
-                int wires = _currentVm.GetLoopWireCount(pName, lName);
+                int wires = RowsOfPopupLoop();
                 LoopPopupAddLineButton.Content = MakeButtonContent(
                     PackIconKind.Plus,
-                    $"Add line ({wires} \u2192 {wires + 1})");
-                LoopPopupAddLineButton.IsEnabled = wires < 8;
+                    $"Add row ({wires} \u2192 {wires + 1})");
+                LoopPopupAddLineButton.IsEnabled = wires < DiagramViewModel.MostRows;
                 LoopPopupRemoveLineButton.Content = MakeButtonContent(
                     PackIconKind.Minus,
-                    $"Remove line ({wires} \u2192 {wires - 1})");
+                    $"Remove row ({wires} \u2192 {wires - 1})");
                 LoopPopupRemoveLineButton.Visibility = wires > 2
                     ? Visibility.Visible : Visibility.Collapsed;
 
@@ -2132,10 +800,7 @@ namespace Pulse.UI.Controls
 
             // Highlight the clicked element without rebuilding base layout.
             _highlightKey = tag;
-            if (UseLegacyRenderer && _visualElements.TryGetValue(tag, out var visual))
-                HighlightElement(visual);
-            else
-                UpdateSelectionLayer();
+            UpdateSelectionLayer();
 
             var state = GetStateForKind(_popupTargetLevel, _popupTargetKind);
             ConfigurePopup(_popupTargetLevel, _popupTargetKind, state);
@@ -2145,39 +810,9 @@ namespace Pulse.UI.Controls
 
         // ── Highlight ─────────────────────────────────────────────────────
 
-        private static readonly SolidColorBrush AccentBrush =
-            new SolidColorBrush(Color.FromRgb(0x4F, 0xC3, 0xF7)); // Material Blue 300
-
-        private void HighlightElement(FrameworkElement el)
-        {
-            ClearHighlight();
-            if (el is Line ln)
-            {
-                _selectedOriginalBrush = ln.Stroke;
-                ln.Stroke              = AccentBrush;
-            }
-            else if (el is TextBlock tb)
-            {
-                _selectedOriginalBrush = tb.Foreground;
-                tb.Foreground          = AccentBrush;
-            }
-            _selectedVisual = el;
-        }
-
         private void ClearHighlight()
         {
             _highlightKey = null;
-            if (_selectedVisual == null)
-            {
-                UpdateSelectionLayer();
-                return;
-            }
-            if (_selectedVisual is Line ln)
-                ln.Stroke          = _selectedOriginalBrush;
-            else if (_selectedVisual is TextBlock tb)
-                tb.Foreground      = _selectedOriginalBrush;
-            _selectedVisual        = null;
-            _selectedOriginalBrush = null;
             UpdateSelectionLayer();
         }
 
@@ -2394,19 +1029,12 @@ namespace Pulse.UI.Controls
             if (lev == null) return;
 
             _movingLevel      = lev;
-            _moveOriginalElev = lev.Elevation;
             _pendingMoveElevation = lev.Elevation;
             _inMoveMode       = true;
             DiagramContent.Cursor = Cursors.SizeNS;
             DiagramContent.CaptureMouse();
             DiagramContent.Focus();
-            if (_layoutSnapshot != null)
-            {
-                double initialY = _layoutSnapshot.DrawTop
-                    + (1.0 - (lev.Elevation - _layoutSnapshot.MinimumElevation)
-                    / _layoutSnapshot.ElevationRange) * _layoutSnapshot.DrawHeight;
-                _visualHost.UpdateDragFeedback(initialY);
-            }
+            _visualHost.UpdateDragFeedback(_layoutSnapshot?.LevelY(lev.Name));
         }
 
         private void DiagramContent_MouseMove(object sender, MouseEventArgs e)
@@ -2422,9 +1050,9 @@ namespace Pulse.UI.Controls
                 return;
             }
 
-            if (!_inMoveMode || _movingLevel == null || _drawRange < 0.001)
+            if (!_inMoveMode || _movingLevel == null || _layoutSnapshot == null)
             {
-                if (!UseLegacyRenderer && _layoutSnapshot != null)
+                if (_layoutSnapshot != null)
                 {
                     DiagramHitRegion hit = _visualHost.HitTestRegion(e.GetPosition(_visualHost));
                     string hitId = hit?.Id;
@@ -2442,33 +1070,11 @@ namespace Pulse.UI.Controls
             Point mouse   = e.GetPosition(DiagramContent);
             double canvasY = (mouse.Y - _zoomTT.Y) / _zoomST.ScaleY;
 
-            // Invert the draw formula:  y = drawTop + (1 - (elev-min)/range) * drawH
-            double t       = 1.0 - (canvasY - _drawOriginY) / _drawDrawH;
-            double newElev = _drawMinElev + t * _drawRange;
-
-            // Clamp between immediate neighbours so the line can't jump past them
-            var others = _currentVm.Levels
-                .Where(l => l != _movingLevel
-                         && _currentVm.GetLineState(l.Name) != LevelState.Deleted)
-                .OrderBy(l => l.Elevation)
-                .ToList();
-
-            const double gap = 0.0001;
-            double lo = others.Where(l => l.Elevation <= _moveOriginalElev - gap)
-                               .Select(l => l.Elevation)
-                               .DefaultIfEmpty(double.MinValue).Max();
-            double hi = others.Where(l => l.Elevation >= _moveOriginalElev + gap)
-                               .Select(l => l.Elevation)
-                               .DefaultIfEmpty(double.MaxValue).Min();
-
-            if (lo > double.MinValue) newElev = Math.Max(lo + gap, newElev);
-            if (hi < double.MaxValue) newElev = Math.Min(hi - gap, newElev);
-
-            if (Math.Abs(newElev - _pendingMoveElevation) < 1e-9) return;
-            _pendingMoveElevation = newElev;
-            double feedbackY = _drawOriginY
-                + (1.0 - (newElev - _drawMinElev) / _drawRange) * _drawDrawH;
-            ScheduleDragFeedback(feedbackY);
+            // The line on screen stands where the level will be: between its neighbours, and with room for its floor
+            DiagramLevelMove move = _layoutSnapshot.MoveLevel(_movingLevel.Name, canvasY);
+            if (Math.Abs(move.Elevation - _pendingMoveElevation) < 1e-9) return;
+            _pendingMoveElevation = move.Elevation;
+            ScheduleDragFeedback(move.Y);
         }
 
         private void ScheduleDragFeedback(double canvasY)
@@ -2586,7 +1192,7 @@ namespace Pulse.UI.Controls
         private void ExportPngButton_Click(object sender, RoutedEventArgs e)
         {
             var paper = PaperSizeCombo.SelectedItem as PaperSizeConfig;
-            if (!TryGetExportBounds(paper, out Rect bounds)) return;
+            if (!CanExport(paper)) return;
 
             int dpi = GetSelectedExportDpi();
             var dialog = new SaveFileDialog
@@ -2603,13 +1209,8 @@ namespace Pulse.UI.Controls
 
             try
             {
-                DiagramExportService.SavePng(
-                    UseLegacyRenderer ? (FrameworkElement)DiagramCanvas : _visualHost,
-                    bounds,
-                    paper,
-                    dpi,
-                    DiagramContent.Background,
-                    dialog.FileName);
+                DiagramVisualHost sheet = DrawOnPaper(paper, out Rect bounds);
+                DiagramExportService.SavePng(sheet, bounds, paper, dpi, Brushes.White, dialog.FileName);
             }
             catch (Exception ex)
             {
@@ -2624,16 +1225,12 @@ namespace Pulse.UI.Controls
         private void PrintButton_Click(object sender, RoutedEventArgs e)
         {
             var paper = PaperSizeCombo.SelectedItem as PaperSizeConfig;
-            if (!TryGetExportBounds(paper, out Rect bounds)) return;
+            if (!CanExport(paper)) return;
 
             try
             {
-                DiagramExportService.Print(
-                    UseLegacyRenderer ? (FrameworkElement)DiagramCanvas : _visualHost,
-                    bounds,
-                    paper,
-                    DiagramContent.Background,
-                    $"Pulse diagram — {paper.Name}");
+                DiagramVisualHost sheet = DrawOnPaper(paper, out Rect bounds);
+                DiagramExportService.Print(sheet, bounds, paper, Brushes.White, $"Pulse diagram — {paper.Name}");
             }
             catch (Exception ex)
             {
@@ -2645,21 +1242,41 @@ namespace Pulse.UI.Controls
             }
         }
 
-        private bool TryGetExportBounds(PaperSizeConfig paper, out Rect bounds)
+        private bool CanExport(PaperSizeConfig paper)
         {
-            bounds = Rect.Empty;
-            if (paper == null || !_hasPaper || _paperW <= 0 || _paperH <= 0)
-            {
-                MessageBox.Show(
-                    "Select a valid paper size and render the diagram before exporting.",
-                    "Pulse — Diagram Export",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Information);
-                return false;
-            }
+            if (paper != null && paper.WidthMm > 0 && paper.HeightMm > 0 && _currentVm != null
+                && _currentVm.Scene.Levels.Any(level => level.IncludedInLayout)) return true;
+            MessageBox.Show(
+                "Choose a paper size first, and refresh when the diagram is empty.",
+                "Pulse — Diagram Export",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            return false;
+        }
 
-            bounds = new Rect(_paperLeft, _paperTop, _paperW, _paperH);
-            return true;
+        /// <summary>
+        /// The diagram as it goes out: black on white in the colours of the drawing, whatever the theme on screen, and on
+        /// the paper chosen in the bar even when the diagram on screen is drawn without one.
+        /// </summary>
+        internal DiagramVisualHost DrawOnPaper(PaperSizeConfig paper, out Rect bounds)
+        {
+            DiagramLayoutSnapshot layout = new DiagramLayoutEngine().Build(new DiagramLayoutRequest(
+                _currentVm.Scene,
+                _canvasSettings.OnPaper(paper.Id),
+                new[] { paper },
+                _symbolLibrary,
+                Math.Max(1, DiagramContent.ActualWidth),
+                Math.Max(1, DiagramContent.ActualHeight)));
+            var host = new DiagramVisualHost { Ink = Brushes.Black, Paper = Brushes.White, IsOnPaper = true };
+
+            // The frame around the paper is for the screen
+            host.SetSnapshot(layout, DiagramDirtyLayers.All & ~DiagramDirtyLayers.Background);
+            host.Measure(new Size(layout.Width, layout.Height));
+            host.Arrange(new Rect(0, 0, layout.Width, layout.Height));
+
+            DiagramRect sheet = layout.PaperBounds.Value;
+            bounds = new Rect(sheet.X, sheet.Y, sheet.Width, sheet.Height);
+            return host;
         }
 
         private int GetSelectedExportDpi()
@@ -2792,108 +1409,6 @@ namespace Pulse.UI.Controls
 
                 RestoreList.Children.Add(row);
             }
-        }
-
-        // ── Custom symbol rendering ───────────────────────────────────────
-
-        /// <summary>
-        /// Renders a <see cref="CustomSymbolDefinition"/> on the diagram canvas so that the
-        /// symbol's snap origin is aligned to (cx, cy).  The symbol is scaled so the larger
-        /// of its two viewbox dimensions equals <paramref name="sizePx"/>.
-        /// Falls back silently if the symbol has no elements.
-        /// </summary>
-        private void AddSymbolToCanvas(double cx, double cy, double sizePx,
-                                        CustomSymbolDefinition symbol, Brush defaultStroke)
-        {
-            if (symbol?.Elements == null || symbol.Elements.Count == 0) return;
-
-            // Use a fixed 10mm reference so that all symbols render at the same px/mm
-            // ratio regardless of their viewbox size.  sizePx therefore means:
-            // "how many canvas pixels should 10mm of symbol content occupy".
-            // (Previously this divided by Math.Max(ViewboxWidthMm, ViewboxHeightMm) which
-            // caused symbols with different viewbox dimensions to appear at inconsistent scales.)
-            const double SymbolRefMm = 10.0;
-            double scale = sizePx / SymbolRefMm;  // px per mm
-
-            // Align the snap origin to the device centre position
-            double ox = cx - symbol.SnapOriginXMm * scale;
-            double oy = cy - symbol.SnapOriginYMm * scale;
-
-            foreach (var el in symbol.Elements)
-            {
-                var shape = CreateDiagramShape(el, scale, ox, oy, defaultStroke);
-                if (shape == null) continue;
-                DiagramCanvas.Children.Add(shape);
-            }
-        }
-
-        private static UIElement CreateDiagramShape(SymbolElement el, double scale,
-                                                     double ox, double oy, Brush defaultStroke)
-        {
-            var stroke = TryParseBrush(el.StrokeColor) ?? defaultStroke;
-            var fill   = el.IsFilled ? (TryParseBrush(el.FillColor) ?? Brushes.Transparent) : Brushes.Transparent;
-            double thick = Math.Max(0.6, el.StrokeThicknessMm * scale);
-
-            switch (el.Type)
-            {
-                case SymbolElementType.Line:
-                {
-                    if (el.Points.Count < 2) return null;
-                    return new Line
-                    {
-                        X1 = ox + el.Points[0].X * scale, Y1 = oy + el.Points[0].Y * scale,
-                        X2 = ox + el.Points[1].X * scale, Y2 = oy + el.Points[1].Y * scale,
-                        Stroke = stroke, StrokeThickness = thick, IsHitTestVisible = false
-                    };
-                }
-                case SymbolElementType.Polyline:
-                {
-                    if (el.Points.Count < 2) return null;
-                    var pts = new PointCollection(
-                        el.Points.Select(p => new Point(ox + p.X * scale, oy + p.Y * scale)));
-                    if (el.IsClosed || el.IsFilled)
-                        return new Polygon  { Points = pts, Stroke = stroke, StrokeThickness = thick, Fill = fill, IsHitTestVisible = false };
-                    return new Polyline { Points = pts, Stroke = stroke, StrokeThickness = thick, IsHitTestVisible = false };
-                }
-                case SymbolElementType.Circle:
-                {
-                    if (el.Points.Count < 2) return null;
-                    double cx2 = ox + el.Points[0].X * scale, cy2 = oy + el.Points[0].Y * scale;
-                    double r = Math.Sqrt(
-                        Math.Pow((ox + el.Points[1].X * scale) - cx2, 2) +
-                        Math.Pow((oy + el.Points[1].Y * scale) - cy2, 2));
-                    if (r < 0.3) return null;
-                    var e2 = new Ellipse { Width = r * 2, Height = r * 2, Stroke = stroke, StrokeThickness = thick, Fill = fill, IsHitTestVisible = false };
-                    Canvas.SetLeft(e2, cx2 - r);
-                    Canvas.SetTop(e2,  cy2 - r);
-                    return e2;
-                }
-                case SymbolElementType.Rectangle:
-                {
-                    if (el.Points.Count < 2) return null;
-                    double rx = Math.Min(el.Points[0].X, el.Points[1].X) * scale + ox;
-                    double ry = Math.Min(el.Points[0].Y, el.Points[1].Y) * scale + oy;
-                    double rw = Math.Abs(el.Points[1].X - el.Points[0].X) * scale;
-                    double rh = Math.Abs(el.Points[1].Y - el.Points[0].Y) * scale;
-                    if (rw < 0.5 || rh < 0.5) return null;
-                    var rect = new System.Windows.Shapes.Rectangle { Width = rw, Height = rh, Stroke = stroke, StrokeThickness = thick, Fill = fill, IsHitTestVisible = false };
-                    Canvas.SetLeft(rect, rx);
-                    Canvas.SetTop(rect,  ry);
-                    return rect;
-                }
-            }
-            return null;
-        }
-
-        private static Brush TryParseBrush(string hex)
-        {
-            if (string.IsNullOrWhiteSpace(hex)) return null;
-            try
-            {
-                var c = (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(hex);
-                return new SolidColorBrush(c);
-            }
-            catch { return null; }
         }
     }
 }

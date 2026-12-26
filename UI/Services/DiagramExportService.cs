@@ -146,19 +146,40 @@ namespace Pulse.UI.Services
             {
                 dc.DrawRectangle(background ?? Brushes.White, null, destination);
 
-                var brush = new VisualBrush(source)
-                {
-                    AlignmentX = AlignmentX.Left,
-                    AlignmentY = AlignmentY.Top,
-                    Stretch = Stretch.Fill,
-                    Viewbox = sourceBounds,
-                    ViewboxUnits = BrushMappingMode.Absolute,
-                    Viewport = destination,
-                    ViewportUnits = BrushMappingMode.Absolute
-                };
-                dc.DrawRectangle(brush, null, destination);
+                // Drawn line by line. A brush of the source would be a picture of limited size, and blurred on a large paper
+                dc.PushClip(new RectangleGeometry(destination));
+                var onPaper = Matrix.Identity;
+                onPaper.Translate(-sourceBounds.X, -sourceBounds.Y);
+                onPaper.Scale(destination.Width / sourceBounds.Width, destination.Height / sourceBounds.Height);
+                onPaper.Translate(destination.X, destination.Y);
+                dc.PushTransform(new MatrixTransform(onPaper));
+                DrawContents(dc, source);
+                dc.Pop();
+                dc.Pop();
             }
             return visual;
+        }
+
+        private static void DrawContents(DrawingContext dc, Visual visual)
+        {
+            DrawingGroup drawing = VisualTreeHelper.GetDrawing(visual);
+            if (drawing != null) dc.DrawDrawing(drawing);
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(visual); i++)
+            {
+                if (!(VisualTreeHelper.GetChild(visual, i) is Visual child)) continue;
+                if (child is UIElement element && element.Visibility != Visibility.Visible) continue;
+                Vector offset = VisualTreeHelper.GetOffset(child);
+                Geometry clip = VisualTreeHelper.GetClip(child);
+                dc.PushTransform(new TranslateTransform(offset.X, offset.Y));
+                dc.PushTransform(VisualTreeHelper.GetTransform(child) ?? Transform.Identity);
+                dc.PushOpacity(VisualTreeHelper.GetOpacity(child));
+                if (clip != null) dc.PushClip(clip);
+                DrawContents(dc, child);
+                if (clip != null) dc.Pop();
+                dc.Pop();
+                dc.Pop();
+                dc.Pop();
+            }
         }
 
         private static void SetLogicalTransform(FrameworkElement source)

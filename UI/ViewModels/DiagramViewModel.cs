@@ -12,47 +12,39 @@ using Pulse.Modules.FireAlarm;
 
 namespace Pulse.UI.ViewModels
 {
-    public readonly struct LoopLevelInfo
+    /// <summary>A device of a loop as the diagram needs it.</summary>
+    public sealed class DeviceDrawInfo
     {
-        public double Elevation   { get; }
-        public int    DeviceCount { get; }
-        /// <summary>
-        /// Per-type breakdown at this elevation, sorted by DeviceType for consistent render order.
-        /// Each entry: (DeviceType, count). DeviceType may be null/empty for untyped devices.
-        /// </summary>
-        public IReadOnlyList<(string DeviceType, int Count)> TypeCounts { get; }
+        /// <summary>The address as it is in the model.</summary>
+        public string Address { get; }
+        /// <summary>May be empty for devices without a type.</summary>
+        public string DeviceType { get; }
+        public string Family { get; }
+        /// <summary>The name of the level, or null when it is not one of the diagram's.</summary>
+        public string LevelName { get; }
+        /// <summary>The elevation to go by when the level is not known.</summary>
+        public double? Elevation { get; }
 
-        public LoopLevelInfo(double elevation,
-                             IReadOnlyList<(string DeviceType, int Count)> typeCounts)
+        public DeviceDrawInfo(string address, string deviceType, string family, string levelName, double? elevation)
         {
-            Elevation   = elevation;
-            TypeCounts  = typeCounts ?? System.Array.Empty<(string, int)>();
-            DeviceCount = TypeCounts.Sum(t => t.Count);
+            Address    = address ?? string.Empty;
+            DeviceType = deviceType ?? string.Empty;
+            Family     = family;
+            LevelName  = levelName;
+            Elevation  = elevation;
         }
     }
 
-    public readonly struct LoopDrawInfo
+    public sealed class LoopDrawInfo
     {
         public string Name { get; }
-        public IReadOnlyList<LoopLevelInfo> Levels { get; }
-        /// <summary>
-        /// All devices on this loop across every level, sorted by numeric address ascending.
-        /// Each entry is the DeviceType string (may be null/empty for untyped devices).
-        /// </summary>
-        public IReadOnlyList<string> DeviceTypesByAddress { get; }
-        /// <summary>
-        /// Raw address string for each device (same order as <see cref="DeviceTypesByAddress"/>).
-        /// Used by the diagram canvas to render per-device address labels.
-        /// </summary>
-        public IReadOnlyList<string> DeviceAddresses { get; }
-        public LoopDrawInfo(string name, IReadOnlyList<LoopLevelInfo> levels,
-                            IReadOnlyList<string> deviceTypesByAddress,
-                            IReadOnlyList<string> deviceAddresses)
+        /// <summary>All devices on this loop across every level, sorted by numeric address ascending.</summary>
+        public IReadOnlyList<DeviceDrawInfo> Devices { get; }
+
+        public LoopDrawInfo(string name, IReadOnlyList<DeviceDrawInfo> devices)
         {
-            Name                 = name;
-            Levels               = levels;
-            DeviceTypesByAddress = deviceTypesByAddress ?? System.Array.Empty<string>();
-            DeviceAddresses      = deviceAddresses      ?? System.Array.Empty<string>();
+            Name    = name;
+            Devices = devices ?? Array.Empty<DeviceDrawInfo>();
         }
     }
 
@@ -217,6 +209,7 @@ namespace Pulse.UI.ViewModels
         {
             _assignmentsStore.LevelElevationOffsets[levelName] = elevation;
             AssignmentsSaveRequested?.Invoke();
+            RebuildScene();
         }
 
         // ── Panels ────────────────────────────────────────────────────────
@@ -325,6 +318,7 @@ namespace Pulse.UI.ViewModels
             Panels.Clear();
 
             var store = configStore ?? new DeviceConfigStore();
+            var levelNames = new HashSet<string>(Levels.Select(level => level.Name), StringComparer.OrdinalIgnoreCase);
             var loopsByPanel = (loops ?? Enumerable.Empty<Loop>())
                 .GroupBy(l => l.PanelId)
                 .ToDictionary(g => g.Key, g => g.ToList());
@@ -337,57 +331,13 @@ namespace Pulse.UI.ViewModels
                 var loopInfos = new List<LoopDrawInfo>();
                 foreach (var loop in sortedLoops)
                 {
-                    // Sort all devices on this loop by numeric address (ascending).
-                    var sortedDevices = loop.Devices
+                    // By numeric address: the order of the devices along the wire
+                    loopInfos.Add(new LoopDrawInfo(loop.DisplayName, loop.Devices
                         .OrderBy(d => ParseAddress(d.Address))
-                        .ToList();
-
-                    // Build address-ordered device-type list (spans all elevations).
-                    var deviceTypesByAddress = sortedDevices
-                        .Select(d => d.DeviceType)
-                        .ToList();
-
-                    // Build parallel address list (same order).
-                    var deviceAddresses = sortedDevices
-                        .Select(d => d.Address ?? string.Empty)
-                        .ToList();
-
-                    // Group devices by level (using the device's level name → absolute elevation from the
-                    // already-loaded Levels list).  This ensures LoopLevelInfo.Elevation values are in the
-                    // same coordinate space as yLookup so that majority-level band detection is correct.
-                    var levelElevByName = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
-                    foreach (var lv in Levels)
-                        levelElevByName[lv.Name] = lv.Elevation;
-
-                    var levelTypeMap = new Dictionary<double, Dictionary<string, int>>();
-                    foreach (var d in sortedDevices)
-                    {
-                        double key;
-                        if (!string.IsNullOrEmpty(d.LevelName) &&
-                            levelElevByName.TryGetValue(d.LevelName, out double lvElev))
-                        {
-                            key = lvElev;  // absolute level elevation in feet
-                        }
-                        else if (d.Elevation.HasValue)
-                        {
-                            key = Math.Round(d.Elevation.Value, 3);  // fallback: use stored offset
-                        }
-                        else continue;
-
-                        if (!levelTypeMap.TryGetValue(key, out var typeMap))
-                            levelTypeMap[key] = typeMap = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-                        string dt = d.DeviceType ?? string.Empty;
-                        typeMap[dt] = typeMap.TryGetValue(dt, out int c) ? c + 1 : 1;
-                    }
-                    var levelInfos = levelTypeMap
-                        .Select(kv => new LoopLevelInfo(kv.Key,
-                            kv.Value.OrderBy(t => t.Key, StringComparer.OrdinalIgnoreCase)
-                                     .Select(t => (t.Key, t.Value))
-                                     .ToList()))
-                        .OrderBy(x => x.Elevation)
-                        .ToList();
-                    loopInfos.Add(new LoopDrawInfo(loop.DisplayName, levelInfos,
-                                                   deviceTypesByAddress, deviceAddresses));
+                        .Select(d => new DeviceDrawInfo(d.Address, d.DeviceType, FamilyOf(d),
+                            !string.IsNullOrEmpty(d.LevelName) && levelNames.Contains(d.LevelName) ? d.LevelName : null,
+                            d.Elevation))
+                        .ToList()));
                 }
 
                 int configLoopCount = 0;
@@ -404,16 +354,42 @@ namespace Pulse.UI.ViewModels
             RebuildScene();
         }
 
-        /// <summary>
-        /// Returns the symbol name/key mapped to the given device type via SymbolMappings,
-        /// or null if no mapping exists.
-        /// </summary>
-        public string GetDeviceTypeSymbol(string deviceType)
+        private static string FamilyOf(Pulse.Core.SystemModel.AddressableDevice device)
+            => device.Properties.TryGetValue("_FamilyName", out string family) ? family : null;
+
+        // ── Symbols ───────────────────────────────────────────────────────
+
+        private IReadOnlyDictionary<string, DeviceRole> _deviceRoles = new Dictionary<string, DeviceRole>();
+
+        /// <summary>Only fire alarm loops are red or blue by what they are for. Other lines take the colour of their cable.</summary>
+        public bool IsFireAlarm { get; set; } = true;
+
+        /// <summary>What the user said the device types are. Pulse picks a symbol by it where none is chosen.</summary>
+        public void LoadDeviceRoles(IReadOnlyDictionary<string, DeviceRole> roles)
         {
-            if (string.IsNullOrEmpty(deviceType)) return null;
-            return (_assignmentsStore?.SymbolMappings != null
-                    && _assignmentsStore.SymbolMappings.TryGetValue(deviceType, out var s))
-                ? s : null;
+            _deviceRoles = roles ?? new Dictionary<string, DeviceRole>();
+        }
+
+        /// <summary>Draws the diagram again after symbols or roles were chosen.</summary>
+        public void ShowNewSymbols() => RebuildScene();
+
+        /// <summary>The symbol Pulse has for a device, by its role and the names of its type and family. May be null.</summary>
+        internal string GetSuggestedSymbol(DeviceDrawInfo device)
+        {
+            _deviceRoles.TryGetValue(DeviceRoles.NormalizeType(device.DeviceType), out DeviceRole role);
+            return DeviceKinds.SymbolFor(device.DeviceType, device.Family, role);
+        }
+
+        /// <summary>
+        /// The symbol chosen for the type of a device, and Pulse's own where nobody chose. Null when the user took the
+        /// symbol away or nothing says what the device is: then it is a circle.
+        /// </summary>
+        internal string GetSymbol(DeviceDrawInfo device)
+        {
+            if (_assignmentsStore?.SymbolMappings != null
+                && _assignmentsStore.SymbolMappings.TryGetValue(DeviceRoles.NormalizeType(device.DeviceType), out string chosen))
+                return string.IsNullOrWhiteSpace(chosen) ? null : chosen;
+            return GetSuggestedSymbol(device);
         }
 
         // ── Loop flip + selection ─────────────────────────────────────────
@@ -451,27 +427,40 @@ namespace Pulse.UI.ViewModels
         private Dictionary<string, bool> _flipStates =
             new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
 
-        /// <summary>Raised after FlipSelectedLoop() so the diagram redraws.</summary>
-        public Action FlipStateChanged { get; set; }
-
         // LoadFlipStates is handled by LoadAssignments.
 
-        /// <summary>True when the given loop should be drawn on the right side of its panel.</summary>
+        /// <summary>
+        /// True when the given loop should be drawn on the right side of its panel: where the user put it, and before that
+        /// loops of sirens and control on the right and the others on the left.
+        /// </summary>
         public bool IsLoopFlipped(string panelName, string loopName)
         {
             string key = panelName + "::" + loopName;
-            return _flipStates.TryGetValue(key, out bool v) && v;
+            return _flipStates.TryGetValue(key, out bool v) ? v : LoopLook.IsOnTheRight(GetLoopDuty(panelName, loopName));
+        }
+
+        /// <summary>What most devices of a loop are for.</summary>
+        internal DeviceDuty GetLoopDuty(string panelName, string loopName)
+        {
+            LoopDrawInfo loop = Panels
+                .Where(panel => string.Equals(panel.Name, panelName, StringComparison.OrdinalIgnoreCase))
+                .SelectMany(panel => panel.LoopInfos)
+                .FirstOrDefault(item => string.Equals(item.Name, loopName, StringComparison.OrdinalIgnoreCase));
+            return loop == null
+                ? DeviceDuty.Detection
+                : LoopLook.DutyOf(loop.Devices.Select(device => DeviceKinds.DutyOf(GetSuggestedSymbol(device))).ToList());
         }
 
         /// <summary>Toggle flip state of the selected loop and persist to disk immediately.</summary>
         public void FlipSelectedLoop()
         {
             if (string.IsNullOrEmpty(_selectedLoopKey)) return;
-            bool current = _flipStates.TryGetValue(_selectedLoopKey, out bool v) && v;
-            _flipStates[_selectedLoopKey] = !current;
+            int sep = _selectedLoopKey.IndexOf("::", StringComparison.Ordinal);
+            if (sep < 0) return;
+            _flipStates[_selectedLoopKey] = !IsLoopFlipped(_selectedLoopKey.Substring(0, sep), _selectedLoopKey.Substring(sep + 2));
             _assignmentsStore.LoopFlipStates = new Dictionary<string, bool>(_flipStates, StringComparer.OrdinalIgnoreCase);
             AssignmentsSaveRequested?.Invoke();
-            FlipStateChanged?.Invoke();
+            RebuildScene();
         }
 
         // ── Loop extra lines ───────────────────────────────────────────────
@@ -488,26 +477,20 @@ namespace Pulse.UI.ViewModels
             return 2 + (_extraLines.TryGetValue(key, out int e) ? Math.Max(0, e) : 0);
         }
 
-        /// <summary>Add one horizontal line to the selected loop (max 8 wires total) and persist.</summary>
-        public void AddLineToSelectedLoop()
-        {
-            if (string.IsNullOrEmpty(_selectedLoopKey)) return;
-            int cur = _extraLines.TryGetValue(_selectedLoopKey, out int e) ? e : 0;
-            if (cur + 2 >= 8) return; // already at max
-            _extraLines[_selectedLoopKey] = cur + 1;
-            PersistExtraLines();
-            FlipStateChanged?.Invoke();
-        }
+        /// <summary>The most rows a loop is drawn with.</summary>
+        public const int MostRows = 8;
 
-        /// <summary>Remove one horizontal line from the selected loop (min 2 wires) and persist.</summary>
-        public void RemoveLineFromSelectedLoop()
+        /// <summary>False while the diagram chooses the number of rows by the length of the loop.</summary>
+        public bool HasOwnRowCount(string panelName, string loopName)
+            => _extraLines.ContainsKey(panelName + "::" + loopName);
+
+        /// <summary>Draws the selected loop with this number of rows (2 to 8) and persists it.</summary>
+        public void SetRowsOfSelectedLoop(int rows)
         {
             if (string.IsNullOrEmpty(_selectedLoopKey)) return;
-            int cur = _extraLines.TryGetValue(_selectedLoopKey, out int e) ? e : 0;
-            if (cur <= 0) return;
-            _extraLines[_selectedLoopKey] = cur - 1;
+            _extraLines[_selectedLoopKey] = Math.Max(2, Math.Min(MostRows, rows)) - 2;
             PersistExtraLines();
-            FlipStateChanged?.Invoke();
+            RebuildScene();
         }
 
         private void PersistExtraLines()
@@ -545,7 +528,7 @@ namespace Pulse.UI.ViewModels
             _assignmentsStore.LoopRankOverrides =
                 new Dictionary<string, int>(_rankOverrides, StringComparer.OrdinalIgnoreCase);
             AssignmentsSaveRequested?.Invoke();
-            FlipStateChanged?.Invoke();
+            RebuildScene();
         }
 
         // ── Loop wire assignments ─────────────────────────────────────────────
@@ -583,6 +566,7 @@ namespace Pulse.UI.ViewModels
             _assignmentsStore.LoopWireAssignments = new Dictionary<string, string>(
                 _wireAssignments, StringComparer.OrdinalIgnoreCase);
             AssignmentsSaveRequested?.Invoke();
+            RebuildScene();
 
             WireAssigned?.Invoke(panelName, loopName, wireName);
         }
@@ -600,7 +584,7 @@ namespace Pulse.UI.ViewModels
             else
                 _wireAssignments[key] = wireName;
 
-            FlipStateChanged?.Invoke(); // reuse the redraw signal
+            RebuildScene();
         }
 
         /// <summary>Returns the names of all defined wire types from the config store.</summary>
@@ -647,6 +631,7 @@ namespace Pulse.UI.ViewModels
         {
             _visibility = settings ?? new LevelVisibilitySettings();
             OnPropertyChanged(nameof(Visibility));
+            if (Levels.Count > 0) RebuildScene();
         }
 
         // ── Per-element accessors ─────────────────────────────────────────
@@ -659,6 +644,7 @@ namespace Pulse.UI.ViewModels
         {
             _visibility.SetLineState(levelName, state);
             OnPropertyChanged(nameof(Visibility));
+            RebuildScene();
             VisibilityChanged?.Invoke();
         }
 
@@ -666,6 +652,7 @@ namespace Pulse.UI.ViewModels
         {
             _visibility.SetTextAboveState(levelName, state);
             OnPropertyChanged(nameof(Visibility));
+            RebuildScene();
             VisibilityChanged?.Invoke();
         }
 
@@ -673,6 +660,7 @@ namespace Pulse.UI.ViewModels
         {
             _visibility.SetTextBelowState(levelName, state);
             OnPropertyChanged(nameof(Visibility));
+            RebuildScene();
             VisibilityChanged?.Invoke();
         }
 

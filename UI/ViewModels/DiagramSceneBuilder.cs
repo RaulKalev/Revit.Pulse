@@ -66,6 +66,8 @@ namespace Pulse.UI.ViewModels
         private static List<PanelCluster> BuildPanels(DiagramViewModel vm)
         {
             var clusters = new List<PanelCluster>();
+            var levels = new Dictionary<string, double>(System.StringComparer.OrdinalIgnoreCase);
+            foreach (LevelInfo level in vm.Levels) levels[level.Name] = level.Elevation;
 
             foreach (var p in vm.Panels)
             {
@@ -80,28 +82,36 @@ namespace Pulse.UI.ViewModels
                     int    rank      = vm.GetLoopRank(p.Name, loop.Name, naturalIndex);
                     string wireColor = vm.GetLoopWireColor(p.Name, loop.Name);
 
-                    // Per-elevation device rows
-                    var rows = loop.Levels
-                        .Select(lv => new DeviceRow(lv.Elevation, lv.DeviceCount, lv.TypeCounts))
+                    // A device is on its level wherever that level was moved to
+                    var devices = new List<DeviceSlot>(loop.Devices.Count);
+                    foreach (DeviceDrawInfo device in loop.Devices)
+                    {
+                        double? elevation = device.LevelName != null && levels.TryGetValue(device.LevelName, out double level)
+                            ? level
+                            : device.Elevation;
+                        devices.Add(new DeviceSlot(device.Address, device.DeviceType, vm.GetSymbol(device), elevation,
+                            DeviceKinds.CanShorten(vm.GetSuggestedSymbol(device))));
+                    }
+                    var rows = devices
+                        .Where(device => device.ElevationFeet.HasValue)
+                        .GroupBy(device => device.ElevationFeet.Value)
+                        .OrderBy(group => group.Key)
+                        .Select(group => new DeviceRow(group.Key, group.Count(), group
+                            .GroupBy(device => device.DeviceType, System.StringComparer.OrdinalIgnoreCase)
+                            .OrderBy(type => type.Key, System.StringComparer.OrdinalIgnoreCase)
+                            .Select(type => (type.Key, type.Count()))
+                            .ToList()))
                         .ToList();
 
-                    // Flat device list ordered by address
-                    var devices = new List<DeviceSlot>(loop.DeviceTypesByAddress.Count);
-                    for (int i = 0; i < loop.DeviceTypesByAddress.Count; i++)
-                    {
-                        string dt   = loop.DeviceTypesByAddress[i];
-                        string addr = (i < loop.DeviceAddresses.Count)
-                                        ? loop.DeviceAddresses[i]
-                                        : string.Empty;
-                        string sym  = vm.GetDeviceTypeSymbol(dt);
-                        devices.Add(new DeviceSlot(addr, dt, sym));
-                    }
-
+                    // The cable's own colour wins. Without one the loop looks as what it is for
+                    DeviceDuty duty = vm.GetLoopDuty(p.Name, loop.Name);
                     loops.Add(new LoopCluster(
                         loop.Name, key, flipped,
-                        wireCount, rank, wireColor,
+                        wireCount, rank, wireColor ?? (vm.IsFireAlarm ? LoopLook.ColorOf(duty) : DiagramColors.Ink),
                         rows, devices,
-                        subCircuits: vm.GetSubCircuitsForLoop(key)));
+                        subCircuits: vm.GetSubCircuitsForLoop(key),
+                        isDashed: LoopLook.IsDashed(duty),
+                        hasOwnWireCount: vm.HasOwnRowCount(p.Name, loop.Name)));
 
                     naturalIndex++;
                 }

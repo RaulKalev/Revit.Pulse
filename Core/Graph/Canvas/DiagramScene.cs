@@ -117,6 +117,10 @@ namespace Pulse.Core.Graph.Canvas
         public int    Rank      { get; }
         /// <summary>Hex colour string for the wire, or null (default black).</summary>
         public string WireColor { get; }
+        /// <summary>Drawn with dashes: the loop controls other equipment.</summary>
+        public bool   IsDashed  { get; }
+        /// <summary>False while nobody has chosen the number of rows: the layout may take more than two for a long loop.</summary>
+        public bool   HasOwnWireCount { get; }
 
         /// <summary>Per-elevation device breakdown (grouped by level).</summary>
         public IReadOnlyList<DeviceRow> Rows { get; }
@@ -133,7 +137,9 @@ namespace Pulse.Core.Graph.Canvas
             int wireCount, int rank, string wireColor,
             IReadOnlyList<DeviceRow> rows,
             IReadOnlyList<DeviceSlot> devices,
-            IReadOnlyList<SubCircuitBlock> subCircuits = null)
+            IReadOnlyList<SubCircuitBlock> subCircuits = null,
+            bool isDashed = false,
+            bool hasOwnWireCount = true)
         {
             LoopName    = loopName;
             Key         = key;
@@ -144,6 +150,8 @@ namespace Pulse.Core.Graph.Canvas
             Rows        = rows        ?? Array.Empty<DeviceRow>();
             Devices     = devices     ?? Array.Empty<DeviceSlot>();
             SubCircuits = subCircuits ?? Array.Empty<SubCircuitBlock>();
+            IsDashed    = isDashed;
+            HasOwnWireCount = hasOwnWireCount;
         }
     }
 
@@ -176,13 +184,60 @@ namespace Pulse.Core.Graph.Canvas
         public string DeviceType { get; }
         /// <summary>Resolved custom symbol key from SymbolMappings, or null for default circle.</summary>
         public string SymbolKey  { get; }
+        /// <summary>The level the device is on, or null when it is not known.</summary>
+        public double? ElevationFeet { get; }
+        /// <summary>Whether a row of the same kind may be drawn as its first and last with dots between them.</summary>
+        public bool   CanShorten { get; }
 
-        public DeviceSlot(string address, string deviceType, string symbolKey)
+        public DeviceSlot(string address, string deviceType, string symbolKey,
+            double? elevationFeet = null, bool canShorten = true)
         {
-            Address    = address    ?? string.Empty;
-            DeviceType = deviceType ?? string.Empty;
-            SymbolKey  = symbolKey;
+            Address       = address    ?? string.Empty;
+            DeviceType    = deviceType ?? string.Empty;
+            SymbolKey     = symbolKey;
+            ElevationFeet = elevationFeet;
+            CanShorten    = canShorten;
         }
+    }
+
+    /// <summary>What a device is on its loop for.</summary>
+    public enum DeviceDuty
+    {
+        Detection,
+        Monitor,
+        Alarm,
+        Control
+    }
+
+    /// <summary>
+    /// The look of a loop nobody has given a cable to, as in structure diagrams drawn in Revit: detection in red, sirens in blue,
+    /// control in blue dashes. Sirens and control stand on the right of the panel, detection on the left.
+    /// </summary>
+    public static class LoopLook
+    {
+        public const string DetectionColor = "#FF0000";
+        public const string AlarmColor     = "#0000FF";
+
+        /// <summary>What most of the devices of a loop do. Detection when neither sirens nor outputs are the most of it.</summary>
+        public static DeviceDuty DutyOf(IReadOnlyCollection<DeviceDuty> devices)
+        {
+            if (devices == null || devices.Count == 0) return DeviceDuty.Detection;
+            double alarm = 0, control = 0;
+            foreach (DeviceDuty duty in devices)
+            {
+                if (duty == DeviceDuty.Alarm) alarm++;
+                else if (duty == DeviceDuty.Control) control++;
+            }
+            if (alarm / devices.Count >= 0.6) return DeviceDuty.Alarm;
+            return control / devices.Count >= 0.6 ? DeviceDuty.Control : DeviceDuty.Detection;
+        }
+
+        public static string ColorOf(DeviceDuty duty)
+            => duty == DeviceDuty.Alarm || duty == DeviceDuty.Control ? AlarmColor : DetectionColor;
+
+        public static bool IsDashed(DeviceDuty duty) => duty == DeviceDuty.Control;
+
+        public static bool IsOnTheRight(DeviceDuty duty) => duty == DeviceDuty.Alarm || duty == DeviceDuty.Control;
     }
 
     // ═══════════════════════════════════════════════════════════════════════

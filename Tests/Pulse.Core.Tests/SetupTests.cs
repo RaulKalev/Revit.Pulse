@@ -85,6 +85,19 @@ namespace Pulse.Core.Tests
         }
 
         [Fact]
+        public void ATypePulseHasASymbolFor_IsNotMissingOne()
+        {
+            FireAlarmTestDataBuilder builder = SystemWithDevices(5, address: null);
+            var assignments = new TopologyAssignmentsStore();
+            assignments.PanelAssignments["Panel 1"] = "Panel type";
+            assignments.LoopAssignments["Loop 1"] = "Loop type";
+
+            Assert.Single(Build(builder, assignments));
+            foreach (AddressableDevice device in builder.Payload.Devices) device.DeviceType = "Optiline suitsuandur";
+            Assert.Empty(Build(builder, assignments));
+        }
+
+        [Fact]
         public void LightingSpeaksOfLuminairesAndLines()
         {
             var payload = new LightingPayload();

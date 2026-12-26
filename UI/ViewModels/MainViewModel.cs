@@ -651,6 +651,8 @@ namespace Pulse.UI.ViewModels
             // Module-specific diagram population
             var panels = fa?.Panels ?? lg?.Controllers ?? new System.Collections.Generic.List<Pulse.Core.SystemModel.Panel>();
             var loops  = fa?.Loops  ?? lg?.Lines       ?? new System.Collections.Generic.List<Pulse.Core.SystemModel.Loop>();
+            Diagram.LoadDeviceRoles(_roleService.Roles);
+            Diagram.IsFireAlarm = fa != null;
             Diagram.LoadPanels(panels, loops, devStore);
 
             // Populate SubCircuit diagram blocks (additive — no-op if no SubCircuits exist)
@@ -926,7 +928,7 @@ namespace Pulse.UI.ViewModels
             var vm = new SymbolMappingViewModel(
                 _appController.CurrentData,
                 _topologyAssignments.SymbolMappings,
-                _symbolOrchestrator.MutableLibrary,
+                BuiltInSymbols.With(_symbolOrchestrator.Library),
                 _roleService.Roles);
 
             vm.Saved += mappings =>
@@ -934,6 +936,8 @@ namespace Pulse.UI.ViewModels
                 _symbolOrchestrator.ApplyMappings(mappings, _topologyAssignments);
                 _roleService.ApplyRoles(vm.GetRoleMappings());
                 _assignmentsService.RequestSave();
+                Diagram.LoadDeviceRoles(_roleService.Roles);
+                Diagram.ShowNewSymbols();
                 UpdateNextStep();
                 Say("Symbols saved.");
             };

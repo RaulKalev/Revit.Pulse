@@ -32,11 +32,29 @@ namespace Pulse.UI.ViewModels
                 _symbolName = value;
                 OnPropertyChanged(nameof(SymbolName));
                 OnPropertyChanged(nameof(HasSymbol));
+                OnPropertyChanged(nameof(Symbol));
             }
         }
 
+        /// <summary>The symbol with this name, for its picture. Null when the library has none.</summary>
+        public CustomSymbolDefinition Symbol => _findSymbol?.Invoke(_symbolName);
+
+        private readonly Func<string, CustomSymbolDefinition> _findSymbol;
+
+        /// <summary>Shows the picture again after the symbol was edited.</summary>
+        public void ShowSymbolAgain() => OnPropertyChanged(nameof(Symbol));
+
         /// <summary>True when a symbol has been mapped.</summary>
         public bool HasSymbol => !string.IsNullOrWhiteSpace(_symbolName);
+
+        /// <summary>The family of the devices, for the symbol Pulse suggests.</summary>
+        private readonly string _family;
+
+        /// <summary>The symbol Pulse has for this type, or empty.</summary>
+        public string SuggestedSymbol { get; private set; }
+
+        /// <summary>Whether a choice of the user was stored when the window opened.</summary>
+        public bool HadChoice { get; }
 
         private string _role;
         /// <summary>
@@ -52,16 +70,28 @@ namespace Pulse.UI.ViewModels
                 if (_role == normalised) return;
                 _role = normalised;
                 OnPropertyChanged(nameof(Role));
+
+                // The role says what the device is, so Pulse's own symbol follows it. A chosen symbol stays
+                bool follows = string.Equals(_symbolName, SuggestedSymbol, StringComparison.OrdinalIgnoreCase);
+                SuggestedSymbol = DeviceKinds.SymbolFor(DeviceType, _family, DeviceRoles.Parse(normalised)) ?? string.Empty;
+                if (follows) SymbolName = SuggestedSymbol;
             }
         }
 
         public ICommand ClearSymbolCommand { get; }
 
-        public SymbolMappingEntryViewModel(string deviceType, int count, string initialSymbol, DeviceRole initialRole = DeviceRole.None)
+        /// <param name="initialSymbol">The stored choice: empty when the user took the symbol away, null for none.</param>
+        public SymbolMappingEntryViewModel(string deviceType, int count, string initialSymbol,
+            DeviceRole initialRole = DeviceRole.None, string family = null,
+            Func<string, CustomSymbolDefinition> findSymbol = null)
         {
+            _findSymbol = findSymbol;
             DeviceType  = deviceType    ?? string.Empty;
             Count       = count;
-            _symbolName = initialSymbol ?? string.Empty;
+            _family     = family;
+            HadChoice   = initialSymbol != null;
+            SuggestedSymbol = DeviceKinds.SymbolFor(DeviceType, family, initialRole) ?? string.Empty;
+            _symbolName = initialSymbol ?? SuggestedSymbol;
             _role       = DeviceRoles.DisplayName(initialRole);
 
             ClearSymbolCommand = new RelayCommand(_ => SymbolName = string.Empty);
@@ -181,7 +211,8 @@ namespace Pulse.UI.ViewModels
                     existingMappings.TryGetValue(group.Key, out var existingSymbol);
                     var role = DeviceRole.None;
                     existingRoles?.TryGetValue(group.Key, out role);
-                    _allEntries.Add(new SymbolMappingEntryViewModel(group.Key, group.Count(), existingSymbol, role));
+                    group.First().Properties.TryGetValue("_FamilyName", out string family);
+                    _allEntries.Add(new SymbolMappingEntryViewModel(group.Key, group.Count(), existingSymbol, role, family, FindSymbol));
                 }
             }
 
@@ -227,8 +258,7 @@ namespace Pulse.UI.ViewModels
                 {
                     var name = p as string;
                     if (string.IsNullOrEmpty(name)) return;
-                    var def = _symbolLibrary.FirstOrDefault(s =>
-                        string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase));
+                    var def = FindSymbol(name);
                     if (def != null) EditSymbolRequested?.Invoke(def);
                 },
                 p => p is string s && !string.IsNullOrEmpty(s));
@@ -245,7 +275,13 @@ namespace Pulse.UI.ViewModels
             _symbolLibrary.Add(definition);
             if (!AvailableSymbols.Contains(definition.Name))
                 AvailableSymbols.Add(definition.Name);
+            foreach (var entry in _allEntries) entry.ShowSymbolAgain();
         }
+
+        private CustomSymbolDefinition FindSymbol(string name)
+            => string.IsNullOrWhiteSpace(name)
+                ? null
+                : _symbolLibrary.FirstOrDefault(s => string.Equals(s.Name, name.Trim(), StringComparison.OrdinalIgnoreCase));
 
         /// <summary>
         /// Replaces an existing symbol definition in the library (used after editing).
@@ -281,6 +317,7 @@ namespace Pulse.UI.ViewModels
                         e.SymbolName = newDef.Name;
                 }
             }
+            foreach (var entry in _allEntries) entry.ShowSymbolAgain();
         }
 
         // ─── Clear all ───────────────────────────────────────────────────────
@@ -324,14 +361,19 @@ namespace Pulse.UI.ViewModels
             OnPropertyChanged(nameof(IsAllMapped));
         }
 
+        /// <summary>
+        /// The choices to store. Pulse's own symbol is not one: it goes on following the role and the name of the type. A
+        /// symbol of Pulse the user took away is stored as empty, so that it stays away.
+        /// </summary>
         private Dictionary<string, string> GetMappings()
         {
             RefreshMappedCount();
             return _allEntries
-                .Where(e => !string.IsNullOrWhiteSpace(e.SymbolName))
+                .Where(e => e.HadChoice && e.HasSymbol
+                    || !string.Equals((e.SymbolName ?? string.Empty).Trim(), e.SuggestedSymbol, StringComparison.OrdinalIgnoreCase))
                 .ToDictionary(
                     e => e.DeviceType,
-                    e => e.SymbolName.Trim(),
+                    e => (e.SymbolName ?? string.Empty).Trim(),
                     StringComparer.OrdinalIgnoreCase);
         }
 

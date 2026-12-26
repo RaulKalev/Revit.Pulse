@@ -20,11 +20,6 @@ namespace Pulse.Core.Modules
         /// <summary>Current in-memory symbol library (never null).</summary>
         public IReadOnlyList<CustomSymbolDefinition> Library => _symbolLibrary;
 
-        /// <summary>
-        /// Mutable reference for callers that need to pass the list to dialogs.
-        /// </summary>
-        internal List<CustomSymbolDefinition> MutableLibrary => _symbolLibrary;
-
         public SymbolMappingOrchestrator(
             IConfigurationSnapshotProvider configurationSnapshots = null)
         {
@@ -36,11 +31,13 @@ namespace Pulse.Core.Modules
         }
 
         /// <summary>
-        /// Add or replace a symbol definition in the library and persist to disk.
+        /// Add or replace a symbol definition in the library and persist to disk. A changed symbol of Pulse becomes the
+        /// user's own: under the same name it stands in for Pulse's, under another name both stay.
         /// </summary>
         public void UpsertSymbol(CustomSymbolDefinition definition)
         {
             if (definition == null) throw new ArgumentNullException(nameof(definition));
+            if (BuiltInSymbols.IsBuiltIn(definition.Id)) definition.Id = Guid.NewGuid().ToString();
             _symbolLibrary.RemoveAll(s => s.Id == definition.Id || s.Name == definition.Name);
             _symbolLibrary.Add(definition);
             CustomSymbolLibraryService.Save(_symbolLibrary);

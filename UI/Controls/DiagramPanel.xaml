@@ -364,7 +364,7 @@
                         AutomationProperties.Name="Fit the diagram in view"
                         Click="FitButton_Click"
                         Style="{StaticResource ViewerTool}"
-                        ToolTip="Fit the diagram in view (double middle click). Ctrl + wheel zooms, the middle button moves the view.">
+                        ToolTip="Fit the diagram in view (double middle click). The wheel zooms, the middle button moves the view.">
                         <materialDesign:PackIcon Width="18" Height="18" Kind="FitToPageOutline" />
                     </Button>
                     <Button
