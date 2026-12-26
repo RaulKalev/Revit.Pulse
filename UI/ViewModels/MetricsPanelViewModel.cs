@@ -446,8 +446,17 @@ namespace Pulse.UI.ViewModels
                 ? (isLighting ? "Lines" : "Loops")
                 : (isLighting ? "Controllers and lines" : "Panels and loops");
             CapacityOverview.ReplaceAll(rows);
+            HasCapacityOverviewLimits = rows.Any(row => row.HasLimits);
             ShowCapacityCard = !(IsCapacityEmpty && rows.Count > 0);
             ExplainEmptyCapacity();
+        }
+
+        private bool _hasCapacityOverviewLimits;
+        /// <summary>True when a row has numbers, so that their columns need a heading.</summary>
+        public bool HasCapacityOverviewLimits
+        {
+            get => _hasCapacityOverviewLimits;
+            private set => SetField(ref _hasCapacityOverviewLimits, value);
         }
 
         private string _capacityHint = string.Empty;

@@ -245,10 +245,32 @@
                     Style="{StaticResource Card}"
                     Visibility="{Binding CapacityOverview.Count, Converter={StaticResource CountToVis}}">
                     <StackPanel>
-                        <TextBlock
-                            Margin="0,0,0,8"
-                            Style="{StaticResource Type.Heading}"
-                            Text="{Binding CapacityOverviewTitle}" />
+                        <!--  The columns are those of the rows below  -->
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="3*" MinWidth="86" />
+                                <ColumnDefinition Width="2*" MinWidth="78" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="2*" MinWidth="98" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock
+                                Margin="0,0,8,0"
+                                Style="{StaticResource Type.Heading}"
+                                Text="{Binding CapacityOverviewTitle}"
+                                TextWrapping="Wrap" />
+                            <TextBlock
+                                Grid.Column="1"
+                                VerticalAlignment="Bottom"
+                                Style="{StaticResource Type.Caption}"
+                                Text="Addresses"
+                                Visibility="{Binding HasCapacityOverviewLimits, Converter={StaticResource BoolToVis}}" />
+                            <TextBlock
+                                Grid.Column="3"
+                                VerticalAlignment="Bottom"
+                                Style="{StaticResource Type.Caption}"
+                                Text="Current"
+                                Visibility="{Binding HasCapacityOverviewLimits, Converter={StaticResource BoolToVis}}" />
+                        </Grid>
                         <ItemsControl Focusable="False" ItemsSource="{Binding CapacityOverview}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
