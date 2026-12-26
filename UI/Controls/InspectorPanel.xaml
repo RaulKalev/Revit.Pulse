@@ -73,6 +73,7 @@
         </StackPanel>
 
         <ScrollViewer
+            x:Name="Scroller"
             Focusable="False"
             HorizontalScrollBarVisibility="Disabled"
             VerticalScrollBarVisibility="Auto"

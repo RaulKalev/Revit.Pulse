@@ -2626,6 +2626,19 @@ namespace Pulse.UI.Controls
             return result;
         }
 
+        /// <summary>Closes the menus of the diagram. True when one was open.</summary>
+        public bool CloseMenus()
+        {
+            bool closed = false;
+            foreach (var menu in new[] { LoopPopup, PanelPopup, LevelPopup, CanvasSettingsPopup })
+            {
+                if (!menu.IsOpen) continue;
+                menu.IsOpen = false;
+                closed = true;
+            }
+            return closed;
+        }
+
         // ── Canvas settings popup ───────────────────────────────────────
 
         private void CanvasSettingsButton_Click(object sender, RoutedEventArgs e)

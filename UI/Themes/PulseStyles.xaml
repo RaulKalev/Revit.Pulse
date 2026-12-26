@@ -677,7 +677,13 @@
                             ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
                             ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
                             IsHitTestVisible="False"
-                            TextElement.Foreground="{TemplateBinding Foreground}" />
+                            TextElement.Foreground="{TemplateBinding Foreground}">
+                            <ContentPresenter.Resources>
+                                <Style TargetType="{x:Type TextBlock}">
+                                    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                                </Style>
+                            </ContentPresenter.Resources>
+                        </ContentPresenter>
                         <!--  Tag: what the box is for, shown while nothing is chosen  -->
                         <TextBlock
                             x:Name="Hint"
@@ -745,6 +751,10 @@
                         <Trigger Property="IsEditable" Value="True">
                             <Setter TargetName="PART_EditableTextBox" Property="Visibility" Value="Visible" />
                             <Setter TargetName="ContentSite" Property="Visibility" Value="Hidden" />
+                        </Trigger>
+                        <!--  Nothing can be typed: a click anywhere opens the list  -->
+                        <Trigger Property="IsReadOnly" Value="True">
+                            <Setter TargetName="PART_EditableTextBox" Property="IsHitTestVisible" Value="False" />
                         </Trigger>
                         <Trigger Property="IsKeyboardFocusWithin" Value="True">
                             <Setter TargetName="FocusBd" Property="Visibility" Value="Visible" />
@@ -1050,7 +1060,6 @@
         <Setter Property="Height" Value="{StaticResource Size.Control}" />
         <Setter Property="FontSize" Value="{StaticResource FontSize.Body}" />
         <Setter Property="Foreground" Value="{DynamicResource Text.Primary}" />
-        <Setter Property="ClickMode" Value="Press" />
         <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}" />
         <Setter Property="Template">
             <Setter.Value>
@@ -1077,8 +1086,10 @@
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Control.FillHover}" />
                         </Trigger>
+                        <!--  A press while the menu is open only closes it: the menu has the mouse then, and the button must not open it again  -->
                         <Trigger Property="IsChecked" Value="True">
                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Control.FillPressed}" />
+                            <Setter Property="IsHitTestVisible" Value="False" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Foreground" Value="{DynamicResource Text.Disabled}" />

@@ -733,7 +733,7 @@ namespace Pulse.UI.ViewModels
             {
                 string info = "";
                 if (node.Properties.TryGetValue("DeviceCount", out string dc))
-                    info = $"({dc} devices)";
+                    info = dc == "1" ? "(1 device)" : $"({dc} devices)";
                 if (node.Properties.TryGetValue("CableLength", out string cl))
                     info += (info.Length > 0 ? "  " : "") + $"~{cl} m";
                 if (info.Length > 0)

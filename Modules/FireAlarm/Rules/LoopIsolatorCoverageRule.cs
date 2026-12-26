@@ -57,7 +57,7 @@ namespace Pulse.Modules.FireAlarm.Rules
                     $"Loop '{loop.DisplayName}' on panel '{panelName}' has {count} devices but no " +
                     $"short-circuit isolator was found — a single short could disable more than " +
                     $"{limits.MaxDevicesBetweenIsolators} devices (EN 54-14). Add isolator modules, " +
-                    "or assign the 'Isolator' role to the isolator device type in the Symbol Mapping window.",
+                    "or assign the 'Isolator' role to the isolator device type in the Symbols window.",
                     loop.RevitElementId,
                     loop.EntityId));
             }

@@ -1,6 +1,7 @@
 using System;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using Autodesk.Revit.UI;
 using MaterialDesignThemes.Wpf;
 using Pulse.Helpers;
@@ -61,8 +62,25 @@ namespace Pulse.UI
             SizeChanged  += (s, e) => UpdateLayoutMode();
             StateChanged += (s, e) => DialogFrame.UpdateMaximized(this, RootGrid, MaximizeButton, MaximizeIcon);
             TopologyPage.SizeChanged += (s, e) => UpdateDetailsLayout();
+            PreviewKeyDown += OnPreviewKeyDown;
             Loaded  += OnLoaded;
             Closing += OnClosing;
+        }
+
+        /// <summary>Esc closes an open menu of the window.</summary>
+        private void OnPreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key != Key.Escape) return;
+            if (SelectionPopup.IsOpen)
+            {
+                SelectionPopup.IsOpen = false;
+                SelectionButton.Focus();
+                e.Handled = true;
+            }
+            else if (TheDiagramPanel.CloseMenus())
+            {
+                e.Handled = true;
+            }
         }
 
         private void OnLoaded(object sender, RoutedEventArgs e)

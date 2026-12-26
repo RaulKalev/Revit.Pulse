@@ -2,6 +2,7 @@
     x:Class="Pulse.UI.Controls.TopologyView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="clr-namespace:Pulse.UI.Controls"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -46,7 +47,7 @@
                 BasedOn="{StaticResource Input.Combo}"
                 TargetType="{x:Type ComboBox}">
                 <Setter Property="Height" Value="{StaticResource Size.ControlSmall}" />
-                <Setter Property="Width" Value="136" />
+                <Setter Property="Width" Value="{Binding RowComboWidth, RelativeSource={RelativeSource AncestorType=controls:TopologyView}}" />
                 <Setter Property="Margin" Value="6,0,0,0" />
                 <Setter Property="VerticalAlignment" Value="Center" />
                 <Setter Property="FontSize" Value="{StaticResource FontSize.Secondary}" />
@@ -219,24 +220,51 @@
                                     SelectedItem="{Binding AssignedWire, Mode=TwoWay}"
                                     Style="{StaticResource RowCombo}"
                                     Tag="Wire"
-                                    ToolTip="Wire type"
-                                    Visibility="{Binding AvailableWires.Count, Converter={StaticResource CountToVis}}" />
+                                    Visibility="{Binding AvailableWires.Count, Converter={StaticResource CountToVis}}">
+                                    <ComboBox.ToolTip>
+                                        <StackPanel>
+                                            <TextBlock Text="Wire type" />
+                                            <TextBlock
+                                                FontWeight="SemiBold"
+                                                Text="{Binding AssignedWire}"
+                                                Visibility="{Binding AssignedWire, Converter={StaticResource NotEmptyToVis}}" />
+                                        </StackPanel>
+                                    </ComboBox.ToolTip>
+                                </ComboBox>
                                 <ComboBox
                                     AutomationProperties.Name="Configuration"
                                     ItemsSource="{Binding AvailableConfigs}"
                                     SelectedItem="{Binding AssignedConfig, Mode=TwoWay}"
                                     Style="{StaticResource RowCombo}"
                                     Tag="Type"
-                                    ToolTip="Panel or loop module type from the device configurator"
-                                    Visibility="{Binding AvailableConfigs.Count, Converter={StaticResource CountToVis}}" />
+                                    Visibility="{Binding AvailableConfigs.Count, Converter={StaticResource CountToVis}}">
+                                    <ComboBox.ToolTip>
+                                        <StackPanel>
+                                            <TextBlock Text="Panel or loop module type from the device configurator" />
+                                            <TextBlock
+                                                FontWeight="SemiBold"
+                                                Text="{Binding AssignedConfig}"
+                                                Visibility="{Binding AssignedConfig, Converter={StaticResource NotEmptyToVis}}" />
+                                        </StackPanel>
+                                    </ComboBox.ToolTip>
+                                </ComboBox>
                                 <ComboBox
                                     AutomationProperties.Name="Power supply"
                                     ItemsSource="{Binding AvailablePsus}"
                                     SelectedItem="{Binding AssignedPsu, Mode=TwoWay}"
                                     Style="{StaticResource RowCombo}"
                                     Tag="Power supply"
-                                    ToolTip="Assign PSU for this NAC circuit"
-                                    Visibility="{Binding AvailablePsus.Count, Converter={StaticResource CountToVis}}" />
+                                    Visibility="{Binding AvailablePsus.Count, Converter={StaticResource CountToVis}}">
+                                    <ComboBox.ToolTip>
+                                        <StackPanel>
+                                            <TextBlock Text="Assign PSU for this NAC circuit" />
+                                            <TextBlock
+                                                FontWeight="SemiBold"
+                                                Text="{Binding AssignedPsu}"
+                                                Visibility="{Binding AssignedPsu, Converter={StaticResource NotEmptyToVis}}" />
+                                        </StackPanel>
+                                    </ComboBox.ToolTip>
+                                </ComboBox>
 
                                 <ToggleButton
                                     Margin="4,0,0,0"

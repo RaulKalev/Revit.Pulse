@@ -15,6 +15,7 @@ using Pulse.Core.Settings;
 using Pulse.Core.SystemModel;
 using Pulse.Modules.FireAlarm;
 using Pulse.Modules.FireAlarm.Metrics;
+using Pulse.Modules.Lighting;
 
 namespace Pulse.UI.ViewModels
 {
@@ -50,6 +51,8 @@ namespace Pulse.UI.ViewModels
         public string       Description { get; }
         public int          Count       { get; }
         public HealthStatus Status      { get; }
+        /// <summary>What the row's icon and colour tell: the status, or that the check could not be made.</summary>
+        public object       Mark        { get; }
         public bool         HasCount    => Count > 0;
         public ICommand     HighlightCommand { get; }
 
@@ -60,6 +63,7 @@ namespace Pulse.UI.ViewModels
             Description = item.Description;
             Count       = item.Count;
             Status      = item.Status;
+            Mark        = item.IsSkipped ? (object)Severity.Info : item.Status;
 
             var ids = item.AffectedElementIds;
             HighlightCommand = new RelayCommand(
@@ -130,14 +134,14 @@ namespace Pulse.UI.ViewModels
             private set => SetField(ref _hasSelection, value);
         }
 
-        private string _contextTitle = "No Selection";
+        private string _contextTitle = "Whole system";
         public string ContextTitle
         {
             get => _contextTitle;
             private set => SetField(ref _contextTitle, value);
         }
 
-        private string _contextSubtitle = "Select a panel or loop";
+        private string _contextSubtitle = "No data yet";
         public string ContextSubtitle
         {
             get => _contextSubtitle;
@@ -151,7 +155,8 @@ namespace Pulse.UI.ViewModels
             private set => SetField(ref _overallStatus, value);
         }
 
-        private string _overallStatusLabel = "OK";
+        private string _overallStatusLabel = string.Empty;
+        /// <summary>Empty while there is no data to judge.</summary>
         public string OverallStatusLabel
         {
             get => _overallStatusLabel;
@@ -547,7 +552,7 @@ namespace Pulse.UI.ViewModels
 
         /// <summary>
         /// Called by MainViewModel whenever a topology node is selected.
-        /// Pass <c>null</c> for node to clear the panel.
+        /// Pass <c>null</c> for node to show the whole system.
         /// </summary>
         public void LoadNode(
             Node node,
@@ -562,14 +567,6 @@ namespace Pulse.UI.ViewModels
             _lastDeviceStore = deviceStore  ?? new DeviceConfigStore();
             _lastConfigurationSnapshot = configurationSnapshot;
             _analysis = data?.Analysis;
-
-            if (node == null || data == null)
-            {
-                _selectedPanel = null;
-                _selectedLoop  = null;
-                ClearMetrics();
-                return;
-            }
 
             ResolveSelectionFromAnalysis(node);
 
@@ -683,9 +680,15 @@ namespace Pulse.UI.ViewModels
 
         private void RebuildCore()
         {
-            if (_lastData == null || _selectedNode == null)
+            if (_lastData == null)
             {
                 ClearMetrics();
+                return;
+            }
+
+            if (_selectedNode == null)
+            {
+                BuildWholeSystem();
                 return;
             }
 
@@ -724,14 +727,51 @@ namespace Pulse.UI.ViewModels
                 MaUsed = MaUsed, MaMax = MaMax
             } : null;
 
-            OverallStatus = SystemMetricsCalculator.ComputeOverallStatus(issues, capMetrics);
-            switch (OverallStatus)
+            ShowOverallStatus(SystemMetricsCalculator.ComputeOverallStatus(issues, capMetrics));
+        }
+
+        private void ShowOverallStatus(HealthStatus status)
+        {
+            OverallStatus = status;
+            switch (status)
             {
                 case HealthStatus.Error:   OverallStatusLabel = "Issues";   break;
                 case HealthStatus.Warning: OverallStatusLabel = "Warnings"; break;
                 default:                   OverallStatusLabel = "OK";        break;
             }
         }
+
+        // ── Whole system ──────────────────────────────────────────────────────
+
+        /// <summary>
+        /// Nothing is selected: the checks and the distribution are about the whole system. Capacity, cabling and batteries
+        /// belong to a panel, loop or circuit and stay empty.
+        /// </summary>
+        private void BuildWholeSystem()
+        {
+            ClearMetrics();
+
+            var fireAlarm = _lastData.GetPayload<FireAlarmPayload>();
+            var lighting  = _lastData.GetPayload<LightingPayload>();
+            ContextSubtitle = lighting != null
+                ? $"{Counted(lighting.Controllers.Count, "controller")}  \u00b7  {Counted(lighting.Lines.Count, "line")}  \u00b7  {Counted(lighting.Devices.Count, "device")}"
+                : $"{Counted(fireAlarm?.Panels.Count ?? 0, "panel")}  \u00b7  {Counted(fireAlarm?.Loops.Count ?? 0, "loop")}  \u00b7  {Counted(fireAlarm?.Devices.Count ?? 0, "device")}";
+
+            BuildHealth();
+            BuildDistribution();
+
+            // Every finding counts, also those of rules that have no row of their own
+            HealthStatus status = SystemMetricsCalculator.ComputeOverallStatus(
+                HealthIssues.Select(r => new HealthIssueItem { Status = r.Status, Count = r.Count }));
+            if (_lastData.ErrorCount > 0)
+                status = HealthStatus.Error;
+            else if (_lastData.WarningCount > 0 && status == HealthStatus.Ok)
+                status = HealthStatus.Warning;
+            ShowOverallStatus(status);
+        }
+
+        private static string Counted(int count, string noun)
+            => count == 1 ? $"1 {noun}" : $"{count} {noun}s";
 
         // ── Header ────────────────────────────────────────────────────────────
 
@@ -1222,6 +1262,7 @@ namespace Pulse.UI.ViewModels
                     : _selectedPanel != null
                         ? _selectedPanel.Loops.SelectMany(loop => loop.Devices)
                         : _lastData?.GetPayload<FireAlarmPayload>()?.Devices
+                            ?? _lastData?.GetPayload<LightingPayload>()?.Devices
                             ?? new List<AddressableDevice>();
                 groups = SystemMetricsCalculator.ComputeDistribution(devices);
             }
@@ -1392,10 +1433,10 @@ namespace Pulse.UI.ViewModels
         private void ClearMetrics()
         {
             HasSelection    = false;
-            ContextTitle    = "No Selection";
-            ContextSubtitle = "Select a panel or loop";
+            ContextTitle    = "Whole system";
+            ContextSubtitle = "No data yet";
             OverallStatus   = HealthStatus.Ok;
-            OverallStatusLabel = "OK";
+            OverallStatusLabel = string.Empty;
             ShowGauges            = false;
             ShowSubCircuitMetrics  = false;
             MaNormal               = 0;

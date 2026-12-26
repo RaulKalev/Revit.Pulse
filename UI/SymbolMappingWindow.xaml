@@ -88,9 +88,20 @@
                     Width="15"
                     Height="15"
                     Margin="0,0,6,0"
-                    VerticalAlignment="Center"
-                    Foreground="{DynamicResource Status.Ok}"
-                    Kind="CheckCircle" />
+                    VerticalAlignment="Center">
+                    <materialDesign:PackIcon.Style>
+                        <Style TargetType="{x:Type materialDesign:PackIcon}">
+                            <Setter Property="Foreground" Value="{DynamicResource Text.Tertiary}" />
+                            <Setter Property="Kind" Value="CircleOutline" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsAllMapped}" Value="True">
+                                    <Setter Property="Foreground" Value="{DynamicResource Status.Ok}" />
+                                    <Setter Property="Kind" Value="CheckCircle" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </materialDesign:PackIcon.Style>
+                </materialDesign:PackIcon>
                 <TextBlock Style="{StaticResource Type.Secondary}" TextWrapping="NoWrap">
                     <Run Text="{Binding MappedCount, Mode=OneWay}" />
                     <Run Text="/" />

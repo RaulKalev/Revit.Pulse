@@ -31,6 +31,9 @@ namespace Pulse.Core.Modules.Metrics
         /// <summary>Worst severity found for this category.</summary>
         public HealthStatus Status { get; set; }
 
+        /// <summary>True when the check could not be made because something is not set up. It must not look passed.</summary>
+        public bool IsSkipped { get; set; }
+
         /// <summary>
         /// Revit ElementIds of all affected elements — used to drive Revit highlight.
         /// </summary>
