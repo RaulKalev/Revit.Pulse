@@ -26,7 +26,7 @@ namespace Pulse.Core.Graph.Canvas
         private const double OutputHeight = 1000;
 
         /// <summary>A bare number says what it is. A name of its own, such as "Line 1.1", says so already.</summary>
-        private static string LoopTitle(string name) => (name ?? string.Empty).Length > 3 ? name : "Loop " + name;
+        public static string LoopTitle(string name) => (name ?? string.Empty).Length > 3 ? name : "Loop " + name;
 
         private void SizeBox(PanelPlan panel)
         {
@@ -154,6 +154,18 @@ namespace Pulse.Core.Graph.Canvas
                 start + U(10), foot + U(250), DiagramColors.Ink, U(TerminalLetters), fitWidth: end - start, middle: true);
         }
 
+        private double FirstOutput(PanelPlan panel)
+            => panel.Box.X + panel.Box.Width / 2 - U(OutputStep) * (panel.Config.OutCount - 1) / 2 + U(OutputStep) * 0.25;
+
+        /// <summary>Where the outputs on top of the box begin, their names included.</summary>
+        private double OutputsFrom(PanelPlan panel)
+            => panel.OutputsOnTop && panel.Config.OutCount > 0
+                ? FirstOutput(panel) - U(90 + SmallLetters / 2) : double.PositiveInfinity;
+
+        private double OutputsTo(PanelPlan panel)
+            => panel.OutputsOnTop && panel.Config.OutCount > 0
+                ? FirstOutput(panel) + U(OutputStep * (panel.Config.OutCount - 1) + 28) : double.NegativeInfinity;
+
         /// <summary>The outputs lead up beside the box, or from its top where loops stand on the right.</summary>
         private void DrawOutputs(PanelPlan panel, string target)
         {
@@ -163,7 +175,7 @@ namespace Pulse.Core.Graph.Canvas
             double thickness = Math.Max(0.9, WireThickness * _size);
             double step = U(Math.Min(TerminalStep, 750.0 / Math.Max(1, count - 1)));
             double top = panel.OutputsOnTop ? box.Y - U(OutputHeight) : box.Y - U(110);
-            double first = box.X + box.Width / 2 - U(OutputStep) * (count - 1) / 2 + U(OutputStep) * 0.25;
+            double first = FirstOutput(panel);
             for (int i = 0; i < count; i++)
             {
                 double x = panel.OutputsOnTop ? first + U(OutputStep) * i : box.Right + U(355 + OutputStep * i);

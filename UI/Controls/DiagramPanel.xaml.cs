@@ -720,7 +720,7 @@ namespace Pulse.UI.Controls
                 int dbl2      = _popupLoopKey.IndexOf("::", StringComparison.Ordinal);
                 string pName  = dbl2 >= 0 ? _popupLoopKey.Substring(0, dbl2)  : _popupLoopKey;
                 string lName  = dbl2 >= 0 ? _popupLoopKey.Substring(dbl2 + 2) : _popupLoopKey;
-                LoopPopupTitle.Text = lName;
+                LoopPopupTitle.Text = DiagramLayoutEngine.LoopTitle(lName);
 
                 bool isFlipped = _currentVm.IsLoopFlipped(pName, lName);
                 LoopPopupFlipButton.Content = MakeButtonContent(

@@ -332,6 +332,37 @@ namespace Pulse.Core.Tests
             Assert.Equal(wanted, after.LevelY("L2").Value, 1);
         }
 
+        [Theory]
+        [InlineData(700, 5)]
+        [InlineData(1600, 5)]
+        [InlineData(1600, 12)]
+        [InlineData(700, 0)]
+        public void TheMarksOfAPanel_HideNoNameOnIt(double width, int outputs)
+        {
+            LoopCluster[] loops = Enumerable.Range(1, 7)
+                .Select(number => LoopOn("A", 0, number > 3, 30, number)).ToArray();
+            var panel = new PanelCluster("A", 0, 10, loops);
+            var overlays = new List<DiagramOverlay>
+            {
+                new DiagramOverlay(OverlayKind.CapacityGauge, "A", "Addresses", 1, Severity.Error, fraction: 0.95),
+                new DiagramOverlay(OverlayKind.Warning, "A", "Check the panel", 500, Severity.Error),
+            };
+            var settings = new DiagramCanvasSettings { ShowWarnings = true };
+            settings.PanelSettings["A"] = new PanelDiagramSettings { OutCount = outputs };
+            DiagramLayoutSnapshot snapshot = new DiagramLayoutEngine().Build(new DiagramLayoutRequest(
+                new DiagramScene(Levels(), new[] { panel }, overlays), settings,
+                new List<PaperSizeConfig>(), new List<CustomSymbolDefinition>(), width, 700));
+
+            List<DiagramTextPrimitive> names = snapshot.GetLayer(DiagramLayerId.Entities).OfType<DiagramTextPrimitive>()
+                .Where(text => text.Id.StartsWith("panel:")).ToList();
+            Assert.Contains(names, text => text.Id.StartsWith("panel:loop-free:"));
+            List<DiagramRect> marks = snapshot.GetLayer(DiagramLayerId.Overlays).OfType<DiagramWarningBadgePrimitive>()
+                .Select(badge => badge.Bounds).ToList();
+            Assert.Equal(2, marks.Count);
+            foreach (DiagramRect mark in marks)
+                Assert.All(names, name => Assert.False(Crosses(mark, Around(name)), name.Id));
+        }
+
         [Fact]
         public void ASymbolByItself_FillsItsPicture()
         {
@@ -387,6 +418,18 @@ namespace Pulse.Core.Tests
 
         private static DiagramRect BoxOf(DiagramLayoutSnapshot snapshot, string panel)
             => snapshot.HitRegions.Single(item => item.ActionKey == "panel::" + panel).Bounds;
+
+        /// <summary>About the place a text on the panel takes.</summary>
+        private static DiagramRect Around(DiagramTextPrimitive text)
+        {
+            double length = text.Text.Length * text.FontSize * .5;
+            if (text.FitWidth > 0) length = Math.Min(length, text.FitWidth);
+            double from = text.Align == DiagramTextAlign.Start ? 0 : text.Align == DiagramTextAlign.End ? -length : -length / 2;
+            double half = text.FontSize / 2;
+            return text.Rotation == 0
+                ? new DiagramRect(text.Position.X + from, text.Position.Y - half, length, 2 * half)
+                : new DiagramRect(text.Position.X - half, text.Position.Y - from - length, 2 * half, length);
+        }
 
         private static List<string> DevicesOf(DiagramLayoutSnapshot snapshot, string loop)
             => snapshot.GetLayer(DiagramLayerId.Entities).OfType<DiagramEllipsePrimitive>()

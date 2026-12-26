@@ -238,11 +238,11 @@ namespace Pulse.Core.Graph.Canvas
         private void DrawOverlays(Plan plan)
         {
             if (!_request.Settings.ShowWarnings) return;
-            var boxes = new Dictionary<string, DiagramRect>(StringComparer.OrdinalIgnoreCase);
+            var boxes = new Dictionary<string, PanelPlan>(StringComparer.OrdinalIgnoreCase);
             var loops = new Dictionary<string, DiagramPoint>(StringComparer.OrdinalIgnoreCase);
             foreach (PanelPlan panel in plan.Panels)
             {
-                boxes[panel.Panel.Name] = panel.Box;
+                boxes[panel.Panel.Name] = panel;
                 foreach (LoopPlan loop in panel.Loops) loops[loop.Loop.Key] = loop.Badge;
             }
 
@@ -252,7 +252,7 @@ namespace Pulse.Core.Graph.Canvas
             foreach (DiagramOverlay overlay in _request.Scene.Overlays)
             {
                 DiagramRect bounds;
-                DiagramRect panel;
+                PanelPlan panel;
                 DiagramPoint anchor;
                 string text;
                 if (overlay.Kind == OverlayKind.CapacityGauge)
@@ -260,12 +260,14 @@ namespace Pulse.Core.Graph.Canvas
                     if (!boxes.TryGetValue(overlay.TargetKey, out panel)) continue;
                     text = Math.Round((overlay.Fraction ?? 0) * 100).ToString(CultureInfo.InvariantCulture) + "%";
                     double width = Math.Max(26, EstimateTextWidth(text, 8) + 8) * size;
-                    bounds = new DiagramRect(panel.X - 4 * size, panel.Y - 7 * size, width, 14 * size);
+                    // On top of the box, not across its edge: the names of the loops stand right below. Beside the outputs.
+                    double left = Math.Min(panel.Box.X - 4 * size, OutputsFrom(panel) - 2 * size - width);
+                    bounds = new DiagramRect(left, panel.Box.Y - 14 * size, width, 14 * size);
                 }
                 else
                 {
                     if (boxes.TryGetValue(overlay.TargetKey, out panel))
-                        anchor = new DiagramPoint(panel.Right, panel.Y);
+                        anchor = new DiagramPoint(Math.Max(panel.Box.Right, OutputsTo(panel) + 11 * size), panel.Box.Y - 9 * size);
                     else if (!loops.TryGetValue(overlay.TargetKey, out anchor)) continue;
                     bounds = new DiagramRect(anchor.X - 9 * size, anchor.Y - 9 * size, 18 * size, 18 * size);
                     text = overlay.Count.ToString(CultureInfo.InvariantCulture);
