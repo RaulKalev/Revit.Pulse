@@ -50,9 +50,7 @@ namespace Pulse.Modules.FireAlarm.Rules
                     results.Add(new RuleResult(
                         Name,
                         Severity.Error,
-                        $"Loop '{loop.DisplayName}' on panel '{panelName}' has {count} devices — " +
-                        $"exceeds the {capacity}-address capacity of its assigned config. " +
-                        "Move devices to another loop or assign a larger loop card.",
+                        $"{loop.DisplayName} of {panelName} has {count} devices, but its type has {capacity} addresses.",
                         loop.RevitElementId,
                         loop.EntityId));
                 }
@@ -61,8 +59,7 @@ namespace Pulse.Modules.FireAlarm.Rules
                     results.Add(new RuleResult(
                         Name,
                         Severity.Warning,
-                        $"Loop '{loop.DisplayName}' on panel '{panelName}' uses {count} of {capacity} " +
-                        $"addresses ({percent} %) — approaching the assigned config's capacity.",
+                        $"{loop.DisplayName} of {panelName} uses {count} of {capacity} addresses ({percent} %).",
                         loop.RevitElementId,
                         loop.EntityId));
                 }

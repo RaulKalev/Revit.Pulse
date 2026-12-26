@@ -246,6 +246,40 @@ namespace Pulse.Modules.FireAlarm
             PersistToStore();
         }
 
+        // ── Undo ─────────────────────────────────────────────────────────────────────
+
+        /// <summary>A copy that later changes do not reach, to put back with <see cref="Restore"/>.</summary>
+        public SubCircuit CopyOf(string subCircuitId)
+        {
+            SubCircuit circuit = GetSubCircuit(subCircuitId);
+            return circuit == null
+                ? null
+                : JsonConvert.DeserializeObject<SubCircuit>(JsonConvert.SerializeObject(circuit));
+        }
+
+        /// <summary>
+        /// Puts a circuit back as it was when <see cref="CopyOf"/> copied it. Devices that have joined another circuit
+        /// since then stay there.
+        /// </summary>
+        public bool Restore(SubCircuit copy)
+        {
+            if (copy == null || string.IsNullOrEmpty(copy.Id)) return false;
+            var cache = EnsureCache();
+
+            var takenElsewhere = new HashSet<int>();
+            foreach (var circuit in cache.Values)
+            {
+                if (circuit.Id == copy.Id) continue;
+                foreach (int id in circuit.DeviceElementIds) takenElsewhere.Add(id);
+            }
+            copy.DeviceElementIds.RemoveAll(id => takenElsewhere.Contains(id));
+
+            cache[copy.Id] = copy;
+            RebuildIndex();
+            PersistToStore();
+            return true;
+        }
+
         // ── Private helpers ──────────────────────────────────────────────────────────
 
         private Dictionary<string, SubCircuit> EnsureCache()

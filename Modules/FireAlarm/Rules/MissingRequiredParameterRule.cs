@@ -55,9 +55,12 @@ namespace Pulse.Modules.FireAlarm.Rules
                         results.Add(new RuleResult(
                             Name,
                             DefaultSeverity,
-                            $"Device '{device.DisplayName}' is missing required parameter '{key}'.",
+                            $"This device has no {key.ToLowerInvariant()}.",
                             device.RevitElementId,
-                            device.EntityId));
+                            device.EntityId)
+                        {
+                            ParameterKey = key,
+                        });
                     }
                 }
             }

@@ -1098,7 +1098,7 @@
                                                 Text="{Binding SelectedPsuUnit.Name, UpdateSourceTrigger=PropertyChanged}" />
                                             <StackPanel Style="{StaticResource SettingText}">
                                                 <TextBlock Style="{StaticResource Type.RowLabel}" Text="Name" />
-                                                <TextBlock Style="{StaticResource Type.RowHint}" Text="Descriptive name used when assigning this PSU to NAC sub-circuits (e.g. &quot;Floor 1 NAC PSU&quot;)." />
+                                                <TextBlock Style="{StaticResource Type.RowHint}" Text="The name you choose it by for a NAC circuit, such as &quot;Floor 1 sounders&quot;." />
                                             </StackPanel>
                                         </DockPanel>
                                         <Rectangle Style="{StaticResource Hairline}" />

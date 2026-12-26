@@ -6,6 +6,7 @@ using Pulse.Core.Rules;
 using Pulse.Core.Settings;
 using Pulse.Core.SystemModel;
 using Pulse.Modules.FireAlarm;
+using Pulse.Modules.Lighting;
 using Newtonsoft.Json;
 
 namespace Pulse.Core.Modules.Metrics
@@ -66,6 +67,7 @@ namespace Pulse.Core.Modules.Metrics
                 voltageDrop[result.SubCircuitId] = result;
                 voltageIssues.AddRange(result.Issues);
             }
+            foreach (HealthIssueItem issue in voltageIssues) FindingCatalogue.Explain(issue);
 
             var health = NewStringDictionary<IReadOnlyList<HealthIssueItem>>();
             foreach (KeyValuePair<string, IReadOnlyList<HealthIssueItem>> slice in
@@ -270,12 +272,22 @@ namespace Pulse.Core.Modules.Metrics
                     reusableStatic == null);
             }
 
+            LightingPayload lighting = data.GetPayload<LightingPayload>();
+            if (lighting != null)
+                BuildLighting(data, lighting, health, distribution, panels, loops, devices, revitIndex);
+
             List<AnalysisOverlay> overlays = BuildOverlays(
                 data,
                 fireAlarm,
                 capacity,
+                health,
                 nodes,
                 parents);
+
+            // After the overlays: the diagram of a lighting system does not mark full lines
+            if (lighting != null)
+                foreach (Loop line in lighting.Lines)
+                    capacity[line.EntityId] = SystemMetricsCalculator.ComputeForLine(line);
 
             return new SystemAnalysisSnapshot(
                 key,
@@ -298,6 +310,53 @@ namespace Pulse.Core.Modules.Metrics
                 revitIndex,
                 parents,
                 nodes);
+        }
+
+        /// <summary>Checks and device types of a lighting system, as a whole and per controller and line.</summary>
+        private static void BuildLighting(
+            ModuleData data,
+            LightingPayload lighting,
+            IDictionary<string, IReadOnlyList<HealthIssueItem>> health,
+            IDictionary<string, IReadOnlyList<DistributionGroup>> distribution,
+            IDictionary<string, Panel> panels,
+            IDictionary<string, Loop> loops,
+            IDictionary<string, AddressableDevice> devices,
+            IDictionary<long, string> revitIndex)
+        {
+            foreach (AddressableDevice device in lighting.Devices)
+            {
+                devices[device.EntityId] = device;
+                if (device.RevitElementId.HasValue) revitIndex[device.RevitElementId.Value] = device.EntityId;
+            }
+
+            var subjects = new HealthSubjectIndex(data);
+            health[SystemAnalysisSnapshot.SystemScopeId] = ReadOnly(
+                SystemMetricsCalculator.ComputeHealthIssues(data, subjects: subjects));
+            distribution[SystemAnalysisSnapshot.SystemScopeId] = ReadOnly(
+                SystemMetricsCalculator.ComputeDistribution(lighting.Devices));
+
+            foreach (Panel controller in lighting.Controllers)
+            {
+                panels[controller.EntityId] = controller;
+                health[controller.EntityId] = ReadOnly(
+                    SystemMetricsCalculator.ComputeHealthIssues(data, controller, subjects: subjects));
+                distribution[controller.EntityId] = ReadOnly(
+                    SystemMetricsCalculator.ComputeDistribution(controller.Loops.SelectMany(line => line.Devices)));
+                foreach (Loop line in controller.Loops)
+                {
+                    loops[line.EntityId] = line;
+                    health[line.EntityId] = ReadOnly(
+                        SystemMetricsCalculator.ComputeHealthIssues(data, controller, line, subjects));
+                    distribution[line.EntityId] = ReadOnly(
+                        SystemMetricsCalculator.ComputeDistribution(line.Devices));
+                }
+            }
+        }
+
+        private static List<HealthIssueItem> Explained(List<HealthIssueItem> issues)
+        {
+            foreach (HealthIssueItem issue in issues) FindingCatalogue.Explain(issue);
+            return issues;
         }
 
         private static void BuildFireAlarm(
@@ -411,22 +470,32 @@ namespace Pulse.Core.Modules.Metrics
             List<HealthIssueItem> batteryIssues =
                 SystemMetricsCalculator.ComputeBatteryHealthIssues(
                     data, assignments, deviceStore);
-            var systemHealth = SystemMetricsCalculator.ComputeHealthIssues(data);
+            foreach (HealthIssueItem issue in batteryIssues.Concat(allVoltageIssues))
+                FindingCatalogue.Explain(issue);
+
+            var subjects = new HealthSubjectIndex(data);
+            var systemHealth = SystemMetricsCalculator.ComputeHealthIssues(data, subjects: subjects);
+            systemHealth.AddRange(SystemMetricsCalculator.ComputeSystemCurrentIssues(
+                fireAlarm.Panels, capacity));
             systemHealth.AddRange(batteryIssues);
             systemHealth.AddRange(allVoltageIssues);
 
             foreach (Panel panel in fireAlarm.Panels)
             {
-                var panelHealth = SystemMetricsCalculator.ComputeHealthIssues(data, panel);
+                var panelHealth = SystemMetricsCalculator.ComputeHealthIssues(
+                    data, panel, subjects: subjects);
                 CapacityMetrics panelCapacity;
                 capacity.TryGetValue(panel.EntityId, out panelCapacity);
                 panelHealth.AddRange(
-                    SystemMetricsCalculator.ComputeCapacityHealthIssues(panelCapacity));
-                panelHealth.AddRange(batteryIssues);
+                    Explained(SystemMetricsCalculator.ComputeCapacityHealthIssues(panelCapacity)));
+                // Only this panel's own batteries, and those of the NAC power supplies, which belong to no panel
+                panelHealth.AddRange(batteryIssues.Where(issue =>
+                    issue.EntityId == null || issue.EntityId == panel.EntityId));
                 panelHealth.AddRange(allVoltageIssues);
                 List<HealthIssueItem> balance =
                     SystemMetricsCalculator.ComputeLoopBalanceHealthIssues(
                         panel, assignments, deviceStore);
+                foreach (HealthIssueItem issue in balance) FindingCatalogue.Explain(issue);
                 panelHealth.AddRange(balance);
                 systemHealth.AddRange(balance);
                 health[panel.EntityId] = ReadOnly(panelHealth);
@@ -434,11 +503,15 @@ namespace Pulse.Core.Modules.Metrics
                 foreach (Loop loop in panel.Loops)
                 {
                     var loopHealth = SystemMetricsCalculator.ComputeHealthIssues(
-                        data, panel, loop);
+                        data, panel, loop, subjects);
                     CapacityMetrics loopCapacity;
                     capacity.TryGetValue(loop.EntityId, out loopCapacity);
-                    loopHealth.AddRange(
-                        SystemMetricsCalculator.ComputeCapacityHealthIssues(loopCapacity));
+                    List<HealthIssueItem> loopLimits =
+                        Explained(SystemMetricsCalculator.ComputeCapacityHealthIssues(loopCapacity)).ToList();
+                    // The rule and the capacity find the same thing. One of them is enough, the one with the numbers
+                    if (loopLimits.Any(issue => issue.RuleName == "CapacityAddresses"))
+                        loopHealth.RemoveAll(issue => issue.RuleName == "LoopAddressCapacity");
+                    loopHealth.AddRange(loopLimits);
                     health[loop.EntityId] = ReadOnly(loopHealth);
                 }
             }
@@ -514,6 +587,7 @@ namespace Pulse.Core.Modules.Metrics
             ModuleData data,
             FireAlarmPayload fireAlarm,
             IReadOnlyDictionary<string, CapacityMetrics> capacity,
+            IReadOnlyDictionary<string, IReadOnlyList<HealthIssueItem>> health,
             IReadOnlyDictionary<string, Node> nodes,
             IReadOnlyDictionary<string, string> parents)
         {
@@ -543,6 +617,7 @@ namespace Pulse.Core.Modules.Metrics
                                     aggregate = new OverlayAggregate
                                     {
                                         TargetKey = targetKey,
+                                        EntityId = node.Id,
                                         Severity = finding.Severity,
                                         RevitElementId = finding.ElementId ?? node.RevitElementId
                                     };
@@ -567,11 +642,14 @@ namespace Pulse.Core.Modules.Metrics
                 string message = string.Join("\n", aggregate.Messages.Take(3));
                 if (aggregate.Messages.Count > 3)
                     message += "\n+" + (aggregate.Messages.Count - 3) + " more";
+                // The same number as on the Checks page and in the list of devices, where it has one
+                IReadOnlyList<HealthIssueItem> issues;
+                int problems = health.TryGetValue(aggregate.EntityId, out issues) ? issues.Sum(issue => issue.ProblemCount) : 0;
                 overlays.Add(new AnalysisOverlay(
                     "Warning",
                     aggregate.TargetKey,
                     message,
-                    aggregate.Count,
+                    problems > 0 ? problems : aggregate.Count,
                     aggregate.Severity,
                     aggregate.RevitElementId));
             }
@@ -689,6 +767,7 @@ namespace Pulse.Core.Modules.Metrics
         private sealed class OverlayAggregate
         {
             public string TargetKey { get; set; }
+            public string EntityId { get; set; }
             public int Count { get; set; }
             public Severity Severity { get; set; }
             public long? RevitElementId { get; set; }

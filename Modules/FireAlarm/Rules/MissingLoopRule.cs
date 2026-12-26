@@ -37,7 +37,7 @@ namespace Pulse.Modules.FireAlarm.Rules
                     results.Add(new RuleResult(
                         Name,
                         DefaultSeverity,
-                        $"Device '{device.DisplayName}' has no loop assignment.",
+                        "This device has no loop.",
                         device.RevitElementId,
                         device.EntityId));
                 }

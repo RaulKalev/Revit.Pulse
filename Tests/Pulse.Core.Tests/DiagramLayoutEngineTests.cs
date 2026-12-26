@@ -151,6 +151,101 @@ namespace Pulse.Core.Tests
             });
         }
 
+        // ── Several panels ──────────────────────────────────────────────────
+
+        [Fact]
+        public void PanelsOnOneLevel_StandSideBySide()
+        {
+            DiagramLayoutSnapshot snapshot = Build(1100,
+                Panel("A", 0, LoopOn("A", 0, false)),
+                Panel("B", 0, LoopOn("B", 0, false)));
+
+            DiagramRect a = BoxOf(snapshot, "A"), b = BoxOf(snapshot, "B");
+            Assert.True(a.Right < b.X);
+            Assert.True(WiresOf(snapshot, "B").Min(line => Math.Min(line.Start.X, line.End.X)) > a.Right);
+        }
+
+        [Fact]
+        public void LoopsOfALowerPanel_DoNotCrossTheBoxOfAHigherOne()
+        {
+            DiagramLayoutSnapshot snapshot = Build(1100,
+                Panel("Low", 0, LoopOn("Low", 10, false)),
+                Panel("High", 10, LoopOn("High", 10, true)));
+
+            DiagramRect box = BoxOf(snapshot, "High");
+            Assert.DoesNotContain(WiresOf(snapshot, "Low"), line =>
+                Math.Max(line.Start.X, line.End.X) > box.X && Math.Min(line.Start.X, line.End.X) < box.Right
+                && Math.Max(line.Start.Y, line.End.Y) > box.Y && Math.Min(line.Start.Y, line.End.Y) < box.Bottom);
+        }
+
+        [Fact]
+        public void PanelsThatDoNotMeet_StayAboveEachOther()
+        {
+            PanelCluster low = Panel("Low", 0, LoopOn("Low", 0, false)), high = Panel("High", 10, LoopOn("High", 10, false));
+            DiagramLayoutSnapshot snapshot = Build(500, low, high);
+
+            Assert.Equal(BoxOf(snapshot, "Low").X, BoxOf(snapshot, "High").X, 6);
+            Assert.Equal(500, snapshot.Width, 6);
+            Assert.Equal(0, DiagramLayoutEngine.WidthNeeded(Scene(low, high)));
+        }
+
+        [Fact]
+        public void ANarrowPane_GetsAWiderDrawingAndNothingLeavesIt()
+        {
+            PanelCluster[] panels = new[] { "A", "B", "C" }
+                .Select(name => Panel(name, 0, LoopOn(name, 0, false), LoopOn(name + "R", 0, true))).ToArray();
+            DiagramLayoutSnapshot snapshot = Build(500, panels);
+
+            Assert.Equal(DiagramLayoutEngine.WidthNeeded(Scene(panels)), snapshot.Width, 6);
+            foreach (DiagramLinePrimitive line in snapshot.GetLayer(DiagramLayerId.Wires).OfType<DiagramLinePrimitive>())
+            {
+                Assert.InRange(line.Start.X, 0, snapshot.Width);
+                Assert.InRange(line.End.X, 0, snapshot.Width);
+            }
+        }
+
+        [Fact]
+        public void AWideDeviceSpacing_WidensOnlyWhatNeedsIt()
+        {
+            var settings = new DiagramCanvasSettings { DeviceSpacingPx = 60 };
+            DiagramLayoutSnapshot snapshot = Build(500, settings,
+                Panel("A", 0, LoopOn("A", 0, false, devices: 20)),
+                Panel("B", 0, LoopOn("B", 0, false)));
+
+            Assert.True(BoxOf(snapshot, "A").X > 500);
+            Assert.All(WiresOf(snapshot, "A"), line => Assert.True(Math.Min(line.Start.X, line.End.X) >= 0));
+            Assert.True(BoxOf(snapshot, "B").Right <= snapshot.Width);
+        }
+
+        private static DiagramLayoutSnapshot Build(double width, params PanelCluster[] panels)
+            => Build(width, new DiagramCanvasSettings(), panels);
+
+        private static DiagramLayoutSnapshot Build(double width, DiagramCanvasSettings settings, params PanelCluster[] panels)
+            => new DiagramLayoutEngine().Build(new DiagramLayoutRequest(Scene(panels), settings,
+                new List<PaperSizeConfig>(), new List<CustomSymbolDefinition>(), width, 700));
+
+        private static DiagramScene Scene(params PanelCluster[] panels) => new DiagramScene(new List<LevelAnchor>
+        {
+            new LevelAnchor("L1", 0, true, true, false, "L1", null),
+            new LevelAnchor("L2", 10, true, true, true, "L2", "L1"),
+            new LevelAnchor("Roof", 20, true, true, true, "Roof", "L2"),
+        }, panels, new List<DiagramOverlay>());
+
+        private static PanelCluster Panel(string name, double elevation, params LoopCluster[] loops)
+            => new PanelCluster(name, elevation, loops.Length, loops);
+
+        private static LoopCluster LoopOn(string panel, double elevation, bool flipped, int devices = 6)
+            => new LoopCluster("Loop 1", panel + "::Loop 1", flipped, 2, 0, null,
+                new[] { new DeviceRow(elevation, devices, new[] { ("Detector", devices) }) },
+                Enumerable.Range(1, devices).Select(i => new DeviceSlot(i.ToString(), "Detector", null)).ToArray());
+
+        private static DiagramRect BoxOf(DiagramLayoutSnapshot snapshot, string panel)
+            => snapshot.HitRegions.Single(item => item.ActionKey == "panel::" + panel).Bounds;
+
+        private static List<DiagramLinePrimitive> WiresOf(DiagramLayoutSnapshot snapshot, string panel)
+            => snapshot.GetLayer(DiagramLayerId.Wires).OfType<DiagramLinePrimitive>()
+                .Where(line => line.TargetKey == panel + "::Loop 1").ToList();
+
         private static DiagramLayoutRequest CreateRequest()
         {
             var levels = new List<LevelAnchor>

@@ -27,7 +27,7 @@ namespace Pulse.Modules.Lighting.Rules
                     results.Add(new RuleResult(
                         Name,
                         DefaultSeverity,
-                        $"Luminaire '{device.DisplayName}' has no line assignment.",
+                        "This luminaire has no line.",
                         device.RevitElementId,
                         device.EntityId));
                 }

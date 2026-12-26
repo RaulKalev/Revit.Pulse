@@ -11,7 +11,7 @@ namespace Pulse.UI
     /// <summary>
     /// Gives an element the palette's colour for a status: <c>ui:StatusColor.Of="{Binding OverallStatus}"</c> takes a
     /// <see cref="HealthStatus"/>, <see cref="CapacityStatus"/> or <see cref="Severity"/>. The colour follows the appearance,
-    /// which a converter's own brush could not. A shape is filled, a border gets the pale fill with its text in the
+    /// which a converter's own brush could not. A shape is filled, a progress bar too, a border gets the pale fill with its text in the
     /// status colour, an icon also gets the glyph (a status is never told by colour alone) and other elements get the text colour.
     /// </summary>
     public static class StatusColor
@@ -38,6 +38,11 @@ namespace Pulse.UI
             {
                 icon.Kind = GlyphOf(key);
                 icon.SetResourceReference(Control.ForegroundProperty, key);
+            }
+            else if (element is ProgressBar bar)
+            {
+                // A bar with room left is no news: it keeps the accent
+                bar.SetResourceReference(Control.ForegroundProperty, key == "Status.Ok" ? "Accent" : key);
             }
             else if (element is FrameworkElement other)
             {

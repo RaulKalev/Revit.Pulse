@@ -57,8 +57,8 @@ namespace Pulse.Modules.FireAlarm.Rules
                 results.Add(new RuleResult(
                     Name,
                     DefaultSeverity,
-                    $"{fa.SubCircuits.Count} SubCircuit(s) found but no PSU fault monitoring input module " +
-                    $"was detected in the system. {hint}",
+                    $"The system has {fa.SubCircuits.Count} NAC circuit(s) but no input module that monitors the power supply " +
+                    $"for faults. {hint}",
                     elementId: null,
                     entityId: null));
             }

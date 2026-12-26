@@ -45,7 +45,8 @@ namespace Pulse.UI.Controls
 
         private void CurrentDrawNormalDisplay_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
-            if (e.ClickCount == 2) { Vm?.BeginEditNormal(); e.Handled = true; }
+            Vm?.BeginEditNormal();
+            e.Handled = true;
         }
 
         private void CurrentDrawNormalTextBox_KeyDown(object sender, KeyEventArgs e)
@@ -66,7 +67,8 @@ namespace Pulse.UI.Controls
 
         private void CurrentDrawAlarmDisplay_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
-            if (e.ClickCount == 2) { Vm?.BeginEditAlarm(); e.Handled = true; }
+            Vm?.BeginEditAlarm();
+            e.Handled = true;
         }
 
         private void CurrentDrawAlarmTextBox_KeyDown(object sender, KeyEventArgs e)
@@ -85,10 +87,7 @@ namespace Pulse.UI.Controls
 
         // ── Entity label (SubCircuit rename) ──────────────────────────────
 
-        private void TitleDisplay_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
-        {
-            if (e.ClickCount == 2 && Vm?.ShowLabelEdit == true) { Vm.BeginEditLabel(); e.Handled = true; }
-        }
+        private void Rename_Click(object sender, RoutedEventArgs e) => Vm?.BeginEditLabel();
 
         private void TitleTextBox_KeyDown(object sender, KeyEventArgs e)
         {
@@ -108,7 +107,8 @@ namespace Pulse.UI.Controls
 
         private void VDropDisplay_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
-            if (e.ClickCount == 2) { Vm?.BeginEditVDrop(); e.Handled = true; }
+            Vm?.BeginEditVDrop();
+            e.Handled = true;
         }
 
         private void VDropTextBox_KeyDown(object sender, KeyEventArgs e)
@@ -129,7 +129,8 @@ namespace Pulse.UI.Controls
 
         private void TempDisplay_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
-            if (e.ClickCount == 2) { Vm?.BeginEditTemp(); e.Handled = true; }
+            Vm?.BeginEditTemp();
+            e.Handled = true;
         }
 
         private void TempTextBox_KeyDown(object sender, KeyEventArgs e)
@@ -150,7 +151,8 @@ namespace Pulse.UI.Controls
 
         private void EolDisplay_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
-            if (e.ClickCount == 2) { Vm?.BeginEditEol(); e.Handled = true; }
+            Vm?.BeginEditEol();
+            e.Handled = true;
         }
 
         private void EolTextBox_KeyDown(object sender, KeyEventArgs e)

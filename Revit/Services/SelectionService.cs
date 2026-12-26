@@ -80,6 +80,26 @@ namespace Pulse.Revit.Services
         }
 
         /// <summary>
+        /// Select several elements and zoom to them. Elements that are not in the model any more are left out.
+        /// </summary>
+        public void SelectMany(IList<long> elementIds)
+        {
+            var uidoc = _uiApp.ActiveUIDocument;
+            var doc   = uidoc?.Document;
+            if (doc == null || elementIds == null) return;
+
+            var ids = elementIds
+                .Select(id => new ElementId(id))
+                .Where(id => doc.GetElement(id) != null)
+                .ToList();
+            if (ids.Count == 0) return;
+
+            uidoc.Selection.SetElementIds(ids);
+            try { uidoc.ShowElements(ids); }
+            catch { /* the selection stands also when the view cannot show them */ }
+        }
+
+        /// <summary>
         /// Returns true if <paramref name="elemId"/> has a visible instance
         /// (non-null bounding box) in <paramref name="view"/>.
         /// </summary>

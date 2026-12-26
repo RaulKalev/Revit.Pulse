@@ -57,9 +57,7 @@ namespace Pulse.Modules.FireAlarm.Rules
                 results.Add(new RuleResult(
                     Name,
                     DefaultSeverity,
-                    $"Sounder/NAC device '{device.DisplayName}' (type: '{device.DeviceType}') " +
-                    "is not assigned to any loop or SubCircuit. " +
-                    "Assign it to a SubCircuit or a loop to ensure it is triggered during an alarm.",
+                    $"{device.DisplayName} is not on a loop or a NAC circuit, so nothing starts it in an alarm.",
                     device.RevitElementId,
                     device.EntityId));
             }

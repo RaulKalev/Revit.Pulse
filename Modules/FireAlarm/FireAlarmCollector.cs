@@ -42,6 +42,19 @@ namespace Pulse.Modules.FireAlarm
         }
 
         /// <summary>
+        /// What a device is called in the lists. One without an address is still known by its type.
+        /// </summary>
+        public static string LabelOf(string deviceType, string address, long elementId)
+        {
+            bool hasType = !string.IsNullOrWhiteSpace(deviceType);
+            if (!string.IsNullOrWhiteSpace(address))
+                return $"{(hasType ? deviceType.Trim() : "Device")} [{address}]";
+            return hasType
+                ? $"{deviceType.Trim()} (no address)"
+                : $"Device {elementId} (no address)";
+        }
+
+        /// <summary>
         /// Groups collected devices into <see cref="Zone"/> entities from their
         /// "_Zone" property (set in <see cref="ProcessElements"/> from the mapped
         /// zone parameter). Runs once after all categories are processed so a zone
@@ -240,9 +253,7 @@ namespace Pulse.Modules.FireAlarm
                 }
 
                 // Create device
-                string deviceLabel = !string.IsNullOrWhiteSpace(addressValue)
-                    ? $"{deviceTypeValue ?? "Device"} [{addressValue}]"
-                    : $"Device (Element {element.ElementId})";
+                string deviceLabel = LabelOf(deviceTypeValue, addressValue, element.ElementId);
 
                 var device = new AddressableDevice($"device_{element.ElementId}", deviceLabel)
                 {

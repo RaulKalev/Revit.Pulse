@@ -20,11 +20,19 @@ namespace Pulse.Revit.ExternalEvents
         /// </summary>
         internal IList<long> ContextIds { get; set; }
 
+        /// <summary>When set, all of these are selected and <see cref="ElementIdToSelect"/> is not used.</summary>
+        internal IList<long> ElementIdsToSelect { get; set; }
+
         public void Execute(UIApplication app)
         {
             try
             {
                 var service = new Services.SelectionService(app);
+                if (ElementIdsToSelect != null)
+                {
+                    service.SelectMany(ElementIdsToSelect);
+                    return;
+                }
                 service.SelectWithContext(ElementIdToSelect, ContextIds);
             }
             catch (Exception ex)

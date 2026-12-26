@@ -99,8 +99,8 @@ namespace Pulse.UI.Converters
     }
 
     /// <summary>
-    /// Makes a property's stored name readable: "_AddressCapacity" becomes "Address capacity". Names that are already
-    /// written in words, such as "Panel type", stay as they are.
+    /// Makes a stored name readable: "_AddressCapacity" becomes "Address capacity". Names that are already written in words,
+    /// such as "Panel type", stay as they are.
     /// </summary>
     public class PropertyNameConverter : IValueConverter
     {
@@ -108,6 +108,8 @@ namespace Pulse.UI.Converters
         {
             string name = (value as string)?.TrimStart('_');
             if (string.IsNullOrEmpty(name) || name.IndexOf(' ') >= 0) return name;
+            if (name == "SubCircuit") return "NAC circuit";
+            if (name == "SubCircuitMember") return "Device on a NAC circuit";
 
             var text = new System.Text.StringBuilder(name.Length + 4);
             for (int i = 0; i < name.Length; i++)
@@ -145,6 +147,16 @@ namespace Pulse.UI.Converters
     {
         public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
             => value is int index ? (index + 1) + "." : string.Empty;
+
+        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+            => throw new NotSupportedException();
+    }
+
+    /// <summary>The name of a field of the bill of quantities for people, see <c>BoqColumnDefinition.HeaderOf</c>.</summary>
+    public class BoqFieldNameConverter : IValueConverter
+    {
+        public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+            => Pulse.Core.Boq.BoqColumnDefinition.HeaderOf(value as string);
 
         public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
             => throw new NotSupportedException();

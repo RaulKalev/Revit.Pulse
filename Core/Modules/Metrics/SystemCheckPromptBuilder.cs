@@ -138,7 +138,8 @@ namespace Pulse.Modules.FireAlarm.Metrics
                 if (issue.Count > 0 || issue.Status != HealthStatus.Ok)
                 {
                     hasIssues = true;
-                    sb.AppendLine($"  - [{issue.Status.ToString().ToUpperInvariant()}] {issue.Description}: {issue.Count} occurrence(s)");
+                    string mark = issue.IsNote ? "INFO" : issue.Status.ToString().ToUpperInvariant();
+                    sb.AppendLine($"  - [{mark}] {issue.Description}: {issue.Count} occurrence(s)");
                 }
             }
 

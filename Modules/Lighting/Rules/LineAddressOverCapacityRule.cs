@@ -13,7 +13,7 @@ namespace Pulse.Modules.Lighting.Rules
     public class LineAddressOverCapacityRule : IRule
     {
         /// <summary>DALI default: 64 addresses per line.</summary>
-        private const int DefaultMaxAddresses = 64;
+        public const int MaxAddresses = 64;
 
         public string Name => "LineAddressOverCapacity";
         public string Description => "Line has more addressed devices than the maximum capacity.";
@@ -28,12 +28,12 @@ namespace Pulse.Modules.Lighting.Rules
             foreach (Loop line in lg.Lines)
             {
                 int addressedCount = line.Devices.Count(d => !string.IsNullOrWhiteSpace(d.Address));
-                if (addressedCount > DefaultMaxAddresses)
+                if (addressedCount > MaxAddresses)
                 {
                     results.Add(new RuleResult(
                         Name,
                         DefaultSeverity,
-                        $"Line '{line.DisplayName}' has {addressedCount} addressed devices, exceeding the maximum of {DefaultMaxAddresses}.",
+                        $"{line.DisplayName} has {addressedCount} addresses in use. The limit is {MaxAddresses}.",
                         line.RevitElementId,
                         line.EntityId));
                 }

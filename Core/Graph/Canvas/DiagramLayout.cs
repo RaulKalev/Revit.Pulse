@@ -371,7 +371,14 @@ namespace Pulse.Core.Graph.Canvas
             double totalW = hasPaper ? pLeft + pW + pLeft : request.ViewportWidth;
             double preRight = hasPaper ? pLeft + pW - mr : totalW - 4;
 
-            foreach (PanelCluster panel in scene.Panels)
+            IReadOnlyList<PanelColumn> columns = Columns(scene, levels);
+            if (columns.Count > 1)
+            {
+                double width = Arrange(columns, request.Settings, drawLeft, effectiveW, !hasPaper);
+                if (!hasPaper) totalW = Math.Max(totalW, drawLeft + width + 8);
+            }
+
+            foreach (PanelCluster panel in columns.Count > 1 ? Array.Empty<PanelCluster>() : scene.Panels)
             {
                 if (!panel.ElevationFeet.HasValue) continue;
                 int loopCount = Math.Min(panel.ConfigLoopCount > 0 ? panel.ConfigLoopCount : panel.Loops.Count, 16);
@@ -445,16 +452,149 @@ namespace Pulse.Core.Graph.Canvas
                 .ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
 
             foreach (PanelCluster panel in scene.Panels)
-                BuildPanel(request, panel, levels, minElev, range, drawLeft, drawRight,
-                    drawTop, drawH, effectiveW, symbols, panelBounds, loopAnchors);
+            {
+                PanelColumn column = columns.Count > 1
+                    ? columns.FirstOrDefault(item => item.Panels.Contains(panel))
+                    : null;
+                double left = column?.Left ?? drawLeft;
+                double right = column?.Right ?? drawRight;
+                double panelLeft = column?.PanelLeft ?? drawLeft + (effectiveW - PanelWidth) / 2.0;
+                BuildPanel(request, panel, levels, minElev, range, left, right,
+                    drawTop, drawH, panelLeft, symbols, panelBounds, loopAnchors);
+            }
 
             BuildOverlays(request, panelBounds, loopAnchors);
             return Snapshot(totalW, request.ViewportHeight, paperBounds, minElev, range, drawTop, drawH);
         }
 
+        // ── Columns ─────────────────────────────────────────────────────────
+
+        private const double PanelWidth = 200;
+
+        /// <summary>Beside the box: the earth symbol and the name of the supply.</summary>
+        private const double RoomRightOfPanel = 44;
+
+        private const double GapBetweenColumns = 14;
+
+        /// <summary>The least room for a panel with its loops when several stand side by side.</summary>
+        private const double SmallestColumn = 350;
+
+        /// <summary>Panels that stand above each other in the drawing, with the room they have.</summary>
+        private sealed class PanelColumn
+        {
+            public readonly List<PanelCluster> Panels = new List<PanelCluster>();
+            public double Left;
+            public double Right;
+            public double PanelLeft;
+        }
+
+        /// <summary>
+        /// The width the drawing needs to stay readable: 0 when one column is enough and any width does. The view zooms out
+        /// to it.
+        /// </summary>
+        public static double WidthNeeded(DiagramScene scene)
+        {
+            if (scene == null) return 0;
+            int columns = Columns(scene, scene.Levels
+                .Where(level => level.IncludedInLayout)
+                .OrderBy(level => level.ElevationFeet)
+                .ToList()).Count;
+            return columns < 2 ? 0 : columns * SmallestColumn + 16;
+        }
+
+        /// <summary>
+        /// Panels stand above each other as long as they do not meet. Two panels on one level would be drawn on top of each
+        /// other, and the loops of a lower panel would run across the box of a higher one: those stand side by side.
+        /// </summary>
+        private static IReadOnlyList<PanelColumn> Columns(DiagramScene scene, IReadOnlyList<LevelAnchor> levels)
+        {
+            var columns = new List<PanelColumn>();
+            foreach (PanelCluster panel in scene.Panels)
+            {
+                if (!FloorOf(panel, levels).HasValue) continue;
+                PanelColumn free = columns.FirstOrDefault(column =>
+                    column.Panels.All(other => !Meet(panel, other, levels)));
+                if (free == null) columns.Add(free = new PanelColumn());
+                free.Panels.Add(panel);
+            }
+            return columns;
+        }
+
+        private static double? FloorOf(PanelCluster panel, IReadOnlyList<LevelAnchor> levels)
+            => panel.ElevationFeet.HasValue
+                ? levels.LastOrDefault(level => level.ElevationFeet <= panel.ElevationFeet.Value + 0.001)?.ElevationFeet
+                : null;
+
+        private static bool Meet(PanelCluster one, PanelCluster other, IReadOnlyList<LevelAnchor> levels)
+        {
+            double floorOne = FloorOf(one, levels).Value, floorOther = FloorOf(other, levels).Value;
+            if (Math.Abs(floorOne - floorOther) < 0.001) return true;
+            PanelCluster lower = floorOne < floorOther ? one : other;
+            double upperFloor = Math.Max(floorOne, floorOther);
+            return lower.Loops.Any(loop => loop.Rows.Count > 0
+                && LevelOf(loop, levels) >= upperFloor - 0.001);
+        }
+
+        /// <summary>The level a loop is drawn on: the one nearest to where most of its devices are.</summary>
+        private static double LevelOf(LoopCluster loop, IReadOnlyList<LevelAnchor> levels)
+        {
+            double elevation = loop.Rows.OrderByDescending(row => row.DeviceCount).First().ElevationFeet;
+            return levels.OrderBy(level => Math.Abs(level.ElevationFeet - elevation)).First().ElevationFeet;
+        }
+
+        /// <summary>
+        /// Gives each column its place and returns the width of all of them. The boxes stand at the side of the column that
+        /// the loops leave free. With <paramref name="mayGrow"/> a column gets the room its loops need; paper has the width
+        /// it has.
+        /// </summary>
+        private static double Arrange(IReadOnlyList<PanelColumn> columns, DiagramCanvasSettings settings,
+            double drawLeft, double width, bool mayGrow)
+        {
+            double share = width / columns.Count;
+            if (mayGrow) share = Math.Max(SmallestColumn, share);
+
+            double x = drawLeft;
+            foreach (PanelColumn column in columns)
+            {
+                double gap = column == columns[0] ? 0 : GapBetweenColumns;
+                bool loopsLeft = false, loopsRight = false;
+                double needLeft = 0, needRight = RoomRightOfPanel;
+                foreach (PanelCluster panel in column.Panels)
+                {
+                    int loopCount = Math.Min(panel.ConfigLoopCount > 0 ? panel.ConfigLoopCount : panel.Loops.Count, 16);
+                    for (int i = 0; i < Math.Min(panel.Loops.Count, loopCount); i++)
+                    {
+                        LoopCluster loop = panel.Loops[i];
+                        if (loop.Rows.Count == 0 || loop.Devices.Count == 0) continue;
+                        loopsLeft |= !loop.IsFlipped;
+                        loopsRight |= loop.IsFlipped;
+                        if (!mayGrow || settings.DeviceSpacingPx <= 0) continue;
+
+                        int wires = Math.Max(2, loop.WireCount);
+                        int perRow = BuildDisplayRows(loop, wires, settings.ShowRepetitions).Max(row => row.Count);
+                        double length = settings.DeviceSpacingPx * (perRow + 1 + (wires > 2 ? 1 : 0)) + 10;
+                        double lane = 174.0 / loopCount * (i + 0.5);
+                        if (loop.IsFlipped) needRight = Math.Max(needRight, lane + length - PanelWidth);
+                        else needLeft = Math.Max(needLeft, length - lane);
+                    }
+                }
+
+                double free = Math.Max(0, share - gap - PanelWidth - RoomRightOfPanel);
+                double roomLeft = loopsLeft && loopsRight ? free / 2 : loopsRight ? 0 : free;
+                roomLeft = Math.Max(roomLeft, needLeft);
+                double roomRight = Math.Max(share - gap - PanelWidth - roomLeft, needRight);
+
+                column.Left = x + gap;
+                column.PanelLeft = column.Left + roomLeft;
+                column.Right = column.PanelLeft + PanelWidth + roomRight;
+                x = mayGrow ? column.Right : x + share;
+            }
+            return x - drawLeft;
+        }
+
         private void BuildPanel(DiagramLayoutRequest request, PanelCluster panel,
             IReadOnlyList<LevelAnchor> levels, double minElev, double range,
-            double drawLeft, double drawRight, double drawTop, double drawH, double effectiveW,
+            double drawLeft, double drawRight, double drawTop, double drawH, double panelLeft,
             IReadOnlyDictionary<string, CustomSymbolDefinition> symbols,
             IDictionary<string, DiagramRect> panelBounds,
             IDictionary<string, DiagramPoint> loopAnchors)
@@ -465,13 +605,13 @@ namespace Pulse.Core.Graph.Canvas
             LevelAnchor ceiling = levels.FirstOrDefault(level => level.ElevationFeet > panel.ElevationFeet.Value + 0.001);
             double zoneBottom = ElevationToY(floor.ElevationFeet, minElev, range, drawTop, drawH);
             double zoneTop = ceiling == null ? drawTop : ElevationToY(ceiling.ElevationFeet, minElev, range, drawTop, drawH);
-            const double panelW = 200, panelH = 80, rightW = 26;
+            const double panelW = PanelWidth, panelH = 80, rightW = 26;
             if (zoneBottom - zoneTop < panelH + 8) return;
             PanelDiagramSettings cfg;
             if (!request.Settings.PanelSettings.TryGetValue(panel.Name, out cfg)) cfg = new PanelDiagramSettings();
             int labelled = cfg.OutputLabels.Take(cfg.OutCount).Count(label => !string.IsNullOrWhiteSpace(label));
             double belowH = cfg.OutCount == 0 ? 0 : labelled == 0 ? 13 : 21 + (labelled - 1) * 12;
-            double left = drawLeft + (effectiveW - panelW) / 2.0;
+            double left = panelLeft;
             double top = zoneBottom - 10 - belowH - panelH;
             DiagramRect bounds = new DiagramRect(left, top, panelW, panelH);
             panelBounds[panel.Name] = bounds;
@@ -496,7 +636,8 @@ namespace Pulse.Core.Graph.Canvas
                         Line(null, DiagramLayerId.Entities, target, cellLeft + slot, top + 1,
                             cellLeft + slot, top + headerH - 1, dimmer);
                     string raw = i < panel.Loops.Count ? panel.Loops[i].LoopName : (i + 1).ToString(CultureInfo.InvariantCulture);
-                    string label = raw.StartsWith("Loop ", StringComparison.OrdinalIgnoreCase) ? raw : "Loop " + raw;
+                    // A bare number says what it is. A name of its own, such as "Line 1.1", says so already
+                    string label = raw.Length > 3 ? raw : "Loop " + raw;
                     Text("panel:loop-label:" + panel.Name + ":" + i, DiagramLayerId.Entities, target,
                         label, cellLeft + slot / 2, top + headerH - 3, strong, 7, false, -90, headerH - 4, true);
                 }

@@ -27,6 +27,132 @@
                 <Setter Property="VerticalAlignment" Value="Center" />
                 <Setter Property="Foreground" Value="{DynamicResource Text.Tertiary}" />
             </Style>
+
+            <Style
+                x:Key="CheckAction"
+                BasedOn="{StaticResource Button.Secondary}"
+                TargetType="{x:Type Button}">
+                <Setter Property="Height" Value="26" />
+                <Setter Property="Margin" Value="0,0,6,6" />
+                <Setter Property="Padding" Value="10,0" />
+                <Setter Property="FontSize" Value="{StaticResource FontSize.Secondary}" />
+            </Style>
+
+            <!--  One check: what is wrong, what to do about it, the button that leads there, and the devices it is about  -->
+            <DataTemplate x:Key="CheckRow">
+                <DockPanel MinHeight="30">
+                    <materialDesign:PackIcon
+                        Width="15"
+                        Height="15"
+                        Margin="0,7,10,0"
+                        VerticalAlignment="Top"
+                        ui:StatusColor.Of="{Binding Mark}"
+                        DockPanel.Dock="Left" />
+                    <StackPanel>
+                        <DockPanel MinHeight="30">
+                            <Border
+                                Margin="8,0,0,0"
+                                ui:StatusColor.Of="{Binding Mark}"
+                                DockPanel.Dock="Right"
+                                Style="{StaticResource Badge}"
+                                Visibility="{Binding HasCount, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="{Binding Count}" />
+                            </Border>
+                            <TextBlock
+                                x:Name="Title"
+                                VerticalAlignment="Center"
+                                Style="{StaticResource Type.Body}"
+                                Text="{Binding Description}"
+                                TextWrapping="Wrap" />
+                        </DockPanel>
+                        <TextBlock
+                            Margin="0,0,0,8"
+                            Style="{StaticResource Type.Secondary}"
+                            Text="{Binding Advice}"
+                            TextWrapping="Wrap"
+                            Visibility="{Binding Advice, Converter={StaticResource NotEmptyToVis}}" />
+                        <WrapPanel Margin="0,0,0,6" Visibility="{Binding HasActions, Converter={StaticResource BoolToVis}}">
+                            <Button
+                                Command="{Binding FixCommand}"
+                                Content="{Binding FixLabel}"
+                                Style="{StaticResource CheckAction}"
+                                Visibility="{Binding FixLabel, Converter={StaticResource NotEmptyToVis}}" />
+                            <Button
+                                Command="{Binding OpenEntityCommand}"
+                                Content="Show it"
+                                Style="{StaticResource CheckAction}"
+                                ToolTip="Open it in the list of devices"
+                                Visibility="{Binding HasEntity, Converter={StaticResource BoolToVis}}" />
+                            <Button
+                                Command="{Binding SelectCommand}"
+                                Content="Select in Revit"
+                                Style="{StaticResource CheckAction}"
+                                ToolTip="Select them in Revit, so that you can edit them together in its Properties"
+                                Visibility="{Binding HasElements, Converter={StaticResource BoolToVis}}" />
+                            <Button
+                                Command="{Binding HighlightCommand}"
+                                Content="Colour in Revit"
+                                Style="{StaticResource CheckAction}"
+                                ToolTip="Give them a colour in the open Revit view. Clear colours takes it away."
+                                Visibility="{Binding HasElements, Converter={StaticResource BoolToVis}}" />
+                            <ToggleButton
+                                Margin="0,0,0,6"
+                                VerticalAlignment="Center"
+                                Content="{Binding ShowLabel}"
+                                IsChecked="{Binding IsExpanded}"
+                                Style="{StaticResource Toggle.Disclosure}"
+                                Visibility="{Binding HasSubjects, Converter={StaticResource BoolToVis}}" />
+                        </WrapPanel>
+                        <Border
+                            Margin="0,0,0,10"
+                            Padding="0,4"
+                            Style="{StaticResource InsetCard}"
+                            Visibility="{Binding IsExpanded, Converter={StaticResource BoolToVis}}">
+                            <StackPanel>
+                                <ItemsControl Focusable="False" ItemsSource="{Binding Subjects}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button
+                                                AutomationProperties.Name="{Binding Label}"
+                                                Command="{Binding OpenCommand}"
+                                                Style="{StaticResource Button.MenuLine}"
+                                                ToolTip="Show it in the list of devices and in Revit">
+                                                <StackPanel Margin="0,4">
+                                                    <TextBlock
+                                                        FontSize="{StaticResource FontSize.Secondary}"
+                                                        Text="{Binding Label}"
+                                                        TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock
+                                                        Style="{StaticResource Type.Caption}"
+                                                        Text="{Binding Detail}"
+                                                        TextWrapping="Wrap"
+                                                        Visibility="{Binding Detail, Converter={StaticResource NotEmptyToVis}}" />
+                                                </StackPanel>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock
+                                    Margin="12,4,12,6"
+                                    Style="{StaticResource Type.Caption}"
+                                    Text="{Binding MoreSubjects}"
+                                    Visibility="{Binding MoreSubjects, Converter={StaticResource NotEmptyToVis}}" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </DockPanel>
+                <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding Advice}" Value="">
+                        <Setter TargetName="Title" Property="FontWeight" Value="Normal" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Status}" Value="Error">
+                        <Setter TargetName="Title" Property="FontWeight" Value="SemiBold" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Status}" Value="Warning">
+                        <Setter TargetName="Title" Property="FontWeight" Value="SemiBold" />
+                    </DataTrigger>
+                </DataTemplate.Triggers>
+            </DataTemplate>
         </ResourceDictionary>
     </UserControl.Resources>
 
@@ -73,44 +199,151 @@
                     </StackPanel>
                 </DockPanel>
 
-                <WrapPanel Margin="0,0,0,4">
-                        <Button
-                            Margin="0,0,8,8"
-                            Command="{Binding HighlightIssuesCommand}"
-                            Style="{StaticResource Button.Secondary}"
-                            ToolTip="Highlight Issues in Revit">
-                            <StackPanel Orientation="Horizontal">
-                                <materialDesign:PackIcon Kind="Crosshairs" Style="{StaticResource ButtonIconLabel}" />
-                                <TextBlock Text="Highlight issues" />
-                            </StackPanel>
-                        </Button>
-                        <Button
-                            Margin="0,0,8,8"
-                            Command="{Binding Toggle3DRoutingCommand}"
-                            Style="{StaticResource Button.Secondary}"
-                            ToolTip="Toggle 3D Cable Routing">
-                            <StackPanel Orientation="Horizontal">
-                                <materialDesign:PackIcon Kind="VectorPolyline" Style="{StaticResource ButtonIconLabel}" />
-                                <TextBlock Text="3D routing" />
-                            </StackPanel>
-                        </Button>
-                        <Button
-                            Margin="0,0,8,8"
-                            Command="{Binding RunSystemCheckCommand}"
-                            Style="{StaticResource Button.Secondary}"
-                            ToolTip="Run System Check: copies a review prompt with this system’s data for an AI assistant">
-                            <StackPanel Orientation="Horizontal">
-                                <materialDesign:PackIcon Kind="RobotHappy" Style="{StaticResource ButtonIconLabel}" />
-                                <TextBlock Text="System check" />
-                            </StackPanel>
-                        </Button>
+                <WrapPanel x:Name="QuickActions" Margin="0,0,0,4">
+                    <Button
+                        x:Name="HighlightButton"
+                        Margin="0,0,8,8"
+                        Command="{Binding HighlightIssuesCommand}"
+                        IsEnabled="{Binding CanHighlightIssues}"
+                        Style="{StaticResource Button.Secondary}"
+                        ToolTip="Give everything with a warning or an error a colour in the open Revit view. Clear colours takes it away.">
+                        <StackPanel Orientation="Horizontal">
+                            <materialDesign:PackIcon Kind="FormatColorHighlight" Style="{StaticResource ButtonIconLabel}" />
+                            <TextBlock Text="Colour problems in Revit" />
+                        </StackPanel>
+                    </Button>
+                    <Button
+                        x:Name="RoutingButton"
+                        Margin="0,0,8,8"
+                        Command="{Binding Toggle3DRoutingCommand}"
+                        Style="{StaticResource Button.Secondary}"
+                        ToolTip="Draw the cable of this loop or circuit as model lines in Revit, or remove them"
+                        Visibility="{Binding CanShowRouting, Converter={StaticResource BoolToVis}}">
+                        <StackPanel Orientation="Horizontal">
+                            <materialDesign:PackIcon Kind="VectorPolyline" Style="{StaticResource ButtonIconLabel}" />
+                            <TextBlock Text="Cable route in Revit" />
+                        </StackPanel>
+                    </Button>
+                    <Button
+                        x:Name="PromptButton"
+                        Margin="0,0,8,8"
+                        Command="{Binding RunSystemCheckCommand}"
+                        Style="{StaticResource Button.Plain}"
+                        ToolTip="Copies this system’s data as a question that you can paste to an AI assistant for a review">
+                        <StackPanel Orientation="Horizontal">
+                            <materialDesign:PackIcon Kind="ContentCopy" Style="{StaticResource ButtonIconLabel}" />
+                            <TextBlock Text="Copy for an AI review" />
+                        </StackPanel>
+                    </Button>
                 </WrapPanel>
 
                 <controls:CardColumnsPanel x:Name="Cards" MinColumnWidth="340">
 
+                <!--  All panels and loops at a glance; a click opens one  -->
+                <Border
+                    x:Name="OverviewCard"
+                    Style="{StaticResource Card}"
+                    Visibility="{Binding CapacityOverview.Count, Converter={StaticResource CountToVis}}">
+                    <StackPanel>
+                        <TextBlock
+                            Margin="0,0,0,8"
+                            Style="{StaticResource Type.Heading}"
+                            Text="{Binding CapacityOverviewTitle}" />
+                        <ItemsControl Focusable="False" ItemsSource="{Binding CapacityOverview}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button
+                                        Margin="-8,0"
+                                        Padding="8,6"
+                                        AutomationProperties.Name="{Binding Name}"
+                                        Command="{Binding OpenCommand}"
+                                        Style="{StaticResource Button.MenuLine}"
+                                        ToolTip="Show it in the list of devices">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="3*" MinWidth="86" />
+                                                <ColumnDefinition Width="2*" MinWidth="78" />
+                                                <ColumnDefinition Width="12" />
+                                                <ColumnDefinition Width="2*" MinWidth="98" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Margin="0,0,8,0" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="{x:Type TextBlock}">
+                                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsPart}" Value="True">
+                                                                    <Setter Property="FontWeight" Value="Normal" />
+                                                                    <Setter Property="Margin" Value="16,0,0,0" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                                <TextBlock Text="{Binding Usage}">
+                                                    <TextBlock.Style>
+                                                        <Style BasedOn="{StaticResource Type.Caption}" TargetType="{x:Type TextBlock}">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsPart}" Value="True">
+                                                                    <Setter Property="Margin" Value="16,0,0,0" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </StackPanel>
+                                            <TextBlock
+                                                Grid.Column="1"
+                                                Grid.ColumnSpan="3"
+                                                HorizontalAlignment="Right"
+                                                VerticalAlignment="Center"
+                                                Foreground="{DynamicResource Accent.Text}"
+                                                Text="{Binding Ask}"
+                                                Visibility="{Binding HasLimits, Converter={StaticResource InverseBoolToVis}}" />
+                                            <StackPanel
+                                                Grid.Column="1"
+                                                VerticalAlignment="Center"
+                                                Visibility="{Binding HasAddresses, Converter={StaticResource BoolToVis}}">
+                                                <TextBlock
+                                                    Margin="0,0,0,3"
+                                                    Style="{StaticResource Type.Caption}"
+                                                    Text="{Binding Addresses}"
+                                                    ToolTip="Addresses in use" />
+                                                <ProgressBar
+                                                    ui:StatusColor.Of="{Binding AddressStatus}"
+                                                    AutomationProperties.Name="Addresses in use"
+                                                    Maximum="1"
+                                                    Style="{StaticResource Progress.Bar}"
+                                                    Value="{Binding AddressFraction, Mode=OneWay}" />
+                                            </StackPanel>
+                                            <StackPanel
+                                                Grid.Column="3"
+                                                VerticalAlignment="Center"
+                                                Visibility="{Binding HasCurrent, Converter={StaticResource BoolToVis}}">
+                                                <TextBlock
+                                                    Margin="0,0,0,3"
+                                                    Style="{StaticResource Type.Caption}"
+                                                    Text="{Binding Current}"
+                                                    ToolTip="Current in use" />
+                                                <ProgressBar
+                                                    ui:StatusColor.Of="{Binding CurrentStatus}"
+                                                    AutomationProperties.Name="Current in use"
+                                                    Maximum="1"
+                                                    Style="{StaticResource Progress.Bar}"
+                                                    Value="{Binding CurrentFraction, Mode=OneWay}" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+
                 <Border
                     x:Name="CapacityCard"
-                    Style="{StaticResource Card}">
+                    Style="{StaticResource Card}"
+                    Visibility="{Binding ShowCapacityCard, Converter={StaticResource BoolToVis}}">
                     <StackPanel>
                         <ToggleButton
                             AutomationProperties.Name="Capacity"
@@ -128,7 +361,7 @@
                                     </Grid.ColumnDefinitions>
                                     <controls:GaugeControl
                                         Grid.Column="0"
-                                        Label="Controller load"
+                                        Label="Current"
                                         Maximum="{Binding MaMax}"
                                         Unit="mA"
                                         Value="{Binding MaUsed}" />
@@ -163,20 +396,20 @@
                                 </DockPanel>
                             </StackPanel>
 
-                            <!--  Nothing that has a capacity of its own  -->
-                            <TextBlock Margin="0,4" Visibility="{Binding IsCapacityEmpty, Converter={StaticResource BoolToVis}}">
-                                <TextBlock.Style>
-                                    <Style BasedOn="{StaticResource Type.Secondary}" TargetType="{x:Type TextBlock}">
-                                        <Setter Property="Text" Value="Select a panel, loop, or NAC circuit to view metrics" />
-                                        <Setter Property="TextWrapping" Value="Wrap" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding HasSelection}" Value="True">
-                                                <Setter Property="Text" Value="Choose the panel or loop type in the list on the left to see its capacity" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
+                            <!--  Nothing that has a capacity of its own, or no type to compare with  -->
+                            <StackPanel Margin="0,4" Visibility="{Binding IsCapacityEmpty, Converter={StaticResource BoolToVis}}">
+                                <TextBlock
+                                    Style="{StaticResource Type.Secondary}"
+                                    Text="{Binding CapacityHint}"
+                                    TextWrapping="Wrap" />
+                                <Button
+                                    Margin="0,8,0,0"
+                                    HorizontalAlignment="Left"
+                                    Command="{Binding CapacityActionCommand}"
+                                    Content="{Binding CapacityAction}"
+                                    Style="{StaticResource Button.Secondary}"
+                                    Visibility="{Binding CapacityAction, Converter={StaticResource NotEmptyToVis}}" />
+                            </StackPanel>
 
                             <!--  Sub-circuit  -->
                             <StackPanel Visibility="{Binding ShowSubCircuitMetrics, Converter={StaticResource BoolToVis}}">
@@ -201,14 +434,14 @@
                                         Value="{Binding MaUsed}" />
                                     <controls:GaugeControl
                                         Grid.Column="2"
-                                        Label="V-drop"
+                                        Label="Voltage drop"
                                         Maximum="{Binding ScVDropMax}"
                                         Unit="V"
                                         Visibility="{Binding ShowVDropGauge, Converter={StaticResource BoolToVis}}"
                                         Value="{Binding ScVDropVolts}" />
                                     <controls:GaugeControl
                                         Grid.Column="3"
-                                        Label="Remaining V"
+                                        Label="Voltage left"
                                         Maximum="{Binding ScNominalVoltage}"
                                         Unit="V"
                                         Visibility="{Binding ShowRemainingVoltGauge, Converter={StaticResource BoolToVis}}"
@@ -255,7 +488,7 @@
                                     <Border DockPanel.Dock="Right" Style="{StaticResource Badge}">
                                         <TextBlock Text="{Binding ChildDeviceCount}" />
                                     </Border>
-                                    <TextBlock Style="{StaticResource Type.Heading}" Text="Member devices" />
+                                    <TextBlock Style="{StaticResource Type.Heading}" Text="Devices on the circuit" />
                                 </DockPanel>
                                 <Grid Grid.IsSharedSizeScope="True">
                                     <Grid.RowDefinitions>
@@ -321,10 +554,10 @@
                     Visibility="{Binding ShowBatterySection, Converter={StaticResource BoolToVis}}">
                     <StackPanel>
                         <ToggleButton
-                            AutomationProperties.Name="Battery / PSU"
+                            AutomationProperties.Name="Battery and power supply"
                             IsChecked="{Binding IsBatterySectionExpanded}"
                             Style="{StaticResource Toggle.Section}">
-                            <TextBlock Text="Battery / PSU" />
+                            <TextBlock Text="Battery and power supply" />
                         </ToggleButton>
                         <StackPanel Margin="0,6,0,0" Visibility="{Binding IsBatterySectionExpanded, Converter={StaticResource BoolToVis}}">
                             <DockPanel Style="{StaticResource Stat.Row}">
@@ -404,7 +637,7 @@
                                 <Button
                                     Command="{Binding SaveBatteryReportCommand}"
                                     Style="{StaticResource Button.Secondary}"
-                                    ToolTip="Save the complete battery sizing report as UTF-8 text">
+                                    ToolTip="Save the complete battery sizing report as a text file">
                                     <StackPanel Orientation="Horizontal">
                                         <materialDesign:PackIcon Kind="ContentSaveOutline" Style="{StaticResource ButtonIconLabel}" />
                                         <TextBlock Text="Save report…" />
@@ -444,7 +677,7 @@
                                                 Width="76"
                                                 DockPanel.Dock="Right"
                                                 Style="{StaticResource Type.Caption}"
-                                                Text="{Binding MetresPerDevice, StringFormat={}{0:F1} m/dev}"
+                                                Text="{Binding MetresPerDevice, StringFormat={}{0:F1} m each}"
                                                 TextAlignment="Right"
                                                 VerticalAlignment="Center" />
                                             <TextBlock Style="{StaticResource Stat.Value}" Text="{Binding LengthDisplay}" />
@@ -462,59 +695,32 @@
                     Style="{StaticResource Card}">
                     <StackPanel>
                         <ToggleButton
-                            AutomationProperties.Name="Health status"
+                            AutomationProperties.Name="Checks"
                             IsChecked="{Binding IsHealthSectionExpanded}"
                             Style="{StaticResource Toggle.Section}">
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="Health status" />
+                                <TextBlock Text="Checks" />
                                 <Border
                                     Margin="8,0,0,0"
-                                    Style="{StaticResource Badge.Warning}"
+                                    ui:StatusColor.Of="{Binding OverallStatus}"
+                                    Style="{StaticResource Badge}"
                                     Visibility="{Binding TotalHealthIssueCount, Converter={StaticResource CountToVis}}">
                                     <TextBlock Text="{Binding TotalHealthIssueCount}" />
                                 </Border>
                             </StackPanel>
                         </ToggleButton>
                         <StackPanel Margin="0,6,0,0" Visibility="{Binding IsHealthSectionExpanded, Converter={StaticResource BoolToVis}}">
-                            <ItemsControl Focusable="False" ItemsSource="{Binding HealthIssues}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <DockPanel MinHeight="32">
-                                            <materialDesign:PackIcon
-                                        Width="15"
-                                        Height="15"
-                                        Margin="0,0,8,0"
-                                        VerticalAlignment="Center"
-                                        ui:StatusColor.Of="{Binding Mark}"
-                                        DockPanel.Dock="Left" />
-                                            <Button
-                                                AutomationProperties.Name="Highlight in Revit"
-                                                Command="{Binding HighlightCommand}"
-                                                DockPanel.Dock="Right"
-                                                Style="{StaticResource Button.Icon}"
-                                                ToolTip="Highlight in Revit"
-                                                Visibility="{Binding HasCount, Converter={StaticResource BoolToVis}}">
-                                                <materialDesign:PackIcon
-                                                    Width="16"
-                                                    Height="16"
-                                                    Kind="Crosshairs" />
-                                            </Button>
-                                            <Border
-                                                Margin="8,0,4,0"
-                                                ui:StatusColor.Of="{Binding Status}"
-                                                DockPanel.Dock="Right"
-                                                Style="{StaticResource Badge}"
-                                                Visibility="{Binding HasCount, Converter={StaticResource BoolToVis}}">
-                                                <TextBlock Text="{Binding Count}" />
-                                            </Border>
-                                            <TextBlock
-                                                VerticalAlignment="Center"
-                                                Style="{StaticResource Type.Body}"
-                                                Text="{Binding Description}" />
-                                        </DockPanel>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
+                            <TextBlock
+                                Margin="0,4"
+                                Style="{StaticResource Type.Secondary}"
+                                Text="There is nothing to check yet. The checks run by themselves as soon as Pulse finds devices in the model."
+                                TextWrapping="Wrap"
+                                Visibility="{Binding HasNothingToCheck, Converter={StaticResource BoolToVis}}" />
+                            <ItemsControl
+                                Focusable="False"
+                                ItemTemplate="{StaticResource CheckRow}"
+                                ItemsSource="{Binding HealthIssues}"
+                                Visibility="{Binding HasNothingToCheck, Converter={StaticResource InverseBoolToVis}}" />
                         </StackPanel>
                     </StackPanel>
                 </Border>
@@ -525,10 +731,10 @@
                     Visibility="{Binding ShowSubCircuitMetrics, Converter={StaticResource InverseBoolToVis}}">
                     <StackPanel>
                         <ToggleButton
-                            AutomationProperties.Name="Distribution"
+                            AutomationProperties.Name="Device types"
                             IsChecked="{Binding IsDistributionSectionExpanded}"
                             Style="{StaticResource Toggle.Section}">
-                            <TextBlock Text="Distribution" />
+                            <TextBlock Text="Device types" />
                         </ToggleButton>
                         <StackPanel Margin="0,6,0,0" Visibility="{Binding IsDistributionSectionExpanded, Converter={StaticResource BoolToVis}}">
                             <ItemsControl Focusable="False" ItemsSource="{Binding DistributionGroups}">

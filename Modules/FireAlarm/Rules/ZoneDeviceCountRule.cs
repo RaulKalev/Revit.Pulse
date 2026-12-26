@@ -38,9 +38,7 @@ namespace Pulse.Modules.FireAlarm.Rules
                 results.Add(new RuleResult(
                     Name,
                     DefaultSeverity,
-                    $"Zone '{zone.DisplayName}' contains {count} devices — exceeds the configured " +
-                    $"maximum of {limits.MaxDevicesPerZone} per detection zone (EN 54-14). " +
-                    "Split the zone or adjust the limit in the device configuration.",
+                    $"Zone {zone.DisplayName} has {count} devices. The limit is {limits.MaxDevicesPerZone} (EN 54-14).",
                     elementId: null,
                     entityId: zone.EntityId));
             }

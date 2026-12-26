@@ -141,6 +141,15 @@ namespace Pulse.Revit.Services
             _statistics.RequestedValues += count;
         }
 
+        /// <summary>The value as a refresh reads it. Empty when there is none, also for a reference to nothing.</summary>
+        internal static string ReadableValue(Parameter parameter)
+        {
+            if (!parameter.HasValue) return string.Empty;
+            if (parameter.StorageType == StorageType.ElementId && parameter.AsElementId() == ElementId.InvalidElementId)
+                return string.Empty;
+            return GetParameterAsString(parameter) ?? string.Empty;
+        }
+
         private static string GetParameterAsString(Parameter parameter)
         {
             switch (parameter.StorageType)
