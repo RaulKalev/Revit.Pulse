@@ -68,7 +68,7 @@ WPF user interface in the same design language as LightCalcs (dark and light app
 | `MainWindow` | Sidebar with the pages Devices, Capacity and Checks and the set-up windows; the line with the next set-up step; the diagram beside every page |
 | `TopologyView` | Panel → Loop → Device hierarchy; SubCircuit rows with wire assignment, routing toggle, add/delete device controls |
 | `InspectorPanel` | Entity details, properties (including editable V-Drop limit for SubCircuits), warnings, capacity gauges |
-| `DiagramPanel` | Schematic wiring diagram canvas with clickable validation badges, capacity chips, and paper-sized PNG/print export |
+| `DiagramPanel` | The structure diagram with clickable validation badges, capacity chips, and paper-sized PNG/print export. `DiagramVisualHost` paints what the layout engine gives it, `SymbolPicture` shows one symbol |
 | `SystemMetricsPanel` | System Intelligence Dashboard (capacity gauges, battery/PSU, cabling & spatial, health status, device distribution, quick actions); shown under the tree and on the Capacity and Checks pages, each with its own sections |
 | `StatusStrip` | Bottom bar with status text, device/warning/error counts |
 | `MainViewModel` | Root ViewModel — holds service refs, wires callbacks, exposes bindings/commands |
@@ -80,7 +80,7 @@ WPF user interface in the same design language as LightCalcs (dark and light app
 | `StatusColor`, `BooleanConverters` | Attached property that colours icons and gauges by status from the theme; the shared value converters |
 | `SettingsViewModel` | Parameter mapping editor |
 | `DeviceConfigViewModel` | Panels / Loop Modules / Wires / Paper Sizes configurator |
-| `SymbolMappingViewModel` | Device-type to custom symbol mapping + per-type device role assignment (Role column) |
+| `SymbolMappingViewModel` | Device-type to symbol mapping, with the symbol Pulse suggests + per-type device role assignment (Role column) |
 | `SymbolDesignerViewModel` | Custom symbol drawing canvas |
 | `DiagramFeatureService` | Diagram ↔ topology wire-assignment orchestration |
 | `BoqWindow` | Modeless Bill of Quantities window with aggregated grouping, settings panel, and CSV/XLSX export |
@@ -449,6 +449,21 @@ What the window says is decided in `Core/`, so the unit tests check it:
   the status line are the sums of these rows (`HealthIssueItem.ProblemCount`).
 
 A removal is not asked about first. It is done, and `MainViewModel.OfferUndo` puts it back from the status line for 15 seconds.
+
+---
+
+## The diagram
+
+It follows the structure diagrams that are drawn by hand in Revit. Sizes in the code are those of the drawings, in millimetres of the model at 1:100.
+
+- `Core/Graph/Canvas/DiagramLayoutEngine*.cs` decides everything about the drawing without WPF or Revit: `.Plan` (what stands where, rows,
+  loops split between floors, wires that do not cross), `.Loops` (wires, symbols, tags, boxes for other floors), `.Panel` (the box).
+  `DiagramLevelScale` gives the floors their heights.
+- `Core/Settings/BuiltInSymbols.cs`: Pulse's own symbols. The user's symbol wins under the same name; built-in ones are never written to
+  the library file.
+- `Modules/FireAlarm/DeviceKinds.cs`: which symbol a device type gets by itself. **A new word for a kind of device goes there** (with a
+  line in `DiagramSymbolTests`). Only choices of the user are stored in the model.
+- `LoopLook` (in `DiagramScene.cs`): colour, dashes and side of a loop from what most of its devices do.
 
 ---
 

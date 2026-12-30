@@ -219,11 +219,12 @@ namespace Pulse.Core.Modules.Setup
 
         private static SetupStep MissingSymbols(FireAlarmPayload fireAlarm, TopologyAssignmentsStore assignments)
         {
-            List<string> types = fireAlarm.Devices
-                .Select(device => DeviceRoles.NormalizeType(device.DeviceType))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
+            // Pulse has symbols of its own for the types it can tell apart, and a symbol the user took away is their choice
+            var types = fireAlarm.Devices
+                .GroupBy(device => DeviceRoles.NormalizeType(device.DeviceType), StringComparer.OrdinalIgnoreCase)
                 .ToList();
-            int without = types.Count(type => !HasValue(assignments.SymbolMappings, type));
+            int without = types.Count(type => assignments.SymbolMappings?.ContainsKey(type.Key) != true
+                && DeviceKinds.SymbolFor(type.First(), fireAlarm.DeviceTypeRoles) == null);
             if (without == 0) return null;
 
             return new SetupStep

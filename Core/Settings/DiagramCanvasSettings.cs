@@ -41,8 +41,13 @@ namespace Pulse.Core.Settings
     /// </summary>
     public class DiagramCanvasSettings
     {
+        /// <summary>The look the settings were made for: 0 before the diagram took the look of the Revit drawings.</summary>
+        [JsonProperty("look")]
+        public int Look { get; set; }
+
         /// <summary>
-        /// Vertical distance (in canvas pixels) between adjacent wire rows of the same loop.
+        /// Least vertical distance (in canvas pixels) between adjacent wire rows of the same loop. Rows with tall symbols
+        /// or tags stand further apart by themselves.
         /// Default: 13.0 px.
         /// </summary>
         [JsonProperty("wireSpacingPx")]
@@ -50,7 +55,7 @@ namespace Pulse.Core.Settings
 
         /// <summary>
         /// Fixed horizontal distance (in canvas pixels) between consecutive device slots
-        /// on a loop wire.  0 means automatic (devices distributed evenly along the wire span).
+        /// on a loop wire.  0 means automatic, as in the Revit drawings. Less makes the symbols smaller.
         /// Default: 0 (automatic).
         /// </summary>
         [JsonProperty("deviceSpacingPx")]
@@ -59,17 +64,17 @@ namespace Pulse.Core.Settings
         /// <summary>
         /// When true, runs of 4+ consecutive same-type devices on a wire row are collapsed
         /// to first … last with the middle replaced by a ··· marker and a gap in the wire line.
-        /// Default: false.
+        /// Default: true.
         /// </summary>
         [JsonProperty("showRepetitions")]
-        public bool ShowRepetitions { get; set; } = false;
+        public bool ShowRepetitions { get; set; } = true;
 
         /// <summary>
-        /// When true, each device slot displays a small rotated address label above it.
-        /// Default: false.
+        /// When true, each device slot displays a small upright address tag above it.
+        /// Default: true.
         /// </summary>
         [JsonProperty("showAddressLabels")]
-        public bool ShowAddressLabels { get; set; } = false;
+        public bool ShowAddressLabels { get; set; } = true;
 
         /// <summary>When true, validation badges and capacity chips are rendered.</summary>
         [JsonProperty("showWarnings")]
@@ -96,6 +101,32 @@ namespace Pulse.Core.Settings
         /// </summary>
         [JsonProperty("selectedPaperSizeId")]
         public string SelectedPaperSizeId { get; set; } = string.Empty;
+
+        /// <summary>The same settings with another paper.</summary>
+        public DiagramCanvasSettings OnPaper(string paperSizeId)
+        {
+            var copy = (DiagramCanvasSettings)MemberwiseClone();
+            copy.SelectedPaperSizeId = paperSizeId;
+            return copy;
+        }
+
+        private const int CurrentLook = 1;
+
+        /// <summary>
+        /// Settings saved for the earlier look start with the new one once: address tags on, long rows shortened, distances
+        /// as in the drawings. After that every choice is the user's again.
+        /// </summary>
+        public DiagramCanvasSettings InCurrentLook()
+        {
+            if (Look >= CurrentLook) return this;
+            Look = CurrentLook;
+            ShowAddressLabels = true;
+            ShowRepetitions = true;
+            DeviceSpacingPx = 0;
+            WireSpacingPx = 13;
+            LabelOffsetPx = 10;
+            return this;
+        }
     }
 
     /// <summary>
@@ -123,12 +154,12 @@ namespace Pulse.Core.Settings
                 {
                     var json = File.ReadAllText(StorePath);
                     performance.SetCounter("bytes", json.Length);
-                    return JsonConvert.DeserializeObject<DiagramCanvasSettings>(json)
-                           ?? new DiagramCanvasSettings();
+                    return (JsonConvert.DeserializeObject<DiagramCanvasSettings>(json)
+                           ?? new DiagramCanvasSettings()).InCurrentLook();
                 }
             }
             catch { /* fall through */ }
-            return new DiagramCanvasSettings();
+            return new DiagramCanvasSettings().InCurrentLook();
             }
         }
 

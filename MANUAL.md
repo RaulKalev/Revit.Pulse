@@ -431,47 +431,57 @@ When a Device is selected, the **Current Draw (normal)** and **Current Draw (ala
 
 ## 8. Diagram Panel
 
-The Diagram panel renders an auto-generated schematic wiring diagram based on the current topology data and Revit building levels.
+The Diagram panel draws the structure diagram of the system from the model, in the style of the ones drawn by hand in Revit:
+
+- The **panel** is an upright box with a pair of terminals for each loop, its power supply and batteries at the foot, and its outputs.
+- A **loop** leaves the panel, goes out along one row of devices and comes back along the next. Detection loops are red and stand on
+  the left. Loops of sirens are blue, loops of output modules are blue and dashed, and both stand on the right. A cable with a
+  colour of its own (Device Configurator) gives the loop that colour.
+- Each device has its **symbol** and an address tag with the loop and the address, such as `04.023`.
+- Four or more **detectors of a kind** in a row are drawn as the first, five dots and the last. Sirens and modules are all drawn.
+- A loop that goes on to the next floor has rows on both. A few devices on another floor stay in the row, in a **dashed box** with
+  the name of that floor.
 
 ### 8.1 Navigation
 
 | Action | Result |
 |--------|--------|
-| **Ctrl + Scroll** | Zoom in / out |
+| **Scroll** | Zoom in / out |
 | **Middle-drag** | Pan |
 | **Double-click middle mouse**, or the **Fit** button | Show the whole diagram, or the whole paper when a paper size is chosen |
-| **Right-click on canvas** | Context menu (Flip loop, Edit wires, etc.) |
+| **Click a loop, a panel or a level** | Its menu: side, order, rows and cable, names and outputs, or the line |
 
 Panels stand above each other as long as they do not meet. Two panels on the same level, or a panel whose loops would run
 across the box of another one, stand side by side, and the diagram is zoomed out so that all of them are seen.
 
-### 8.2 Flip, Extra Wires & Rank
+### 8.2 Side, Rows & Order of a Loop
 
-**Flip** — by default loops draw on the left side of their panel box. Right-click a loop wire → **Flip** to move it to the right side. The setting persists per loop.
+**Flip** moves a loop to the other side of its panel. Without a choice, detection loops stand on the left, and sirens and control on the right.
 
-**Extra wire lines** — a loop normally shows 2 wire lines. Right-click → **Add Wire Line** to add up to 6 extra lines (8 total), useful to indicate multi-conductor cables. **Remove Wire Line** reduces the count.
+**Add row / Remove row** spreads the devices of a loop over 2 to 8 rows. Without a choice Pulse takes as many as show the whole diagram largest.
 
-**Loop rank** — when multiple loops appear on the same side at the same elevation, their vertical order is determined by rank. Right-click a loop → **Move Up / Move Down** to swap its rank.
+**Move up / Move down** changes the order of loops that stand on the same side of the panel on the same floor.
 
-All diagram settings (flip, extra lines, rank) are saved per document in Revit Extensible Storage and restored automatically the next time the file is opened.
+These choices are saved per document in Revit Extensible Storage and restored automatically the next time the file is opened.
 
 ### 8.3 Level Lines & Elevation Offsets
 
 The diagram draws a horizontal line for each Revit level where devices exist.
 
-**Show / hide / delete level lines** — right-click a level line for options:
+**Show / hide / delete level lines** — click a level line or its name for options:
 - **Hide line** — hides the level line but retains its position data (can be restored).
 - **Hide text** — hides the level name label only.
 - **Delete** — removes the level line; can be restored from the non-visible list.
 - **Restore** — restores a previously hidden or deleted line.
 
-**Drag to move** — right-click a level line → **Move**, then drag it up or down to adjust its elevation offset. The position is saved to Extensible Storage and persists across sessions.
+**Drag to move** — click a level line → **Move**, then drag it up or down to adjust its elevation offset. The position is saved to Extensible Storage and persists across sessions.
 
 ### 8.4 PNG and Print/PDF Export
 
 Choose the active paper size and **150 dpi** or **300 dpi** in the diagram's tool bar.
 
-- **PNG** saves exactly the selected paper boundary, including the currently visible level lines, labels, symbols, and other canvas content.
+- **PNG** saves the whole paper: black, red and blue on white, whatever appearance Pulse has on screen. Everything has the size of the Revit
+  drawings (a device every 5 mm) as long as it fits on the paper, and is made smaller only when it does not.
 - **Print** opens the Windows print dialog and scales the selected paper boundary to the printer's printable area. Select **Microsoft Print to PDF** to create a PDF.
 
 Interactive zoom and pan do not change the exported paper framing.
@@ -795,14 +805,19 @@ The toggle state (visible/hidden) is stored in Revit Extensible Storage. Re-open
 
 ## 14. Custom Symbol Mapping
 
-The **Symbols** window (in the sidebar, under *Set up*) lets you assign a custom vector symbol to each device type, so the schematic diagram renders recognisable icons instead of generic squares.
+The **Symbols** window (in the sidebar, under *Set up*) says which symbol each device type has in the diagram.
+
+Pulse has 13 symbols of its own, taken from those drawings: smoke detector (also with sounder), heat detector (also differential),
+manual call point, siren (also with beacon), output module, input module (also with power supply), conventional line module (also with
+heat cable) and power supply. It chooses one for each type from the type's **role** and, without one, from the words in the names of the
+type and its family, in Estonian or English. A type it cannot tell apart is drawn as a circle until you choose a symbol.
 
 ### How to map symbols
 
 1. Open **Symbols** from the sidebar.
 2. The grid shows one row per unique device-type string found in the model (and how many devices use it).
 3. Use the **search box** to filter device types.
-4. In the symbol dropdown for each row, select a symbol from your custom library. You can also type a name freely.
+4. Each row shows a picture of its symbol. To change it, choose another in the list: Pulse's own symbols and those you have drawn.
 5. Click **Save**. Mappings are persisted to Revit Extensible Storage and applied instantly in the diagram.
 
 ### Device roles
@@ -830,8 +845,9 @@ property on each device in the Inspector after the next Refresh.
 ### Managing the library
 
 - Click **New symbol** to open the Symbol Designer and draw a new symbol.
-- Click the **pencil (✏)** icon on an existing symbol row to re-open the Designer for editing.
-- Click **Clear all** to remove all current mappings.
+- Click the **pencil (✏)** icon on a row to change its symbol in the Designer. A changed symbol of Pulse is saved as your own and takes
+  its place under the same name.
+- Click **Clear all** to take the symbols away. Types you have cleared stay without one.
 
 ---
 

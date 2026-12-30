@@ -50,8 +50,9 @@ namespace Pulse.Core.Tests
             Assert.Equal(new[] { "Panel A::Loop 2", "Panel A::Loop 1" },
                 snapshot.LoopSideGroups["Panel A::Loop 1"]);
 
-            AssertLoopDirection(snapshot, "Panel A::Loop 1", right: true);
-            AssertLoopDirection(snapshot, "Panel A::Loop 3", right: false);
+            DiagramRect box = BoxOf(snapshot, "Panel A");
+            Assert.All(PointsOf(snapshot, "Panel A::Loop 1"), point => Assert.True(point.X >= box.Right));
+            Assert.All(PointsOf(snapshot, "Panel A::Loop 3"), point => Assert.True(point.X <= box.X));
         }
 
         [Fact]
@@ -162,7 +163,7 @@ namespace Pulse.Core.Tests
 
             DiagramRect a = BoxOf(snapshot, "A"), b = BoxOf(snapshot, "B");
             Assert.True(a.Right < b.X);
-            Assert.True(WiresOf(snapshot, "B").Min(line => Math.Min(line.Start.X, line.End.X)) > a.Right);
+            Assert.True(PointsOf(snapshot, "B::Loop 1").Min(point => point.X) > a.Right);
         }
 
         [Fact]
@@ -172,49 +173,210 @@ namespace Pulse.Core.Tests
                 Panel("Low", 0, LoopOn("Low", 10, false)),
                 Panel("High", 10, LoopOn("High", 10, true)));
 
-            DiagramRect box = BoxOf(snapshot, "High");
-            Assert.DoesNotContain(WiresOf(snapshot, "Low"), line =>
-                Math.Max(line.Start.X, line.End.X) > box.X && Math.Min(line.Start.X, line.End.X) < box.Right
-                && Math.Max(line.Start.Y, line.End.Y) > box.Y && Math.Min(line.Start.Y, line.End.Y) < box.Bottom);
+            Assert.DoesNotContain(WiresOf(snapshot, "Low::Loop 1"), wire => Crosses(wire, BoxOf(snapshot, "High")));
         }
 
         [Fact]
         public void PanelsThatDoNotMeet_StayAboveEachOther()
         {
-            PanelCluster low = Panel("Low", 0, LoopOn("Low", 0, false)), high = Panel("High", 10, LoopOn("High", 10, false));
-            DiagramLayoutSnapshot snapshot = Build(500, low, high);
+            DiagramLayoutSnapshot snapshot = Build(500,
+                Panel("Low", 0, LoopOn("Low", 0, false)), Panel("High", 10, LoopOn("High", 10, false)));
 
-            Assert.Equal(BoxOf(snapshot, "Low").X, BoxOf(snapshot, "High").X, 6);
-            Assert.Equal(500, snapshot.Width, 6);
-            Assert.Equal(0, DiagramLayoutEngine.WidthNeeded(Scene(low, high)));
+            DiagramRect low = BoxOf(snapshot, "Low"), high = BoxOf(snapshot, "High");
+            Assert.Equal(low.X, high.X, 6);
+            Assert.True(high.Bottom < low.Y);
         }
 
         [Fact]
-        public void ANarrowPane_GetsAWiderDrawingAndNothingLeavesIt()
+        public void ANarrowPane_GetsASmallerPictureAndNothingLeavesIt()
         {
-            PanelCluster[] panels = new[] { "A", "B", "C" }
-                .Select(name => Panel(name, 0, LoopOn(name, 0, false), LoopOn(name + "R", 0, true))).ToArray();
-            DiagramLayoutSnapshot snapshot = Build(500, panels);
+            DiagramLayoutSnapshot snapshot = Build(500, new[] { "A", "B", "C" }
+                .Select(name => Panel(name, 0, LoopOn(name, 0, false), LoopOn(name, 0, true, number: 2))).ToArray());
 
-            Assert.Equal(DiagramLayoutEngine.WidthNeeded(Scene(panels)), snapshot.Width, 6);
-            foreach (DiagramLinePrimitive line in snapshot.GetLayer(DiagramLayerId.Wires).OfType<DiagramLinePrimitive>())
-            {
-                Assert.InRange(line.Start.X, 0, snapshot.Width);
-                Assert.InRange(line.End.X, 0, snapshot.Width);
-            }
+            Assert.True(snapshot.WholeZoom < 1);
+            Assert.True(snapshot.Width * snapshot.WholeZoom <= 501);
+            foreach (string loop in new[] { "A::Loop 1", "B::Loop 2", "C::Loop 2" })
+                Assert.All(PointsOf(snapshot, loop), point =>
+                {
+                    Assert.InRange(point.X, 0, snapshot.Width);
+                    Assert.InRange(point.Y, 0, snapshot.Height);
+                });
         }
 
         [Fact]
-        public void AWideDeviceSpacing_WidensOnlyWhatNeedsIt()
+        public void AWideDeviceSpacing_WidensTheDrawing()
         {
-            var settings = new DiagramCanvasSettings { DeviceSpacingPx = 60 };
+            var settings = new DiagramCanvasSettings { DeviceSpacingPx = 60, ShowRepetitions = false };
             DiagramLayoutSnapshot snapshot = Build(500, settings,
                 Panel("A", 0, LoopOn("A", 0, false, devices: 20)),
                 Panel("B", 0, LoopOn("B", 0, false)));
 
-            Assert.True(BoxOf(snapshot, "A").X > 500);
-            Assert.All(WiresOf(snapshot, "A"), line => Assert.True(Math.Min(line.Start.X, line.End.X) >= 0));
+            double[] places = PointsOf(snapshot, "A::Loop 1").Select(point => point.X).ToArray();
+            Assert.True(places.Max() - places.Min() >= 9 * 60);
+            Assert.True(places.Min() >= 0);
             Assert.True(BoxOf(snapshot, "B").Right <= snapshot.Width);
+        }
+
+        // ── The look of the Revit drawings ──────────────────────────────────
+
+        [Fact]
+        public void ALongRunOfOneKind_IsItsFirstDotsAndItsLast()
+        {
+            DiagramLayoutSnapshot snapshot = Build(900, Panel("A", 0, LoopOn("A", 0, false, devices: 9)));
+
+            Assert.Equal(new[] { "device:A::Loop 1:0", "device:A::Loop 1:8" }, DevicesOf(snapshot, "A::Loop 1"));
+            Assert.Equal(5, snapshot.GetLayer(DiagramLayerId.Entities).Count(item => item.Id.StartsWith("device:dots:")));
+            Assert.Equal(new[] { "01.001", "01.009" }, snapshot.GetLayer(DiagramLayerId.Entities)
+                .OfType<DiagramTextPrimitive>().Where(text => text.Id.StartsWith("device:address:")).Select(text => text.Text));
+
+            // The wire has a gap where the dots are
+            Assert.Equal(2, snapshot.GetLayer(DiagramLayerId.Wires).Count(item => item.Id.StartsWith("loop:wire:")));
+        }
+
+        [Fact]
+        public void SirensAndModules_AreAllDrawn()
+        {
+            DiagramLayoutSnapshot snapshot = Build(900, Panel("A", 0,
+                Loop("A", 1, true, Devices(9, _ => 0, canShorten: false))));
+
+            Assert.Equal(9, DevicesOf(snapshot, "A::Loop 1").Count);
+        }
+
+        [Fact]
+        public void ALoopThatGoesOnUpstairs_HasARowOnBothFloors()
+        {
+            DiagramLayoutSnapshot snapshot = Build(900, Panel("A", 0,
+                Loop("A", 1, false, Devices(20, i => i < 12 ? 0 : 10))));
+
+            double line = snapshot.LevelY("L2").Value;
+            Assert.All(Enumerable.Range(0, 12), i => Assert.True(YOfDevice(snapshot, "A::Loop 1", i) > line));
+            Assert.All(Enumerable.Range(12, 8), i => Assert.True(YOfDevice(snapshot, "A::Loop 1", i) < line));
+            Assert.Empty(FloorNames(snapshot));
+        }
+
+        [Fact]
+        public void AFewDevicesOnAnotherFloor_StayInTheRowInABoxWithItsName()
+        {
+            DiagramLayoutSnapshot snapshot = Build(900, Panel("A", 0,
+                Loop("A", 1, false, Devices(20, i => i >= 4 && i < 7 ? 10 : 0))));
+
+            double line = snapshot.LevelY("L2").Value;
+            Assert.All(Enumerable.Range(0, 20), i => Assert.True(YOfDevice(snapshot, "A::Loop 1", i) > line));
+            Assert.Equal(new[] { "L2" }, FloorNames(snapshot));
+        }
+
+        [Fact]
+        public void DevicesOnAnotherFloorHereAndThere_DoNotSplitTheLoop()
+        {
+            // The last few hold one of the other floor, and so do some in the middle
+            DiagramLayoutSnapshot snapshot = Build(900, Panel("A", 0,
+                Loop("A", 1, false, Devices(90, i => i % 9 == 0 || i > 86 ? 10 : 0))));
+
+            double line = snapshot.LevelY("L2").Value;
+            Assert.All(Enumerable.Range(0, 90), i => Assert.True(YOfDevice(snapshot, "A::Loop 1", i) > line));
+        }
+
+        [Theory]
+        [InlineData(1, 0, false)]
+        [InlineData(4, 4, false)]
+        [InlineData(8, 0, true)]
+        [InlineData(3, 5, true)]
+        [InlineData(0, 6, true)]
+        public void NoWireCrossesAnotherLoopOrTheBox(int left, int right, bool upstairs)
+        {
+            var random = new Random(left * 10 + right);
+            LoopCluster[] loops = Enumerable.Range(1, left + right).Select(number =>
+            {
+                int count = 6 + random.Next(60), split = upstairs && number % 3 == 0 ? count / 2 : count;
+                return Loop("A", number, number > left, Devices(count, i => i < split ? 0 : 10, canShorten: number % 2 == 0));
+            }).ToArray();
+            DiagramLayoutSnapshot snapshot = Build(900, Panel("A", 0, loops));
+
+            // The wires end on the edge of the box
+            DiagramRect edge = BoxOf(snapshot, "A"), box = new DiagramRect(edge.X + 1, edge.Y + 1, edge.Width - 2, edge.Height - 2);
+            var wires = loops.ToDictionary(loop => loop.Key, loop => WiresOf(snapshot, loop.Key));
+            foreach (string one in wires.Keys)
+            {
+                Assert.DoesNotContain(wires[one], wire => Crosses(wire, box));
+                foreach (string other in wires.Keys.Where(key => string.CompareOrdinal(key, one) > 0))
+                    Assert.DoesNotContain(wires[one], wire => wires[other].Any(next => Crosses(wire, next)));
+            }
+        }
+
+        [Fact]
+        public void TheRowsAUserChose_AreDrawn()
+        {
+            LoopCluster loop = Loop("A", 1, false, Devices(24, _ => 0), rows: 4);
+            DiagramLayoutSnapshot snapshot = Build(900, Panel("A", 0, loop));
+
+            Assert.Equal(4, snapshot.LoopRows["A::Loop 1"]);
+            Assert.Equal(4, Enumerable.Range(0, 24).Select(i => Math.Round(YOfDevice(snapshot, "A::Loop 1", i), 3)).Distinct().Count());
+        }
+
+        [Fact]
+        public void AMovedLevel_StandsWhereItWasPut()
+        {
+            PanelCluster panel = Panel("A", 0, LoopOn("A", 0, false));
+            DiagramLayoutSnapshot before = Build(900, panel);
+            double wanted = before.LevelY("L2").Value - 40;
+            DiagramLevelMove move = before.MoveLevel("L2", wanted);
+
+            var levels = Levels().Select(level => level.Name != "L2" ? level
+                : new LevelAnchor("L2", move.Elevation, true, true, true, "L2", "L1")).ToList();
+            DiagramLayoutSnapshot after = new DiagramLayoutEngine().Build(new DiagramLayoutRequest(
+                new DiagramScene(levels, new[] { panel }, new List<DiagramOverlay>()), new DiagramCanvasSettings(),
+                new List<PaperSizeConfig>(), new List<CustomSymbolDefinition>(), 900, 700));
+
+            Assert.True(move.Elevation > 10);
+            Assert.Equal(wanted, move.Y, 1);
+            Assert.Equal(wanted, after.LevelY("L2").Value, 1);
+        }
+
+        [Theory]
+        [InlineData(700, 5)]
+        [InlineData(1600, 5)]
+        [InlineData(1600, 12)]
+        [InlineData(700, 0)]
+        public void TheMarksOfAPanel_HideNoNameOnIt(double width, int outputs)
+        {
+            LoopCluster[] loops = Enumerable.Range(1, 7)
+                .Select(number => LoopOn("A", 0, number > 3, 30, number)).ToArray();
+            var panel = new PanelCluster("A", 0, 10, loops);
+            var overlays = new List<DiagramOverlay>
+            {
+                new DiagramOverlay(OverlayKind.CapacityGauge, "A", "Addresses", 1, Severity.Error, fraction: 0.95),
+                new DiagramOverlay(OverlayKind.Warning, "A", "Check the panel", 500, Severity.Error),
+            };
+            var settings = new DiagramCanvasSettings { ShowWarnings = true };
+            settings.PanelSettings["A"] = new PanelDiagramSettings { OutCount = outputs };
+            DiagramLayoutSnapshot snapshot = new DiagramLayoutEngine().Build(new DiagramLayoutRequest(
+                new DiagramScene(Levels(), new[] { panel }, overlays), settings,
+                new List<PaperSizeConfig>(), new List<CustomSymbolDefinition>(), width, 700));
+
+            List<DiagramTextPrimitive> names = snapshot.GetLayer(DiagramLayerId.Entities).OfType<DiagramTextPrimitive>()
+                .Where(text => text.Id.StartsWith("panel:")).ToList();
+            Assert.Contains(names, text => text.Id.StartsWith("panel:loop-free:"));
+            List<DiagramRect> marks = snapshot.GetLayer(DiagramLayerId.Overlays).OfType<DiagramWarningBadgePrimitive>()
+                .Select(badge => badge.Bounds).ToList();
+            Assert.Equal(2, marks.Count);
+            foreach (DiagramRect mark in marks)
+                Assert.All(names, name => Assert.False(Crosses(mark, Around(name)), name.Id));
+        }
+
+        [Fact]
+        public void ASymbolByItself_FillsItsPicture()
+        {
+            foreach (CustomSymbolDefinition symbol in BuiltInSymbols.All)
+            {
+                DiagramLayoutSnapshot picture = new DiagramLayoutEngine().Picture(symbol, 32, 32);
+                Assert.Equal(symbol.Elements.Count, picture.PrimitiveCount);
+                Assert.All(picture.GetLayer(DiagramLayerId.Entities).OfType<DiagramPolylinePrimitive>()
+                    .SelectMany(line => line.Points), point =>
+                {
+                    Assert.InRange(point.X, -0.01, 32.01);
+                    Assert.InRange(point.Y, -0.01, 32.01);
+                });
+            }
         }
 
         private static DiagramLayoutSnapshot Build(double width, params PanelCluster[] panels)
@@ -224,27 +386,83 @@ namespace Pulse.Core.Tests
             => new DiagramLayoutEngine().Build(new DiagramLayoutRequest(Scene(panels), settings,
                 new List<PaperSizeConfig>(), new List<CustomSymbolDefinition>(), width, 700));
 
-        private static DiagramScene Scene(params PanelCluster[] panels) => new DiagramScene(new List<LevelAnchor>
+        private static DiagramScene Scene(params PanelCluster[] panels)
+            => new DiagramScene(Levels(), panels, new List<DiagramOverlay>());
+
+        private static List<LevelAnchor> Levels() => new List<LevelAnchor>
         {
             new LevelAnchor("L1", 0, true, true, false, "L1", null),
             new LevelAnchor("L2", 10, true, true, true, "L2", "L1"),
             new LevelAnchor("Roof", 20, true, true, true, "Roof", "L2"),
-        }, panels, new List<DiagramOverlay>());
+        };
 
         private static PanelCluster Panel(string name, double elevation, params LoopCluster[] loops)
             => new PanelCluster(name, elevation, loops.Length, loops);
 
-        private static LoopCluster LoopOn(string panel, double elevation, bool flipped, int devices = 6)
-            => new LoopCluster("Loop 1", panel + "::Loop 1", flipped, 2, 0, null,
+        /// <summary>A loop with devices of one kind that do not say where they are.</summary>
+        private static LoopCluster LoopOn(string panel, double elevation, bool flipped, int devices = 6, int number = 1)
+            => new LoopCluster("Loop " + number, panel + "::Loop " + number, flipped, 2, 0, null,
                 new[] { new DeviceRow(elevation, devices, new[] { ("Detector", devices) }) },
                 Enumerable.Range(1, devices).Select(i => new DeviceSlot(i.ToString(), "Detector", null)).ToArray());
+
+        private static LoopCluster Loop(string panel, int number, bool flipped, DeviceSlot[] devices, int rows = 0)
+            => new LoopCluster("Loop " + number, panel + "::Loop " + number, flipped, Math.Max(2, rows), number, null,
+                devices.GroupBy(device => device.ElevationFeet.Value)
+                    .Select(group => new DeviceRow(group.Key, group.Count(), new[] { ("Detector", group.Count()) })).ToArray(),
+                devices, hasOwnWireCount: rows > 0);
+
+        /// <summary>Devices that take turns between two kinds, so that none of them hides behind dots.</summary>
+        private static DeviceSlot[] Devices(int count, Func<int, double> elevation, bool canShorten = true)
+            => Enumerable.Range(0, count).Select(i => new DeviceSlot((i + 1).ToString(), i % 2 == 0 ? "Smoke" : "Heat", null,
+                elevation(i), canShorten)).ToArray();
 
         private static DiagramRect BoxOf(DiagramLayoutSnapshot snapshot, string panel)
             => snapshot.HitRegions.Single(item => item.ActionKey == "panel::" + panel).Bounds;
 
-        private static List<DiagramLinePrimitive> WiresOf(DiagramLayoutSnapshot snapshot, string panel)
-            => snapshot.GetLayer(DiagramLayerId.Wires).OfType<DiagramLinePrimitive>()
-                .Where(line => line.TargetKey == panel + "::Loop 1").ToList();
+        /// <summary>About the place a text on the panel takes.</summary>
+        private static DiagramRect Around(DiagramTextPrimitive text)
+        {
+            double length = text.Text.Length * text.FontSize * .5;
+            if (text.FitWidth > 0) length = Math.Min(length, text.FitWidth);
+            double from = text.Align == DiagramTextAlign.Start ? 0 : text.Align == DiagramTextAlign.End ? -length : -length / 2;
+            double half = text.FontSize / 2;
+            return text.Rotation == 0
+                ? new DiagramRect(text.Position.X + from, text.Position.Y - half, length, 2 * half)
+                : new DiagramRect(text.Position.X - half, text.Position.Y - from - length, 2 * half, length);
+        }
+
+        private static List<string> DevicesOf(DiagramLayoutSnapshot snapshot, string loop)
+            => snapshot.GetLayer(DiagramLayerId.Entities).OfType<DiagramEllipsePrimitive>()
+                .Where(item => item.Id.StartsWith("device:" + loop)).Select(item => item.Id).ToList();
+
+        private static double YOfDevice(DiagramLayoutSnapshot snapshot, string loop, int device)
+        {
+            DiagramRect bounds = snapshot.GetLayer(DiagramLayerId.Entities).OfType<DiagramEllipsePrimitive>()
+                .Single(item => item.Id == "device:" + loop + ":" + device).Bounds;
+            return bounds.Y + bounds.Height / 2;
+        }
+
+        private static string[] FloorNames(DiagramLayoutSnapshot snapshot)
+            => snapshot.GetLayer(DiagramLayerId.Entities).OfType<DiagramTextPrimitive>()
+                .Where(text => text.Id.StartsWith("floor:name:")).Select(text => text.Text).ToArray();
+
+        private static List<DiagramPoint> PointsOf(DiagramLayoutSnapshot snapshot, string loop)
+            => snapshot.GetLayer(DiagramLayerId.Wires).OfType<DiagramPolylinePrimitive>()
+                .Where(wire => wire.TargetKey == loop).SelectMany(wire => wire.Points).ToList();
+
+        /// <summary>The straight parts of a loop's wire, each as the rectangle it fills.</summary>
+        private static List<DiagramRect> WiresOf(DiagramLayoutSnapshot snapshot, string loop)
+            => snapshot.GetLayer(DiagramLayerId.Wires).OfType<DiagramPolylinePrimitive>()
+                .Where(wire => wire.TargetKey == loop)
+                .SelectMany(wire => wire.Points.Skip(1).Zip(wire.Points, (to, from) => new DiagramRect(
+                    Math.Min(from.X, to.X), Math.Min(from.Y, to.Y), Math.Abs(from.X - to.X), Math.Abs(from.Y - to.Y))))
+                .ToList();
+
+        private static bool Crosses(DiagramRect one, DiagramRect other)
+            => one.X < other.Right - 0.01 && other.X < one.Right - 0.01
+                && one.Y < other.Bottom + 0.01 && other.Y < one.Bottom + 0.01
+                || one.X < other.Right + 0.01 && other.X < one.Right + 0.01
+                && one.Y < other.Bottom - 0.01 && other.Y < one.Bottom - 0.01;
 
         private static DiagramLayoutRequest CreateRequest()
         {
@@ -295,26 +513,6 @@ namespace Pulse.Core.Tests
             };
             return new DiagramLayoutRequest(scene, settings,
                 new[] { paper }, Array.Empty<CustomSymbolDefinition>(), 1200, 800);
-        }
-
-        private static void AssertLoopDirection(
-            DiagramLayoutSnapshot snapshot, string loopKey, bool right)
-        {
-            List<DiagramLinePrimitive> lines = snapshot.GetLayer(DiagramLayerId.Wires)
-                .OfType<DiagramLinePrimitive>()
-                .Where(item => item.TargetKey == loopKey)
-                .ToList();
-            DiagramLinePrimitive spine = lines
-                .Where(item => Math.Abs(item.Start.X - item.End.X) < .001)
-                .OrderByDescending(item => Math.Abs(item.Start.Y - item.End.Y))
-                .First();
-            List<DiagramLinePrimitive> horizontal = lines
-                .Where(item => Math.Abs(item.Start.Y - item.End.Y) < .001)
-                .ToList();
-            if (right)
-                Assert.Contains(horizontal, item => item.End.X > spine.Start.X + 1);
-            else
-                Assert.Contains(horizontal, item => item.Start.X < spine.Start.X - 1);
         }
 
         private static void RunSta(Action action)
