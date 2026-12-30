@@ -41,6 +41,12 @@ namespace Pulse.UI.Controls
         private const double ZoomMax  = 6.0;
         private const double ZoomStep = 0.12;   // fractional step per wheel tick
         private double _zoom = 1.0;
+
+        /// <summary>The zoom at which the whole drawing is seen. Less than 1 when panels stand side by side.</summary>
+        private double _wholeZoom = 1.0;
+
+        /// <summary>True once the user has zoomed or moved the drawing: from then on it stays where they put it.</summary>
+        private bool _isViewMoved;
         private readonly ScaleTransform     _zoomST = new ScaleTransform(1, 1);
         private readonly TranslateTransform _zoomTT = new TranslateTransform(0, 0);
 
@@ -434,7 +440,23 @@ namespace Pulse.UI.Controls
         // ── SizeChanged ───────────────────────────────────────────────────
         // Intentionally NOT redrawing on resize — layout is fixed once drawn
         // so elements don't scale/reposition as the panel is resized.
-        private void DiagramContent_SizeChanged(object sender, SizeChangedEventArgs e) { }
+        private void DiagramContent_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateScrollBars();
+
+        /// <summary>
+        /// No scrollbars while the drawing fits. Left to themselves they stay after the drawing got smaller, because each of
+        /// them takes the room that the other one needs to go.
+        /// </summary>
+        private void UpdateScrollBars()
+        {
+            bool fits = !(DiagramCanvas.Width * _wholeZoom > DiagramContent.ActualWidth + 0.5)
+                     && !(DiagramCanvas.Height * _wholeZoom > DiagramContent.ActualHeight + 0.5);
+            ScrollBarVisibility bars = fits ? ScrollBarVisibility.Hidden : ScrollBarVisibility.Auto;
+            DiagramScrollViewer.HorizontalScrollBarVisibility = bars;
+            DiagramScrollViewer.VerticalScrollBarVisibility = bars;
+        }
+
+        /// <summary>Draws the diagram for the room it has now, when something beside it appeared or went away.</summary>
+        internal void DrawForNewSize() => ScheduleFullRender();
 
         // ── Zoom handlers ─────────────────────────────────────────────────
 
@@ -450,6 +472,7 @@ namespace Pulse.UI.Controls
             double oldZoom = _zoom;
             double delta   = e.Delta > 0 ? ZoomStep : -ZoomStep;
             _zoom = Math.Max(ZoomMin, Math.Min(ZoomMax, _zoom + _zoom * delta));
+            _isViewMoved = true;
 
             // Zoom towards the cursor:
             // new_translate = mouse - (mouse - old_translate) * (new_zoom / old_zoom)
@@ -491,7 +514,7 @@ namespace Pulse.UI.Controls
 
         private void FitButton_Click(object sender, RoutedEventArgs e) => FitInView();
 
-        /// <summary>Fits the paper in the view, or goes back to 1:1 when no paper is chosen.</summary>
+        /// <summary>Fits the paper in the view, or the whole drawing when no paper is chosen.</summary>
         private void FitInView()
         {
             if (_hasPaper && _paperW > 0 && _paperH > 0)
@@ -501,6 +524,7 @@ namespace Pulse.UI.Controls
                 const double fitPad = 0.90;
                 double scale = Math.Min(vw / _paperW, vh / _paperH) * fitPad;
                 scale = Math.Max(ZoomMin, Math.Min(ZoomMax, scale));
+                _isViewMoved   = true;
                 _zoom          = scale;
                 _zoomST.ScaleX = scale;
                 _zoomST.ScaleY = scale;
@@ -509,12 +533,31 @@ namespace Pulse.UI.Controls
             }
             else
             {
-                _zoom          = 1.0;
-                _zoomST.ScaleX = 1.0;
-                _zoomST.ScaleY = 1.0;
-                _zoomTT.X      = 0.0;
-                _zoomTT.Y      = 0.0;
+                ShowWhole();
+                // The pane may have another size than when the drawing was made
+                ScheduleFullRender();
             }
+        }
+
+        /// <summary>The drawing as it was made for the pane, neither moved nor zoomed.</summary>
+        private void ShowWhole()
+        {
+            _isViewMoved   = false;
+            _zoom          = _wholeZoom;
+            _zoomST.ScaleX = _wholeZoom;
+            _zoomST.ScaleY = _wholeZoom;
+            _zoomTT.X      = 0.0;
+            _zoomTT.Y      = 0.0;
+        }
+
+        /// <summary>Smaller than this the names cannot be read any more: then the drawing is scrolled.</summary>
+        private const double SmallestWholeZoom = 0.6;
+
+        private bool HasPaperSize()
+        {
+            string id = _canvasSettings?.SelectedPaperSizeId;
+            return !string.IsNullOrEmpty(id)
+                && _deviceStore?.PaperSizes?.Any(paper => paper.Id == id && paper.WidthMm > 0 && paper.HeightMm > 0) == true;
         }
 
         // ── Drawing ───────────────────────────────────────────────────────
@@ -575,13 +618,19 @@ namespace Pulse.UI.Controls
 
                 using (PerformanceScope layoutScope = PerformanceTrace.Start("Diagram.Layout"))
                 {
+                    // Panels side by side need more width than the pane has. The drawing is made for the zoom at which it
+                    // is seen whole, so that it still fills the height
+                    double needed = DiagramLayoutEngine.WidthNeeded(_currentVm.Scene);
+                    _wholeZoom = needed > DiagramContent.ActualWidth && !HasPaperSize()
+                        ? Math.Max(SmallestWholeZoom, DiagramContent.ActualWidth / needed)
+                        : 1.0;
                     var request = new DiagramLayoutRequest(
                         _currentVm.Scene,
                         _canvasSettings,
                         _deviceStore?.PaperSizes,
                         _symbolLibrary,
-                        DiagramContent.ActualWidth,
-                        DiagramContent.ActualHeight);
+                        DiagramContent.ActualWidth / _wholeZoom,
+                        DiagramContent.ActualHeight / _wholeZoom);
                     _layoutSnapshot = _layoutEngine.Build(request);
                     layoutScope.SetCounter("primitives", _layoutSnapshot.PrimitiveCount);
                     layoutScope.SetCounter("hitRegions", _layoutSnapshot.HitRegions.Count);
@@ -594,6 +643,7 @@ namespace Pulse.UI.Controls
                 Panel.SetZIndex(_visualHost, 0);
                 DiagramCanvas.Width = _layoutSnapshot.Width;
                 DiagramCanvas.Height = _layoutSnapshot.Height;
+                UpdateScrollBars();
                 _visualHost.SetSnapshot(_layoutSnapshot,
                     dirtyLayers & ~DiagramDirtyLayers.Selection);
                 UpdateSelectionLayer();
@@ -611,6 +661,7 @@ namespace Pulse.UI.Controls
                     _paperW = paper.Width;
                     _paperH = paper.Height;
                 }
+                if (!_isViewMoved && _zoom != _wholeZoom) ShowWhole();
                 _drawMinElev = _layoutSnapshot.MinimumElevation;
                 _drawRange = _layoutSnapshot.ElevationRange;
                 _drawDrawH = _layoutSnapshot.DrawHeight;
@@ -2364,6 +2415,7 @@ namespace Pulse.UI.Controls
             if (_isPanning)
             {
                 Point cur = e.GetPosition(DiagramContent);
+                _isViewMoved = true;
                 _zoomTT.X = _panStartX + (cur.X - _panStart.X);
                 _zoomTT.Y = _panStartY + (cur.Y - _panStart.Y);
                 e.Handled = true;

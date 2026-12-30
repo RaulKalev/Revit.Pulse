@@ -1,6 +1,7 @@
 using System;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using Autodesk.Revit.UI;
 using MaterialDesignThemes.Wpf;
@@ -58,6 +59,8 @@ namespace Pulse.UI
             _viewModel = new MainViewModel(uiApp, initialModuleId);
             DataContext = _viewModel;
             _viewModel.Initialize(this);
+            _viewModel.PageRequested += ShowPage;
+            NextStepBar.IsVisibleChanged += (s, e) => TheDiagramPanel.DrawForNewSize();
 
             SizeChanged  += (s, e) => UpdateLayoutMode();
             StateChanged += (s, e) => DialogFrame.UpdateMaximized(this, RootGrid, MaximizeButton, MaximizeIcon);
@@ -67,9 +70,41 @@ namespace Pulse.UI
             Closing += OnClosing;
         }
 
-        /// <summary>Esc closes an open menu of the window.</summary>
+        /// <summary>
+        /// The keys people know from other programs: F5 reads the model, Ctrl+F searches, Ctrl+1 to 3 change the page,
+        /// Ctrl+Z takes a removal back while the status line offers it, Esc closes an open menu.
+        /// </summary>
         private void OnPreviewKeyDown(object sender, KeyEventArgs e)
         {
+            if (Keyboard.Modifiers == ModifierKeys.Control)
+            {
+                switch (e.Key)
+                {
+                    case Key.F:
+                        ShowPage(PulsePage.Topology);
+                        TheTree.FocusSearch();
+                        e.Handled = true;
+                        return;
+                    case Key.D1: case Key.NumPad1: ShowPage(PulsePage.Topology); e.Handled = true; return;
+                    case Key.D2: case Key.NumPad2: ShowPage(PulsePage.Capacity); e.Handled = true; return;
+                    case Key.D3: case Key.NumPad3: ShowPage(PulsePage.Checks);   e.Handled = true; return;
+                    case Key.Z:
+                        // In a text box Ctrl+Z belongs to the text
+                        if (Keyboard.FocusedElement is TextBoxBase || !_viewModel.HasUndo) return;
+                        _viewModel.UndoCommand.Execute(null);
+                        e.Handled = true;
+                        return;
+                }
+                return;
+            }
+
+            if (e.Key == Key.F5 && Keyboard.Modifiers == ModifierKeys.None)
+            {
+                if (!_viewModel.IsLoading) _viewModel.RefreshCommand.Execute(null);
+                e.Handled = true;
+                return;
+            }
+
             if (e.Key != Key.Escape) return;
             if (SelectionPopup.IsOpen)
             {
@@ -172,16 +207,19 @@ namespace Pulse.UI
             ChecksPage.Visibility   = page == PulsePage.Checks   ? Visibility.Visible : Visibility.Collapsed;
 
             NavButton(page).IsChecked = true;
-            PageTitleText.Text = page.ToString();
+            PageTitleText.Text = PageTitle(page);
             PageSubtitleText.Text = PageSubtitle(page);
         }
+
+        private static string PageTitle(PulsePage page)
+            => page == PulsePage.Topology ? "Devices" : page.ToString();
 
         private static string PageSubtitle(PulsePage page)
         {
             switch (page)
             {
-                case PulsePage.Capacity: return "Loads, addresses, batteries and cables";
-                case PulsePage.Checks:   return "What is wrong and where";
+                case PulsePage.Capacity: return "Free addresses, current, batteries and cables";
+                case PulsePage.Checks:   return "What is wrong, where, and what to do about it";
                 default:                 return "Panels, loops, circuits and devices";
             }
         }
@@ -254,7 +292,7 @@ namespace Pulse.UI
 
             DetailsTabs.Visibility    = both ? Visibility.Collapsed : Visibility.Visible;
             DetailsHeading.Visibility = both ? Visibility.Visible : Visibility.Collapsed;
-            Inspector.Visibility      = showsDetails ? Visibility.Visible : Visibility.Collapsed;
+            InspectorHost.Visibility  = showsDetails ? Visibility.Visible : Visibility.Collapsed;
             MetricsHost.Visibility    = showsMetrics ? Visibility.Visible : Visibility.Collapsed;
             MetricsHost.BorderThickness = new Thickness(both ? 1 : 0, 0, 0, 0);
             InspectorColumn.Width = new GridLength(showsDetails ? 1 : 0, GridUnitType.Star);

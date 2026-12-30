@@ -42,6 +42,26 @@
                 <Setter Property="VerticalAlignment" Value="Center" />
             </Style>
 
+            <!--  Tools that change nothing until they are used wait for the pointer, the keyboard or the chosen row  -->
+            <Style x:Key="RowTools" TargetType="{x:Type StackPanel}">
+                <Setter Property="Orientation" Value="Horizontal" />
+                <Setter Property="Opacity" Value="0" />
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType={x:Type Border}}}" Value="True">
+                        <Setter Property="Opacity" Value="1" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                        <Setter Property="Opacity" Value="1" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding IsAddSlotOpen}" Value="True">
+                        <Setter Property="Opacity" Value="1" />
+                    </DataTrigger>
+                    <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                        <Setter Property="Opacity" Value="1" />
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
+
             <Style
                 x:Key="RowCombo"
                 BasedOn="{StaticResource Input.Combo}"
@@ -132,7 +152,7 @@
 
             <DataTemplate x:Key="NodeRow">
                 <StackPanel Visibility="{Binding IsVisible, Converter={StaticResource BoolToVis}}">
-                    <Border CornerRadius="{StaticResource Radius.Control}">
+                    <Border controls:TopologyView.Reveal="{Binding IsRevealRequested}" CornerRadius="{StaticResource Radius.Control}">
                         <Border.Style>
                             <Style TargetType="{x:Type Border}">
                                 <Setter Property="Background" Value="Transparent" />
@@ -185,17 +205,37 @@
                                     <Border
                                         Margin="8,0,0,0"
                                         DockPanel.Dock="Left"
-                                        Style="{StaticResource Badge.Warning}"
-                                        ToolTip="Warnings and errors on this item"
+                                        ToolTip="Warnings and errors on this item and under it"
                                         Visibility="{Binding WarningCount, Converter={StaticResource CountToVis}}">
+                                        <Border.Style>
+                                            <Style BasedOn="{StaticResource Badge.Warning}" TargetType="{x:Type Border}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding HasErrors}" Value="True">
+                                                        <Setter Property="Background" Value="{DynamicResource Status.Error.Subtle}" />
+                                                        <Setter Property="TextElement.Foreground" Value="{DynamicResource Status.Error}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
                                         <StackPanel Orientation="Horizontal">
                                             <materialDesign:PackIcon
                                                 Width="11"
                                                 Height="11"
                                                 Margin="0,0,4,0"
-                                                VerticalAlignment="Center"
-                                                Foreground="{DynamicResource Status.Warning}"
-                                                Kind="Alert" />
+                                                VerticalAlignment="Center">
+                                                <materialDesign:PackIcon.Style>
+                                                    <Style TargetType="{x:Type materialDesign:PackIcon}">
+                                                        <Setter Property="Foreground" Value="{DynamicResource Status.Warning}" />
+                                                        <Setter Property="Kind" Value="Alert" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding HasErrors}" Value="True">
+                                                                <Setter Property="Foreground" Value="{DynamicResource Status.Error}" />
+                                                                <Setter Property="Kind" Value="CloseCircle" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </materialDesign:PackIcon.Style>
+                                            </materialDesign:PackIcon>
                                             <TextBlock Text="{Binding WarningCount}" />
                                         </StackPanel>
                                     </Border>
@@ -232,7 +272,7 @@
                                     </ComboBox.ToolTip>
                                 </ComboBox>
                                 <ComboBox
-                                    AutomationProperties.Name="Configuration"
+                                    AutomationProperties.Name="Panel or loop type"
                                     ItemsSource="{Binding AvailableConfigs}"
                                     SelectedItem="{Binding AssignedConfig, Mode=TwoWay}"
                                     Style="{StaticResource RowCombo}"
@@ -240,7 +280,7 @@
                                     Visibility="{Binding AvailableConfigs.Count, Converter={StaticResource CountToVis}}">
                                     <ComboBox.ToolTip>
                                         <StackPanel>
-                                            <TextBlock Text="Panel or loop module type from the device configurator" />
+                                            <TextBlock Text="Type of the panel or the loop, from the device configurator" />
                                             <TextBlock
                                                 FontWeight="SemiBold"
                                                 Text="{Binding AssignedConfig}"
@@ -257,7 +297,7 @@
                                     Visibility="{Binding AvailablePsus.Count, Converter={StaticResource CountToVis}}">
                                     <ComboBox.ToolTip>
                                         <StackPanel>
-                                            <TextBlock Text="Assign PSU for this NAC circuit" />
+                                            <TextBlock Text="Power supply that feeds this NAC circuit" />
                                             <TextBlock
                                                 FontWeight="SemiBold"
                                                 Text="{Binding AssignedPsu}"
@@ -268,16 +308,16 @@
 
                                 <ToggleButton
                                     Margin="4,0,0,0"
-                                    AutomationProperties.Name="Toggle 3-D wire routing lines"
+                                    AutomationProperties.Name="Draw the cable route in the model"
                                     IsChecked="{Binding IsWireRoutingVisible, Mode=TwoWay}"
-                                    ToolTip="Toggle 3-D wire routing lines"
+                                    ToolTip="Draw the cable route in the model, or remove it"
                                     Visibility="{Binding HasWireRouting, Converter={StaticResource BoolToVis}}">
                                     <ToggleButton.Style>
                                         <Style BasedOn="{StaticResource RowTool}" TargetType="{x:Type ToggleButton}">
                                             <Style.Triggers>
                                                 <Trigger Property="IsChecked" Value="True">
-                                                    <Setter Property="Foreground" Value="{DynamicResource Status.Error}" />
-                                                    <Setter Property="Background" Value="{DynamicResource Status.Error.Subtle}" />
+                                                    <Setter Property="Foreground" Value="{DynamicResource Accent.Text}" />
+                                                    <Setter Property="Background" Value="{DynamicResource Accent.Subtle}" />
                                                 </Trigger>
                                             </Style.Triggers>
                                         </Style>
@@ -285,15 +325,16 @@
                                     <materialDesign:PackIcon Width="16" Height="16" Kind="VectorLine" />
                                 </ToggleButton>
 
+                                <StackPanel Style="{StaticResource RowTools}">
                                 <Button Command="{Binding ToggleAddSlotCommand}" Visibility="{Binding CanOpenAddSlot, Converter={StaticResource BoolToVis}}">
                                     <Button.Style>
                                         <Style BasedOn="{StaticResource RowTool}" TargetType="{x:Type Button}">
-                                            <Setter Property="ToolTip" Value="Assign an unassigned device beneath this device" />
-                                            <Setter Property="AutomationProperties.Name" Value="Assign an unassigned device beneath this device" />
+                                            <Setter Property="ToolTip" Value="Add a device under this one" />
+                                            <Setter Property="AutomationProperties.Name" Value="Add a device under this one" />
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding IsSubCircuit}" Value="True">
-                                                    <Setter Property="ToolTip" Value="Add a sounder/NAC device to this SubCircuit" />
-                                                    <Setter Property="AutomationProperties.Name" Value="Add a sounder/NAC device to this SubCircuit" />
+                                                    <Setter Property="ToolTip" Value="Add sounders to this circuit" />
+                                                    <Setter Property="AutomationProperties.Name" Value="Add sounders to this circuit" />
                                                 </DataTrigger>
                                                 <DataTrigger Binding="{Binding IsAddSlotOpen}" Value="True">
                                                     <Setter Property="Foreground" Value="{DynamicResource Accent.Text}" />
@@ -305,26 +346,26 @@
                                     <materialDesign:PackIcon Width="16" Height="16" Kind="Plus" />
                                 </Button>
                                 <Button
-                                    AutomationProperties.Name="Create NAC SubCircuit from this device"
+                                    AutomationProperties.Name="Start a NAC circuit from this device"
                                     Command="{Binding AddSubCircuitCommand}"
                                     Style="{StaticResource RowTool}"
-                                    ToolTip="Create NAC SubCircuit from this device"
+                                    ToolTip="Start a NAC circuit from this device"
                                     Visibility="{Binding IsSubDevice, Converter={StaticResource BoolToVis}}">
                                     <materialDesign:PackIcon Width="16" Height="16" Kind="VectorLink" />
                                 </Button>
                                 <Button
-                                    AutomationProperties.Name="Remove sub-device assignment"
+                                    AutomationProperties.Name="Remove this device from the one above it"
                                     Command="{Binding RemoveSubDeviceCommand}"
                                     Style="{StaticResource RowTool}"
-                                    ToolTip="Remove sub-device assignment"
+                                    ToolTip="Remove this device from the one above it"
                                     Visibility="{Binding IsSubDevice, Converter={StaticResource BoolToVis}}">
                                     <materialDesign:PackIcon Width="16" Height="16" Kind="Minus" />
                                 </Button>
                                 <Button
-                                    AutomationProperties.Name="Delete this SubCircuit"
+                                    AutomationProperties.Name="Delete this NAC circuit"
                                     Command="{Binding DeleteSubCircuitCommand}"
                                     Style="{StaticResource RowTool}"
-                                    ToolTip="Delete this SubCircuit"
+                                    ToolTip="Delete this NAC circuit"
                                     Visibility="{Binding IsSubCircuit, Converter={StaticResource BoolToVis}}">
                                     <materialDesign:PackIcon
                                         Width="16"
@@ -333,13 +374,14 @@
                                         Kind="DeleteOutline" />
                                 </Button>
                                 <Button
-                                    AutomationProperties.Name="Remove from SubCircuit"
+                                    AutomationProperties.Name="Remove from this NAC circuit"
                                     Command="{Binding RemoveFromSubCircuitCommand}"
                                     Style="{StaticResource RowTool}"
-                                    ToolTip="Remove from SubCircuit"
+                                    ToolTip="Remove from this NAC circuit"
                                     Visibility="{Binding IsSubCircuitMember, Converter={StaticResource BoolToVis}}">
                                     <materialDesign:PackIcon Width="16" Height="16" Kind="Minus" />
                                 </Button>
+                                </StackPanel>
                             </StackPanel>
                         </Grid>
                     </Border>
@@ -366,15 +408,15 @@
                                 Content="Assign selection"
                                 FontSize="{StaticResource FontSize.Secondary}"
                                 Style="{StaticResource Button.Secondary}"
-                                ToolTip="Write current Revit selection to this DALI line" />
+                                ToolTip="Put what is selected in Revit on this DALI line" />
                             <Button
                                 Height="26"
                                 Margin="6,0,0,0"
                                 Command="{Binding AssignInteractiveCommand}"
-                                Content="Pick elements"
+                                Content="Pick in Revit"
                                 FontSize="{StaticResource FontSize.Secondary}"
                                 Style="{StaticResource Button.Secondary}"
-                                ToolTip="Interactively pick elements to assign to this line" />
+                                ToolTip="Click the luminaires for this line in Revit" />
                             <Button
                                 Height="26"
                                 Margin="6,0,0,0"
@@ -382,7 +424,7 @@
                                 Content="Highlight"
                                 FontSize="{StaticResource FontSize.Secondary}"
                                 Style="{StaticResource Button.Secondary}"
-                                ToolTip="Highlight all devices on this line in the active Revit view" />
+                                ToolTip="Colour everything on this line in the open Revit view" />
                         </WrapPanel>
                     </Grid>
 
@@ -400,7 +442,7 @@
                                     Visibility="{Binding ShowPickFromRevit, Converter={StaticResource BoolToVis}}">
                                     <StackPanel Orientation="Horizontal">
                                         <materialDesign:PackIcon Kind="CursorDefaultClickOutline" Style="{StaticResource ButtonIconLabel}" />
-                                        <TextBlock Text="Pick from Revit" />
+                                        <TextBlock Text="Pick in Revit" />
                                     </StackPanel>
                                 </Button>
                                 <Button
@@ -421,11 +463,11 @@
                                     VerticalAlignment="Center"
                                     DockPanel.Dock="Left"
                                     Style="{StaticResource Type.Secondary}"
-                                    Text="Unassigned" />
+                                    Text="Not on a loop" />
                                 <Grid>
                                     <ComboBox
                                         Height="{StaticResource Size.ControlSmall}"
-                                        AutomationProperties.Name="Unassigned devices"
+                                        AutomationProperties.Name="Devices that are not on a loop"
                                         ItemsSource="{Binding AvailableUnassigned}"
                                         SelectedItem="{Binding SelectedUnassigned, Mode=TwoWay}"
                                         Style="{StaticResource Input.Combo}"
@@ -433,7 +475,7 @@
                                     <TextBlock
                                         VerticalAlignment="Center"
                                         Style="{StaticResource Type.Secondary}"
-                                        Text="None available"
+                                        Text="There are none. Pick the device in Revit."
                                         Visibility="{Binding AvailableUnassigned.Count, Converter={StaticResource CountToVis}, ConverterParameter=Invert}" />
                                 </Grid>
                             </DockPanel>
@@ -461,6 +503,64 @@
     </UserControl.Resources>
 
     <Border Style="{StaticResource Surface}">
+        <DockPanel>
+            <!--  Find one device among hundreds, or only what needs attention  -->
+            <DockPanel
+                Margin="8,8,8,6"
+                DockPanel.Dock="Top"
+                Visibility="{Binding RootNodes.Count, Converter={StaticResource CountToVis}}">
+                <CheckBox
+                    Margin="12,0,4,0"
+                    VerticalAlignment="Center"
+                    Content="Problems only"
+                    DockPanel.Dock="Right"
+                    IsChecked="{Binding DataContext.ShowWarningsOnly, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
+                    Style="{StaticResource Input.Check}"
+                    ToolTip="Show only what has a warning or an error" />
+                <Grid>
+                    <TextBox
+                        x:Name="SearchBox"
+                        Padding="26,0,96,0"
+                        AutomationProperties.Name="Search the devices"
+                        PreviewKeyDown="SearchBox_PreviewKeyDown"
+                        Style="{StaticResource Input.Text}"
+                        Tag="Search name, address, type or level"
+                        Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=200}"
+                        ToolTip="Search (Ctrl+F)" />
+                    <materialDesign:PackIcon
+                        Width="15"
+                        Height="15"
+                        Margin="9,0,0,0"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Center"
+                        Foreground="{DynamicResource Text.Tertiary}"
+                        IsHitTestVisible="False"
+                        Kind="Magnify" />
+                    <StackPanel
+                        Margin="0,0,3,0"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Center"
+                        Orientation="Horizontal"
+                        Visibility="{Binding IsSearching, Converter={StaticResource BoolToVis}}">
+                        <TextBlock
+                            Margin="0,0,4,0"
+                            VerticalAlignment="Center"
+                            AutomationProperties.LiveSetting="Polite"
+                            Style="{StaticResource Type.Caption}"
+                            Text="{Binding SearchResult}" />
+                        <Button
+                            Width="24"
+                            Height="24"
+                            AutomationProperties.Name="Clear the search"
+                            Command="{Binding ClearSearchCommand}"
+                            Style="{StaticResource Button.Icon}"
+                            ToolTip="Clear the search (Esc)">
+                            <materialDesign:PackIcon Width="14" Height="14" Kind="Close" />
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </DockPanel>
+
         <Grid>
             <ScrollViewer
                 Focusable="False"
@@ -492,17 +592,39 @@
                 HorizontalAlignment="Center"
                 VerticalAlignment="Center"
                 Visibility="{Binding RootNodes.Count, Converter={StaticResource CountToVis}, ConverterParameter=Invert}">
-                <materialDesign:PackIcon Kind="DatabaseOffOutline" Style="{StaticResource EmptyGlyph}" />
+                <materialDesign:PackIcon Kind="FileTreeOutline" Style="{StaticResource EmptyGlyph}" />
                 <TextBlock
                     HorizontalAlignment="Center"
                     Style="{StaticResource Type.Heading}"
-                    Text="No data loaded" />
+                    Text="Nothing to show yet" />
                 <TextBlock
+                    MaxWidth="320"
                     Margin="0,4,0,0"
                     HorizontalAlignment="Center"
                     Style="{StaticResource Type.Secondary}"
-                    Text="Press Refresh to collect system data" />
+                    Text="Panels, loops and devices come here by themselves when Pulse finds them in the model."
+                    TextAlignment="Center"
+                    TextWrapping="Wrap" />
+            </StackPanel>
+
+            <!--  The search or the filter leaves nothing  -->
+            <StackPanel
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Visibility="{Binding NothingToShow, Converter={StaticResource NotEmptyToVis}}">
+                <TextBlock
+                    HorizontalAlignment="Center"
+                    Style="{StaticResource Type.Secondary}"
+                    Text="{Binding NothingToShow}" />
+                <Button
+                    Margin="0,8,0,0"
+                    HorizontalAlignment="Center"
+                    Command="{Binding ClearSearchCommand}"
+                    Content="Clear the search"
+                    Style="{StaticResource Button.Secondary}"
+                    Visibility="{Binding IsSearching, Converter={StaticResource BoolToVis}}" />
             </StackPanel>
         </Grid>
+        </DockPanel>
     </Border>
 </UserControl>

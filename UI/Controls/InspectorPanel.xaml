@@ -62,7 +62,7 @@
             <TextBlock
                 HorizontalAlignment="Center"
                 Style="{StaticResource Type.Heading}"
-                Text="Select an item to inspect" />
+                Text="Nothing chosen" />
             <TextBlock
                 MaxWidth="260"
                 Margin="0,4,0,0"
@@ -88,15 +88,23 @@
                         <TextBlock Text="{Binding EntityType, Converter={StaticResource PropertyNameToText}}" />
                     </Border>
                     <Grid Margin="0,6,0,0" DockPanel.Dock="Top">
-                        <TextBlock
-                            x:Name="TitleDisplay"
-                            Cursor="IBeam"
-                            MouseLeftButtonDown="TitleDisplay_MouseLeftButtonDown"
-                            Style="{StaticResource Type.Section}"
-                            Text="{Binding Title}"
-                            TextWrapping="Wrap"
-                            ToolTip="Double-click to rename (SubCircuit)"
-                            Visibility="{Binding IsEditingLabel, Converter={StaticResource InverseBoolToVis}}" />
+                        <DockPanel Visibility="{Binding IsEditingLabel, Converter={StaticResource InverseBoolToVis}}">
+                            <Button
+                                Margin="6,0,0,0"
+                                VerticalAlignment="Top"
+                                AutomationProperties.Name="Rename"
+                                Click="Rename_Click"
+                                DockPanel.Dock="Right"
+                                Style="{StaticResource Button.Icon}"
+                                ToolTip="Rename this circuit"
+                                Visibility="{Binding ShowLabelEdit, Converter={StaticResource BoolToVis}}">
+                                <materialDesign:PackIcon Width="15" Height="15" Kind="PencilOutline" />
+                            </Button>
+                            <TextBlock
+                                Style="{StaticResource Type.Section}"
+                                Text="{Binding Title}"
+                                TextWrapping="Wrap" />
+                        </DockPanel>
                         <TextBox
                             x:Name="TitleTextBox"
                             AutomationProperties.Name="Name"
@@ -165,7 +173,8 @@
                                             <TextBlock
                                                 VerticalAlignment="Center"
                                                 Style="{StaticResource Type.Caption}"
-                                                Text="{Binding RuleName}" />
+                                                Text="{Binding Title}"
+                                                TextWrapping="Wrap" />
                                         </DockPanel>
                                         <TextBlock Style="{StaticResource Type.Body}" Text="{Binding Message}" />
                                     </StackPanel>
@@ -209,13 +218,13 @@
                                 <ColumnDefinition Width="120" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Style="{StaticResource PropertyName}" Text="V-Drop limit" />
+                            <TextBlock Style="{StaticResource PropertyName}" Text="Voltage drop limit" />
                             <Border
                                 x:Name="VDropDisplay"
                                 Grid.Column="1"
                                 MouseLeftButtonDown="VDropDisplay_MouseLeftButtonDown"
                                 Style="{StaticResource EditableValue}"
-                                ToolTip="Double-click to edit"
+                                ToolTip="Click to change"
                                 Visibility="{Binding IsEditingVDrop, Converter={StaticResource InverseBoolToVis}}">
                                 <DockPanel>
                                     <materialDesign:PackIcon
@@ -230,7 +239,7 @@
                                 Grid.Column="1"
                                 Height="{StaticResource Size.ControlSmall}"
                                 Margin="0,1"
-                                AutomationProperties.Name="V-Drop limit"
+                                AutomationProperties.Name="Voltage drop limit"
                                 IsVisibleChanged="VDropTextBox_IsVisibleChanged"
                                 KeyDown="VDropTextBox_KeyDown"
                                 LostFocus="VDropTextBox_LostFocus"
@@ -243,13 +252,13 @@
                                 <ColumnDefinition Width="120" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Style="{StaticResource PropertyName}" Text="Cable temp" />
+                            <TextBlock Style="{StaticResource PropertyName}" Text="Cable temperature" />
                             <Border
                                 x:Name="TempDisplay"
                                 Grid.Column="1"
                                 MouseLeftButtonDown="TempDisplay_MouseLeftButtonDown"
                                 Style="{StaticResource EditableValue}"
-                                ToolTip="Double-click to edit"
+                                ToolTip="Click to change"
                                 Visibility="{Binding IsEditingTemp, Converter={StaticResource InverseBoolToVis}}">
                                 <DockPanel>
                                     <materialDesign:PackIcon
@@ -283,7 +292,7 @@
                                 Grid.Column="1"
                                 MouseLeftButtonDown="EolDisplay_MouseLeftButtonDown"
                                 Style="{StaticResource EditableValue}"
-                                ToolTip="Double-click to edit"
+                                ToolTip="Click to change"
                                 Visibility="{Binding IsEditingEol, Converter={StaticResource InverseBoolToVis}}">
                                 <DockPanel>
                                     <materialDesign:PackIcon
@@ -326,7 +335,7 @@
                                 Grid.Column="1"
                                 MouseLeftButtonDown="CurrentDrawNormalDisplay_MouseLeftButtonDown"
                                 Style="{StaticResource EditableValue}"
-                                ToolTip="Double-click to edit"
+                                ToolTip="Click to change"
                                 Visibility="{Binding IsEditingCurrentDrawNormal, Converter={StaticResource InverseBoolToVis}}">
                                 <DockPanel>
                                     <materialDesign:PackIcon
@@ -360,7 +369,7 @@
                                 Grid.Column="1"
                                 MouseLeftButtonDown="CurrentDrawAlarmDisplay_MouseLeftButtonDown"
                                 Style="{StaticResource EditableValue}"
-                                ToolTip="Double-click to edit"
+                                ToolTip="Click to change"
                                 Visibility="{Binding IsEditingCurrentDrawAlarm, Converter={StaticResource InverseBoolToVis}}">
                                 <DockPanel>
                                     <materialDesign:PackIcon

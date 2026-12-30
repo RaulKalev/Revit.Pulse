@@ -78,9 +78,7 @@ namespace Pulse.Modules.FireAlarm.Rules
                 results.Add(new RuleResult(
                     Name,
                     DefaultSeverity,
-                    $"Loop '{loop.DisplayName}' on panel '{panelName}': {missing.Count} address(es) " +
-                    $"missing in the used range {min}–{max} ({gapList}). " +
-                    "Possible decommissioned devices — verify against the panel configuration.",
+                    $"{loop.DisplayName} of {panelName} does not use {gapList} between {min} and {max}.",
                     loop.RevitElementId,
                     loop.EntityId));
             }

@@ -26,7 +26,7 @@ namespace Pulse.Modules.Lighting.Rules
                     results.Add(new RuleResult(
                         Name,
                         DefaultSeverity,
-                        $"Luminaire '{device.DisplayName}' has no address.",
+                        "This luminaire has no address.",
                         device.RevitElementId,
                         device.EntityId));
                 }

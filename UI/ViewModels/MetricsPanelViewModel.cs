@@ -38,41 +38,6 @@ namespace Pulse.UI.ViewModels
     }
 
     // ──────────────────────────────────────────────────────────────────────────
-    // Row ViewModel for the Health Status section
-    // ──────────────────────────────────────────────────────────────────────────
-
-    /// <summary>
-    /// Represents one row in the Health Status section.
-    /// Carries its own Highlight command which fires a callback supplied by
-    /// <see cref="MetricsPanelViewModel"/> at construction time.
-    /// </summary>
-    public sealed class HealthIssueRowViewModel
-    {
-        public string       Description { get; }
-        public int          Count       { get; }
-        public HealthStatus Status      { get; }
-        /// <summary>What the row's icon and colour tell: the status, or that the check could not be made.</summary>
-        public object       Mark        { get; }
-        public bool         HasCount    => Count > 0;
-        public ICommand     HighlightCommand { get; }
-
-        internal HealthIssueRowViewModel(
-            HealthIssueItem item,
-            Action<IEnumerable<long>> highlightCallback)
-        {
-            Description = item.Description;
-            Count       = item.Count;
-            Status      = item.Status;
-            Mark        = item.IsSkipped ? (object)Severity.Info : item.Status;
-
-            var ids = item.AffectedElementIds;
-            HighlightCommand = new RelayCommand(
-                _ => highlightCallback?.Invoke(ids),
-                _ => ids != null && ids.Count > 0);
-        }
-    }
-
-    // ──────────────────────────────────────────────────────────────────────────
     // MetricsPanelViewModel
     // ──────────────────────────────────────────────────────────────────────────
 
@@ -116,6 +81,15 @@ namespace Pulse.UI.ViewModels
 
         /// <summary>Called when the user requests element highlighting in Revit.</summary>
         public Action<IEnumerable<long>> HighlightElementsRequested { get; set; }
+
+        /// <summary>Selects elements in Revit; nothing in the model changes.</summary>
+        public Action<IEnumerable<long>> SelectElementsRequested { get; set; }
+
+        /// <summary>Opens a panel, loop, circuit or device in the tree.</summary>
+        public Action<string> OpenEntityRequested { get; set; }
+
+        /// <summary>Opens the window where the cause of a finding is put right.</summary>
+        public Action<HealthFix> FixRequested { get; set; }
 
         /// <summary>Called when the user clicks Toggle 3-D Routing (placeholder).</summary>
         public Action Toggle3DRoutingRequested { get; set; }
@@ -367,6 +341,185 @@ namespace Pulse.UI.ViewModels
         public BulkObservableCollection<HealthIssueRowViewModel> HealthIssues { get; }
             = new BulkObservableCollection<HealthIssueRowViewModel>();
 
+        /// <summary>The checks the user has opened, by rule, so that they stay open when the model is read again.</summary>
+        private readonly HashSet<string> _expandedChecks = new HashSet<string>(StringComparer.Ordinal);
+
+        private HealthRowActions _rowActions;
+        private HealthRowActions RowActions => _rowActions ?? (_rowActions = new HealthRowActions
+        {
+            Highlight      = ids => HighlightElementsRequested?.Invoke(ids),
+            SelectElements = ids => SelectElementsRequested?.Invoke(ids),
+            OpenEntity     = id => OpenEntityRequested?.Invoke(id),
+            OpenFix        = fix => FixRequested?.Invoke(fix),
+        });
+
+        /// <summary>What is wrong comes first, then what is worth knowing, then what is in order.</summary>
+        private void ShowIssues(IEnumerable<HealthIssueItem> issues)
+        {
+            HealthIssues.ReplaceAll(issues
+                .OrderBy(issue => issue.Status == HealthStatus.Error ? 0
+                                : issue.Status == HealthStatus.Warning ? 1
+                                : issue.IsNote || issue.IsSkipped ? 2 : 3)
+                .Select(issue => new HealthIssueRowViewModel(
+                    issue,
+                    RowActions,
+                    _expandedChecks.Contains(issue.RuleName ?? string.Empty),
+                    (rule, isExpanded) =>
+                    {
+                        if (isExpanded) _expandedChecks.Add(rule ?? string.Empty);
+                        else _expandedChecks.Remove(rule ?? string.Empty);
+                    }))
+                .ToList());
+            TotalHealthIssueCount = HealthIssues.Sum(row => row.ProblemCount);
+            CanHighlightIssues = HealthIssues.Any(row => row.Status != HealthStatus.Ok && row.HasElements);
+        }
+
+        private bool _canHighlightIssues;
+        public bool CanHighlightIssues
+        {
+            get => _canHighlightIssues;
+            private set => SetField(ref _canHighlightIssues, value);
+        }
+
+        private bool _hasNothingToCheck = true;
+        /// <summary>True when there are no devices: an empty model has no problems, but it is not in order either.</summary>
+        public bool HasNothingToCheck
+        {
+            get => _hasNothingToCheck;
+            private set => SetField(ref _hasNothingToCheck, value);
+        }
+
+        private bool _canShowRouting;
+        /// <summary>A cable route belongs to a loop or a NAC circuit.</summary>
+        public bool CanShowRouting
+        {
+            get => _canShowRouting;
+            private set => SetField(ref _canShowRouting, value);
+        }
+
+        // ── Overview of the Capacity page ─────────────────────────────────────
+
+        /// <summary>All panels and loops for the whole system, the loops for a panel.</summary>
+        public BulkObservableCollection<CapacityOverviewRowViewModel> CapacityOverview { get; }
+            = new BulkObservableCollection<CapacityOverviewRowViewModel>();
+
+        private string _capacityOverviewTitle = string.Empty;
+        public string CapacityOverviewTitle
+        {
+            get => _capacityOverviewTitle;
+            private set => SetField(ref _capacityOverviewTitle, value);
+        }
+
+        private bool _showCapacityCard = true;
+        /// <summary>False when the overview stands for it.</summary>
+        public bool ShowCapacityCard
+        {
+            get => _showCapacityCard;
+            private set => SetField(ref _showCapacityCard, value);
+        }
+
+        private void BuildCapacityOverview()
+        {
+            var rows = new List<CapacityOverviewRowViewModel>();
+            bool isLighting = IsLighting;
+            if (_analysis != null && _lastData != null)
+            {
+                if (_selectedNode == null)
+                {
+                    IEnumerable<Panel> panels = _lastData.GetPayload<FireAlarmPayload>()?.Panels
+                        ?? _lastData.GetPayload<LightingPayload>()?.Controllers
+                        ?? new List<Panel>();
+                    foreach (Panel panel in panels)
+                    {
+                        rows.Add(OverviewRow(panel.DisplayName, panel.EntityId, false, false,
+                            panel.Loops.Sum(loop => loop.Devices.Count)));
+                        rows.AddRange(panel.Loops.Select(loop => LoopRow(loop, true)));
+                    }
+                }
+                else if (_selectedPanel != null && _selectedNode.NodeType == "Panel")
+                {
+                    rows.AddRange(_selectedPanel.Loops.Select(loop => LoopRow(loop, false)));
+                }
+            }
+
+            CapacityOverviewTitle = _selectedNode != null
+                ? (isLighting ? "Lines" : "Loops")
+                : (isLighting ? "Controllers and lines" : "Panels and loops");
+            CapacityOverview.ReplaceAll(rows);
+            HasCapacityOverviewLimits = rows.Any(row => row.HasLimits);
+            ShowCapacityCard = !(IsCapacityEmpty && rows.Count > 0);
+            ExplainEmptyCapacity();
+        }
+
+        private bool _hasCapacityOverviewLimits;
+        /// <summary>True when a row has numbers, so that their columns need a heading.</summary>
+        public bool HasCapacityOverviewLimits
+        {
+            get => _hasCapacityOverviewLimits;
+            private set => SetField(ref _hasCapacityOverviewLimits, value);
+        }
+
+        private string _capacityHint = string.Empty;
+        /// <summary>Why there is no capacity to show.</summary>
+        public string CapacityHint
+        {
+            get => _capacityHint;
+            private set => SetField(ref _capacityHint, value);
+        }
+
+        private string _capacityAction;
+        /// <summary>What the button beside it does. Null when there is nothing to press.</summary>
+        public string CapacityAction
+        {
+            get => _capacityAction;
+            private set => SetField(ref _capacityAction, value);
+        }
+
+        private Action _runCapacityAction;
+        public ICommand CapacityActionCommand => _capacityActionCommand
+            ?? (_capacityActionCommand = new RelayCommand(_ => _runCapacityAction?.Invoke()));
+        private ICommand _capacityActionCommand;
+
+        private void ExplainEmptyCapacity()
+        {
+            CapacityHint = "Choose a panel, a loop or a NAC circuit to see its capacity.";
+            CapacityAction = null;
+            _runCapacityAction = null;
+            if (!IsCapacityEmpty || _selectedNode == null || IsLighting) return;
+
+            bool isLoop = _selectedLoop != null;
+            string entityId = isLoop ? _selectedLoop.EntityId : _selectedPanel?.EntityId;
+            if (entityId == null) return;
+
+            bool isLibraryEmpty =
+                !((isLoop ? _lastDeviceStore?.LoopModules?.Count : _lastDeviceStore?.ControlPanels?.Count) > 0);
+            CapacityHint = $"This {(isLoop ? "loop" : "panel")} has no type yet. Its free addresses and current are shown here when it has one.";
+            CapacityAction = isLibraryEmpty ? "Add types" : "Choose a type";
+            _runCapacityAction = isLibraryEmpty
+                ? (Action)(() => FixRequested?.Invoke(HealthFix.DeviceConfigurator))
+                : () => OpenEntityRequested?.Invoke(entityId);
+        }
+
+        private CapacityOverviewRowViewModel LoopRow(Loop loop, bool isPart)
+            => OverviewRow(loop.DisplayName, loop.EntityId, true, isPart, loop.Devices.Count);
+
+        /// <param name="isPart">True for a loop that is shown under its panel.</param>
+        private CapacityOverviewRowViewModel OverviewRow(
+            string name, string entityId, bool isLoop, bool isPart, int deviceCount)
+        {
+            CapacityMetrics capacity;
+            _analysis.CapacityByEntityId.TryGetValue(entityId, out capacity);
+            // Without any types in the library there is nothing to choose in the list: they are added first
+            bool isLibraryEmpty = capacity == null
+                && !((isLoop ? _lastDeviceStore?.LoopModules?.Count : _lastDeviceStore?.ControlPanels?.Count) > 0);
+            return new CapacityOverviewRowViewModel(name, isPart, deviceCount, capacity, isLibraryEmpty,
+                () =>
+                {
+                    if (isLibraryEmpty) FixRequested?.Invoke(HealthFix.DeviceConfigurator);
+                    else OpenEntityRequested?.Invoke(entityId);
+                });
+        }
+
         private int _totalHealthIssueCount;
         public  int TotalHealthIssueCount
         {
@@ -589,8 +742,19 @@ namespace Pulse.UI.ViewModels
             _lastConfigurationSnapshot = configurationSnapshot;
             _analysis = data?.Analysis;
 
-            // If we had a node selected, rehydrate it from the fresh data
-            if (_selectedNode != null && data != null)
+            // If we had a node selected, rehydrate it from the fresh data. One that is gone, or that belongs to the module
+            // shown before, gives way to the whole system
+            Node fresh = null;
+            if (_selectedNode != null && _analysis != null)
+            {
+                _analysis.NodesById.TryGetValue(_selectedNode.Id, out fresh);
+                _selectedNode = fresh;
+            }
+            if (_selectedNode == null)
+            {
+                ResolveSelectionFromAnalysis(null);
+            }
+            else if (data != null)
             {
                 ResolveSelectionFromAnalysis(_selectedNode);
             }
@@ -686,9 +850,12 @@ namespace Pulse.UI.ViewModels
                 return;
             }
 
+            HasNothingToCheck = CountDevices() == 0;
+            CanShowRouting = _selectedNode?.NodeType == "Loop" || _selectedNode?.NodeType == "SubCircuit";
             if (_selectedNode == null)
             {
                 BuildWholeSystem();
+                BuildCapacityOverview();
                 return;
             }
 
@@ -702,6 +869,7 @@ namespace Pulse.UI.ViewModels
 
             // ── Capacity ────────────────────────────────────────────────────
             BuildCapacity();
+            BuildCapacityOverview();
 
             // ── Health ──────────────────────────────────────────────────────
             BuildHealth();
@@ -733,19 +901,40 @@ namespace Pulse.UI.ViewModels
         private void ShowOverallStatus(HealthStatus status)
         {
             OverallStatus = status;
+            if (HasNothingToCheck)
+            {
+                OverallStatusLabel = string.Empty;
+                return;
+            }
+
+            int errors   = HealthIssues.Where(row => row.Status == HealthStatus.Error).Sum(row => row.ProblemCount);
+            int warnings = HealthIssues.Where(row => row.Status == HealthStatus.Warning).Sum(row => row.ProblemCount);
             switch (status)
             {
-                case HealthStatus.Error:   OverallStatusLabel = "Issues";   break;
-                case HealthStatus.Warning: OverallStatusLabel = "Warnings"; break;
-                default:                   OverallStatusLabel = "OK";        break;
+                case HealthStatus.Error:
+                    OverallStatusLabel = errors > 0 ? Counted(errors, "error") : "Over the limit";
+                    break;
+                case HealthStatus.Warning:
+                    OverallStatusLabel = warnings > 0 ? Counted(warnings, "warning") : "Close to the limit";
+                    break;
+                default:
+                    OverallStatusLabel = "No problems";
+                    break;
             }
         }
+
+        private bool IsLighting => _lastData?.GetPayload<LightingPayload>() != null;
+
+        private int CountDevices()
+            => _lastData?.GetPayload<FireAlarmPayload>()?.Devices.Count
+            ?? _lastData?.GetPayload<LightingPayload>()?.Devices.Count
+            ?? 0;
 
         // ── Whole system ──────────────────────────────────────────────────────
 
         /// <summary>
-        /// Nothing is selected: the checks and the distribution are about the whole system. Capacity, cabling and batteries
-        /// belong to a panel, loop or circuit and stay empty.
+        /// Nothing is selected: the checks and the device types are about the whole system, and the capacity of all panels and
+        /// loops is listed. Cabling and batteries belong to a panel, loop or circuit and stay empty.
         /// </summary>
         private void BuildWholeSystem()
         {
@@ -760,14 +949,8 @@ namespace Pulse.UI.ViewModels
             BuildHealth();
             BuildDistribution();
 
-            // Every finding counts, also those of rules that have no row of their own
-            HealthStatus status = SystemMetricsCalculator.ComputeOverallStatus(
-                HealthIssues.Select(r => new HealthIssueItem { Status = r.Status, Count = r.Count }));
-            if (_lastData.ErrorCount > 0)
-                status = HealthStatus.Error;
-            else if (_lastData.WarningCount > 0 && status == HealthStatus.Ok)
-                status = HealthStatus.Warning;
-            ShowOverallStatus(status);
+            ShowOverallStatus(SystemMetricsCalculator.ComputeOverallStatus(
+                HealthIssues.Select(r => new HealthIssueItem { Status = r.Status, Count = r.Count })));
         }
 
         private static string Counted(int count, string noun)
@@ -801,14 +984,14 @@ namespace Pulse.UI.ViewModels
                     }
                     int scCount = hosted?.Count ?? 0;
                     ContextSubtitle = scCount > 1
-                        ? $"NAC Host  ·  {scCount} circuits  ·  {totalDevices} device{(totalDevices == 1 ? "" : "s")}"
-                        : $"NAC SubCircuit  ·  {totalDevices} device{(totalDevices == 1 ? "" : "s")}";
+                        ? $"NAC power  ·  {scCount} circuits  ·  {totalDevices} device{(totalDevices == 1 ? "" : "s")}"
+                        : $"NAC circuit  ·  {totalDevices} device{(totalDevices == 1 ? "" : "s")}";
                 }
                 else
                 {
                     _selectedNode.Properties.TryGetValue("DeviceCount", out string dcStr);
                     int.TryParse(dcStr, out int devCount);
-                    ContextSubtitle = $"NAC SubCircuit  ·  {devCount} device{(devCount == 1 ? "" : "s")}";
+                    ContextSubtitle = $"NAC circuit  ·  {devCount} device{(devCount == 1 ? "" : "s")}";
                 }
                 return;
             }
@@ -816,20 +999,21 @@ namespace Pulse.UI.ViewModels
             {
                 ContextTitle    = _selectedLoop.DisplayName;
                 int devCount    = _selectedLoop.Devices.Count;
-                ContextSubtitle = $"Loop  ·  {devCount} device{(devCount == 1 ? "" : "s")}";
+                ContextSubtitle = $"{(IsLighting ? "Line" : "Loop")}  ·  {Counted(devCount, "device")}";
             }
             else if (_selectedPanel != null)
             {
                 ContextTitle    = _selectedPanel.DisplayName;
                 int loopCount   = _selectedPanel.Loops.Count;
                 int devCount    = _selectedPanel.Loops.Sum(l => l.Devices.Count);
-                ContextSubtitle = $"Panel  ·  {loopCount} loop{(loopCount == 1 ? "" : "s")}  ·  {devCount} devices";
+                ContextSubtitle = IsLighting
+                    ? $"Controller  ·  {Counted(loopCount, "line")}  ·  {Counted(devCount, "device")}"
+                    : $"Panel  ·  {Counted(loopCount, "loop")}  ·  {Counted(devCount, "device")}";
             }
             else
             {
-                ContextTitle    = "System Overview";
-                var lastFa      = _lastData?.GetPayload<FireAlarmPayload>();
-                ContextSubtitle = $"{lastFa?.Panels?.Count ?? 0} panels  \u00b7  {lastFa?.Devices?.Count ?? 0} devices";
+                ContextTitle    = "Whole system";
+                ContextSubtitle = Counted(CountDevices(), "device");
             }
         }
 
@@ -1190,9 +1374,7 @@ namespace Pulse.UI.ViewModels
                     ? _analysis.GetHealth(SystemAnalysisSnapshotBuilder.AllSubCircuitsScopeId)
                     : SystemMetricsCalculator.ComputeSubCircuitVDropIssues(
                         _lastData, _lastAssignments, _lastDeviceStore);
-                HealthIssues.ReplaceAll(scIssues.Select(item =>
-                    new HealthIssueRowViewModel(item, HighlightElementsRequested)));
-                TotalHealthIssueCount = scIssues.Count;
+                ShowIssues(scIssues);
                 return;
             }
 
@@ -1206,36 +1388,24 @@ namespace Pulse.UI.ViewModels
                     panel: _selectedPanel,
                     loop: _selectedLoop);
 
-            var healthRows = new List<HealthIssueRowViewModel>();
-            foreach (var item in items)
-            {
-                healthRows.Add(new HealthIssueRowViewModel(
-                    item,
-                    HighlightElementsRequested));
-            }
-
             // Snapshot slices already contain capacity, battery, V-drop, and balance findings.
             if (_analysis == null)
             {
-                foreach (var item in SystemMetricsCalculator.ComputeCapacityHealthIssues(_lastCap))
-                    healthRows.Add(new HealthIssueRowViewModel(item, HighlightElementsRequested));
+                var all = new List<HealthIssueItem>(items);
+                all.AddRange(SystemMetricsCalculator.ComputeCapacityHealthIssues(_lastCap));
                 if (_selectedPanel != null)
                 {
-                    foreach (var item in SystemMetricsCalculator.ComputeBatteryHealthIssues(
-                        _lastData, _lastAssignments, _lastDeviceStore))
-                        healthRows.Add(new HealthIssueRowViewModel(item, HighlightElementsRequested));
-                    foreach (var item in SystemMetricsCalculator.ComputeSubCircuitVDropIssues(
-                        _lastData, _lastAssignments, _lastDeviceStore))
-                        healthRows.Add(new HealthIssueRowViewModel(item, HighlightElementsRequested));
-                    foreach (var item in SystemMetricsCalculator.ComputeLoopBalanceHealthIssues(
-                        _selectedPanel, _lastAssignments, _lastDeviceStore))
-                        healthRows.Add(new HealthIssueRowViewModel(item, HighlightElementsRequested));
+                    all.AddRange(SystemMetricsCalculator.ComputeBatteryHealthIssues(
+                        _lastData, _lastAssignments, _lastDeviceStore));
+                    all.AddRange(SystemMetricsCalculator.ComputeSubCircuitVDropIssues(
+                        _lastData, _lastAssignments, _lastDeviceStore));
+                    all.AddRange(SystemMetricsCalculator.ComputeLoopBalanceHealthIssues(
+                        _selectedPanel, _lastAssignments, _lastDeviceStore));
                 }
+                items = all;
             }
 
-            HealthIssues.ReplaceAll(healthRows);
-
-            TotalHealthIssueCount = HealthIssues.Sum(r => r.Count > 0 ? r.Count : (r.Status != HealthStatus.Ok ? 1 : 0));
+            ShowIssues(items);
         }
 
         // ── Distribution ──────────────────────────────────────────────────────
@@ -1273,7 +1443,7 @@ namespace Pulse.UI.ViewModels
 
         private void BuildCabling()
         {
-            if (_selectedPanel == null)
+            if (_selectedPanel == null || IsLighting)
             {
                 ShowCablingSection = false;
                 LoopCablingInfos.ReplaceAll(Array.Empty<LoopCablingInfo>());
@@ -1454,6 +1624,9 @@ namespace Pulse.UI.ViewModels
             AddressCapacityStatus = MaCapacityStatus = CapacityStatus.Normal;
             HealthIssues.ReplaceAll(Array.Empty<HealthIssueRowViewModel>());
             TotalHealthIssueCount = 0;
+            CanHighlightIssues = false;
+            CapacityOverview.ReplaceAll(Array.Empty<CapacityOverviewRowViewModel>());
+            ShowCapacityCard = true;
             DistributionGroups.ReplaceAll(Array.Empty<DistributionGroup>());
             LoopCablingInfos.ReplaceAll(Array.Empty<LoopCablingInfo>());
             TotalCableLengthDisplay = "—";
@@ -1484,7 +1657,7 @@ namespace Pulse.UI.ViewModels
 
             if (string.IsNullOrEmpty(prompt))
             {
-                ShowTransientToast("No data to export. Refresh first.");
+                ShowTransientToast("There is nothing to copy yet.");
                 return;
             }
 
@@ -1494,7 +1667,7 @@ namespace Pulse.UI.ViewModels
             var state = UiStateService.Load();
             if (state.SuppressAiPromptPopup)
             {
-                ShowTransientToast("AI review prompt copied to clipboard.");
+                ShowTransientToast("Copied. Paste it to an AI assistant.");
             }
             else
             {
@@ -1513,18 +1686,18 @@ namespace Pulse.UI.ViewModels
         {
             if (string.IsNullOrEmpty(_batteryReportText))
             {
-                ShowTransientToast("No battery report is available for the current selection.");
+                ShowTransientToast("There is no battery report for this item.");
                 return;
             }
 
             try
             {
                 Clipboard.SetText(_batteryReportText);
-                ShowTransientToast("Battery report copied to clipboard.");
+                ShowTransientToast("Battery report copied.");
             }
             catch (Exception ex)
             {
-                ShowTransientToast($"Copy failed: {ex.Message}");
+                ShowTransientToast($"The report was not copied: {ex.Message}");
             }
         }
 
@@ -1532,13 +1705,13 @@ namespace Pulse.UI.ViewModels
         {
             if (string.IsNullOrEmpty(_batteryReportText))
             {
-                ShowTransientToast("No battery report is available for the current selection.");
+                ShowTransientToast("There is no battery report for this item.");
                 return;
             }
 
             var dialog = new SaveFileDialog
             {
-                Title = "Save Battery / PSU Report",
+                Title = "Save the battery report",
                 Filter = "Text Report (*.txt)|*.txt|All Files (*.*)|*.*",
                 DefaultExt = ".txt",
                 AddExtension = true,
@@ -1557,7 +1730,7 @@ namespace Pulse.UI.ViewModels
             }
             catch (Exception ex)
             {
-                ShowTransientToast($"Save failed: {ex.Message}");
+                ShowTransientToast($"The report was not saved: {ex.Message}");
             }
         }
 
@@ -1583,6 +1756,7 @@ namespace Pulse.UI.ViewModels
                 : SystemMetricsCalculator.ComputeHealthIssues(
                     _lastData, _selectedPanel, _selectedLoop);
             var allIds = items
+                .Where(i => i.Status != HealthStatus.Ok)
                 .SelectMany(i => i.AffectedElementIds)
                 .Distinct()
                 .ToList();

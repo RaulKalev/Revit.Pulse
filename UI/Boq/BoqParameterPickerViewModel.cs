@@ -124,7 +124,7 @@ namespace Pulse.UI.Boq
                 else
                 {
                     // Brand-new key — create a provisional BoqColumnViewModel
-                    var def = new BoqColumnDefinition(key, key, isVisible: false) { IsDiscovered = true };
+                    var def = new BoqColumnDefinition(key, BoqColumnDefinition.HeaderOf(key), isVisible: false) { IsDiscovered = true };
                     var newVm = new BoqColumnViewModel(def);
                     _newColVMs[key] = newVm;
                     InsertSorted(Available, newVm);

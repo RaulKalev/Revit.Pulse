@@ -59,9 +59,8 @@ namespace Pulse.Modules.FireAlarm.Rules
                 results.Add(new RuleResult(
                     Name,
                     DefaultSeverity,
-                    $"Zone '{zone.DisplayName}' spans {levels.Count} levels ({levelList}) — " +
-                    $"more than the configured maximum of {limits.MaxZoneSpanLevels}. " +
-                    "Verify this is intentional (stairwell/shaft zones excepted).",
+                    $"Zone {zone.DisplayName} is on {levels.Count} levels ({levelList}). " +
+                    $"The limit is {limits.MaxZoneSpanLevels}, except for stairwells and shafts.",
                     elementId: null,
                     entityId: zone.EntityId));
             }

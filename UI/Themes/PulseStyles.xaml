@@ -26,6 +26,7 @@
     <!--  ConverterParameter is the word for one: warning gives "3 warnings"  -->
     <conv:CountTextConverter x:Key="CountToText" />
     <conv:OrdinalConverter x:Key="Ordinal" />
+    <conv:BoqFieldNameConverter x:Key="BoqFieldName" />
 
     <!--  ============================== Focus ==============================  -->
     <!--  Keyboard-only focus ring (WPF shows FocusVisualStyle for keyboard navigation, not for mouse clicks)  -->

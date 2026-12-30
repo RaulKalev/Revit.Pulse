@@ -27,7 +27,7 @@ namespace Pulse.Modules.Lighting.Rules
                     results.Add(new RuleResult(
                         Name,
                         DefaultSeverity,
-                        $"Luminaire '{device.DisplayName}' has no controller assignment.",
+                        "This luminaire has no controller.",
                         device.RevitElementId,
                         device.EntityId));
                 }

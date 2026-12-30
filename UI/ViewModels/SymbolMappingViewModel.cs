@@ -195,6 +195,13 @@ namespace Pulse.UI.ViewModels
                 }
             }
 
+            // The count follows every choice, not only what the search shows
+            foreach (var entry in _allEntries)
+                entry.PropertyChanged += (s, e) =>
+                {
+                    if (e.PropertyName == nameof(SymbolMappingEntryViewModel.HasSymbol)) RefreshMappedCount();
+                };
+
             ApplyFilter();
             RefreshMappedCount();
 
@@ -202,9 +209,17 @@ namespace Pulse.UI.ViewModels
             CancelCommand = new RelayCommand(_ => Cancelled?.Invoke());
             ClearAllCommand = new RelayCommand(_ =>
             {
+                _cleared = _allEntries.Where(e => e.HasSymbol).ToDictionary(e => e, e => e.SymbolName);
                 foreach (var e in _allEntries)
                     e.SymbolName = string.Empty;
-                RefreshMappedCount();
+                OnPropertyChanged(nameof(CanUndoClear));
+            }, _ => MappedCount > 0);
+            UndoClearCommand = new RelayCommand(_ =>
+            {
+                foreach (var pair in _cleared)
+                    if (!pair.Key.HasSymbol) pair.Key.SymbolName = pair.Value;
+                _cleared.Clear();
+                OnPropertyChanged(nameof(CanUndoClear));
             });
             CreateNewSymbolCommand = new RelayCommand(_ => NewSymbolRequested?.Invoke());
             EditSymbolCommand = new RelayCommand(
@@ -267,6 +282,16 @@ namespace Pulse.UI.ViewModels
                 }
             }
         }
+
+        // ─── Clear all ───────────────────────────────────────────────────────
+
+        private Dictionary<SymbolMappingEntryViewModel, string> _cleared =
+            new Dictionary<SymbolMappingEntryViewModel, string>();
+
+        public ICommand UndoClearCommand { get; }
+
+        /// <summary>True after Clear all, until its Undo is used.</summary>
+        public bool CanUndoClear => _cleared.Count > 0;
 
         // ─── Helpers ─────────────────────────────────────────────────────────
 

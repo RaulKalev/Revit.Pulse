@@ -61,7 +61,7 @@ namespace Pulse.Modules.FireAlarm.Rules
                             results.Add(new RuleResult(
                                 Name,
                                 DefaultSeverity,
-                                $"Address '{kvp.Key}' is duplicated on loop '{loop.DisplayName}' — device '{device.DisplayName}'.",
+                                $"Another device on {loop.DisplayName} has the address {kvp.Key} too.",
                                 device.RevitElementId,
                                 device.EntityId));
                         }

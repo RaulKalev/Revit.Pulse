@@ -65,7 +65,7 @@ WPF user interface in the same design language as LightCalcs (dark and light app
 |-----------|---------|
 | `UI/Themes` | `Tokens.xaml` (sizes and type), `DarkTheme.xaml` / `LightTheme.xaml` (the same colour keys in both), `PulseStyles.xaml` (every control style), `ThemeManager` (chooses, remembers and applies the appearance; high contrast follows Windows) |
 | `DialogFrame` | Gives every dialog the borderless window with its own caption buttons |
-| `MainWindow` | Sidebar with the pages Topology, Capacity and Checks and the set-up windows; the diagram beside every page |
+| `MainWindow` | Sidebar with the pages Devices, Capacity and Checks and the set-up windows; the line with the next set-up step; the diagram beside every page |
 | `TopologyView` | Panel → Loop → Device hierarchy; SubCircuit rows with wire assignment, routing toggle, add/delete device controls |
 | `InspectorPanel` | Entity details, properties (including editable V-Drop limit for SubCircuits), warnings, capacity gauges |
 | `DiagramPanel` | Schematic wiring diagram canvas with clickable validation badges, capacity chips, and paper-sized PNG/print export |
@@ -436,6 +436,22 @@ and pushes to `master`.
 
 ---
 
+## Words and guidance
+
+What the window says is decided in `Core/`, so the unit tests check it:
+
+- `Core/Modules/Setup/SetupGuide.cs`: what is left to set up, the most important first (the blue line).
+- `Core/Modules/Setup/ParameterScan.cs` and `ParameterGuide.cs`: the parameters the elements really have, how the Parameters window
+  names the logical ones, and which one to suggest.
+- `Core/Modules/Metrics/FindingCatalogue.cs`: what a rule's finding is called and what to do about it. **A new rule needs an
+  entry there** (a test fails without one). Rule names are never shown.
+- `SystemMetricsCalculator.ComputeHealthIssues`: every finding has one row. The numbers in the sidebar, the list, the diagram and
+  the status line are the sums of these rows (`HealthIssueItem.ProblemCount`).
+
+A removal is not asked about first. It is done, and `MainViewModel.OfferUndo` puts it back from the status line for 15 seconds.
+
+---
+
 ## Rules
 
 **Fire Alarm:**
@@ -446,7 +462,7 @@ and pushes to `master`.
 | MissingLoop | Error | Device has no loop assignment |
 | MissingAddress | Warning | Device has no address |
 | DuplicateAddress | Error | Multiple devices share same address on a loop |
-| MissingRequiredParameter | Warning | A required parameter value is empty |
+| MissingRequiredParameter | Warning | A sounder on a loop has no address (`FireAlarmRulePack` drops what the rules above report already) |
 
 **Lighting:**
 

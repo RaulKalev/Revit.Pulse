@@ -49,7 +49,7 @@ namespace Pulse.Modules.Lighting.Rules
                             results.Add(new RuleResult(
                                 Name,
                                 DefaultSeverity,
-                                $"Address '{kvp.Key}' is duplicated on line '{line.DisplayName}' — luminaire '{device.DisplayName}'.",
+                                $"Another luminaire on {line.DisplayName} has the address {kvp.Key} too.",
                                 device.RevitElementId,
                                 device.EntityId));
                         }

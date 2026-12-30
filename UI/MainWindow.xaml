@@ -82,6 +82,78 @@
                     </DataTrigger>
                 </Style.Triggers>
             </Style>
+
+            <!--  Buttons for the chosen item. Nothing for a panel or a zone, which are only looked at  -->
+            <Style
+                x:Key="NodeAction"
+                BasedOn="{StaticResource Button.Secondary}"
+                TargetType="{x:Type Button}">
+                <Setter Property="Height" Value="{StaticResource Size.ControlSmall}" />
+                <Setter Property="Margin" Value="0,0,6,6" />
+                <Setter Property="FontSize" Value="{StaticResource FontSize.Secondary}" />
+            </Style>
+            <DataTemplate x:Key="NodeActions">
+                <WrapPanel Margin="16,10,10,0">
+                    <WrapPanel.Style>
+                        <Style TargetType="{x:Type WrapPanel}">
+                            <Setter Property="Visibility" Value="{Binding HasActions, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}" />
+                        </Style>
+                    </WrapPanel.Style>
+                    <Button
+                        Command="{Binding ToggleAddSlotCommand}"
+                        Visibility="{Binding CanPickFromRevit, Converter={StaticResource BoolToVis}}"
+                        ToolTip="For a module with inputs or outputs: the device gets the next address after the dot">
+                        <Button.Style>
+                            <Style BasedOn="{StaticResource NodeAction}" TargetType="{x:Type Button}" />
+                        </Button.Style>
+                        <TextBlock Text="Add a device under this one…" />
+                    </Button>
+                    <Button
+                        Command="{Binding AddSubCircuitCommand}"
+                        Content="Start a NAC circuit"
+                        Style="{StaticResource NodeAction}"
+                        ToolTip="A circuit of sounders that is fed from this output"
+                        Visibility="{Binding CanAddSubCircuit, Converter={StaticResource BoolToVis}}" />
+                    <Button
+                        Command="{Binding RemoveSubDeviceCommand}"
+                        Content="Remove from its device"
+                        Style="{StaticResource NodeAction}"
+                        ToolTip="Clears its loop and address in the model"
+                        Visibility="{Binding IsSubDevice, Converter={StaticResource BoolToVis}}" />
+                    <Button
+                        Command="{Binding PickMultipleForSubCircuitCommand}"
+                        Content="Add sounders from Revit…"
+                        Style="{StaticResource NodeAction}"
+                        ToolTip="Click the sounders in the Revit view, then press Finish"
+                        Visibility="{Binding IsSubCircuit, Converter={StaticResource BoolToVis}}" />
+                    <Button
+                        Command="{Binding ToggleWireRoutingCommand}"
+                        ToolTip="Model lines along the cable of this loop or circuit. The cable lengths are taken from them."
+                        Visibility="{Binding HasWireRouting, Converter={StaticResource BoolToVis}}">
+                        <Button.Style>
+                            <Style BasedOn="{StaticResource NodeAction}" TargetType="{x:Type Button}">
+                                <Setter Property="Content" Value="Draw cable route in the model" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsWireRoutingVisible}" Value="True">
+                                        <Setter Property="Content" Value="Remove cable route from the model" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+                    <Button
+                        Command="{Binding DeleteSubCircuitCommand}"
+                        Content="Delete circuit"
+                        Style="{StaticResource NodeAction}"
+                        ToolTip="The devices stay in the model"
+                        Visibility="{Binding IsSubCircuit, Converter={StaticResource BoolToVis}}" />
+                    <Button
+                        Command="{Binding RemoveFromSubCircuitCommand}"
+                        Content="Remove from this circuit"
+                        Style="{StaticResource NodeAction}"
+                        Visibility="{Binding IsSubCircuitMember, Converter={StaticResource BoolToVis}}" />
+                </WrapPanel>
+            </DataTemplate>
         </ResourceDictionary>
     </Window.Resources>
 
@@ -176,12 +248,12 @@
                     <RadioButton
                         x:Name="NavTopology"
                         HorizontalContentAlignment="Stretch"
-                        AutomationProperties.Name="Topology"
+                        AutomationProperties.Name="Devices"
                         Checked="Nav_Checked"
                         GroupName="Nav"
                         IsChecked="True"
                         Style="{StaticResource SidebarItem}"
-                        ToolTip="Panels, loops, circuits and devices">
+                        ToolTip="Panels, loops, circuits and devices (Ctrl+1)">
                         <DockPanel>
                             <Grid DockPanel.Dock="Right" Style="{StaticResource SidebarBadgeHost}">
                                 <Border
@@ -193,7 +265,7 @@
                             </Grid>
                             <StackPanel Orientation="Horizontal">
                                 <materialDesign:PackIcon Kind="FileTreeOutline" Style="{StaticResource SidebarIcon}" />
-                                <TextBlock Style="{StaticResource SidebarLabel}" Text="Topology" />
+                                <TextBlock Style="{StaticResource SidebarLabel}" Text="Devices" />
                             </StackPanel>
                         </DockPanel>
                     </RadioButton>
@@ -203,7 +275,7 @@
                         Checked="Nav_Checked"
                         GroupName="Nav"
                         Style="{StaticResource SidebarItem}"
-                        ToolTip="Loads, addresses, batteries and cables">
+                        ToolTip="Free addresses, current, batteries and cables (Ctrl+2)">
                         <StackPanel Orientation="Horizontal">
                                 <materialDesign:PackIcon Kind="Gauge" Style="{StaticResource SidebarIcon}" />
                                 <TextBlock Style="{StaticResource SidebarLabel}" Text="Capacity" />
@@ -216,7 +288,7 @@
                         Checked="Nav_Checked"
                         GroupName="Nav"
                         Style="{StaticResource SidebarItem}"
-                        ToolTip="What is wrong and where">
+                        ToolTip="What is wrong, where, and what to do about it (Ctrl+3)">
                         <DockPanel>
                             <Grid DockPanel.Dock="Right" Style="{StaticResource SidebarBadgeHost}">
                                 <StackPanel Orientation="Horizontal">
@@ -248,7 +320,7 @@
                         AutomationProperties.Name="Device configurator"
                         Command="{Binding OpenDeviceConfiguratorCommand}"
                         Style="{StaticResource SidebarCommand}"
-                        ToolTip="Configure control panels and loop modules">
+                        ToolTip="The panel, loop, wire and power supply types you use, with their limits">
                         <StackPanel Orientation="Horizontal">
                             <materialDesign:PackIcon Kind="WrenchOutline" Style="{StaticResource SidebarIcon}" />
                             <TextBlock Style="{StaticResource SidebarLabel}" Text="Device configurator" />
@@ -258,7 +330,7 @@
                         AutomationProperties.Name="Symbols"
                         Command="{Binding OpenSymbolMappingCommand}"
                         Style="{StaticResource SidebarCommand}"
-                        ToolTip="Map symbols to loop elements">
+                        ToolTip="How each device type is drawn in the diagram, and what it does">
                         <StackPanel Orientation="Horizontal">
                             <materialDesign:PackIcon Kind="ShapePlus" Style="{StaticResource SidebarIcon}" />
                             <TextBlock Style="{StaticResource SidebarLabel}" Text="Symbols" />
@@ -279,7 +351,7 @@
                         AutomationProperties.Name="Parameters"
                         Command="{Binding OpenSettingsCommand}"
                         Style="{StaticResource SidebarCommand}"
-                        ToolTip="Configure parameter mappings">
+                        ToolTip="Where Pulse reads the panel, loop and address in your model">
                         <StackPanel Orientation="Horizontal">
                             <materialDesign:PackIcon Kind="TagTextOutline" Style="{StaticResource SidebarIcon}" />
                             <TextBlock Style="{StaticResource SidebarLabel}" Text="Parameters" />
@@ -292,7 +364,7 @@
                         AutomationProperties.Name="Bill of quantities"
                         Command="{Binding OpenBOQCommand}"
                         Style="{StaticResource SidebarCommand}"
-                        ToolTip="Open Bill of Quantities">
+                        ToolTip="Count devices, cables and batteries, and export the list">
                         <StackPanel Orientation="Horizontal">
                             <materialDesign:PackIcon Kind="TableLarge" Style="{StaticResource SidebarIcon}" />
                             <TextBlock Style="{StaticResource SidebarLabel}" Text="Bill of quantities" />
@@ -353,7 +425,7 @@
                         x:Name="PageTitleText"
                         VerticalAlignment="Center"
                         Style="{StaticResource Type.Title}"
-                        Text="Topology" />
+                        Text="Devices" />
                     <TextBlock
                         x:Name="PageSubtitleText"
                         Margin="12,3,0,0"
@@ -368,6 +440,7 @@
             <!--  Body: the page on the left, the live diagram on the right  -->
             <Grid Grid.Row="1" Margin="24,0,24,0">
                 <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
@@ -384,28 +457,22 @@
                             VerticalAlignment="Center"
                             DockPanel.Dock="Right"
                             Orientation="Horizontal">
-                            <CheckBox
-                                Margin="0,0,14,0"
-                                Content="Warnings only"
-                                IsChecked="{Binding ShowWarningsOnly}"
-                                Style="{StaticResource Input.Check}"
-                                ToolTip="Show only items with warnings" />
                             <Button
-                                Margin="0,0,8,0"
+                                Margin="0,0,4,0"
                                 Command="{Binding ResetOverridesCommand}"
-                                Style="{StaticResource Button.Secondary}"
-                                ToolTip="Reset temporary graphic overrides in Revit">
+                                Style="{StaticResource Button.Plain}"
+                                ToolTip="Take away the colours that Pulse has put on elements in the Revit view">
                                 <StackPanel Orientation="Horizontal">
-                                    <materialDesign:PackIcon Kind="FormatPaint" Style="{StaticResource ButtonIconLabel}" />
-                                    <TextBlock Text="Reset view colours" />
+                                    <materialDesign:PackIcon Kind="FormatColorMarkerCancel" Style="{StaticResource ButtonIconLabel}" />
+                                    <TextBlock Text="Clear colours" />
                                 </StackPanel>
                             </Button>
                             <Button
                                 Command="{Binding RefreshCommand}"
-                                Style="{StaticResource Button.Primary}"
-                                ToolTip="Refresh data from Revit">
+                                Style="{StaticResource Button.Secondary}"
+                                ToolTip="Read the model again after you have changed it in Revit (F5)">
                                 <StackPanel Orientation="Horizontal">
-                                    <materialDesign:PackIcon Kind="DatabaseRefresh" Style="{StaticResource ButtonIconLabel}" />
+                                    <materialDesign:PackIcon Kind="Refresh" Style="{StaticResource ButtonIconLabel}" />
                                     <TextBlock Text="Refresh" />
                                 </StackPanel>
                             </Button>
@@ -415,7 +482,7 @@
                             VerticalAlignment="Center"
                             DockPanel.Dock="Left"
                             Style="{StaticResource Type.RowLabel}"
-                            Text="View" />
+                            Text="Showing" />
                         <Grid MaxWidth="420" HorizontalAlignment="Left">
                             <ToggleButton
                                 x:Name="SelectionButton"
@@ -493,8 +560,58 @@
                     </DockPanel>
                 </Border>
 
+                <!--  The one thing to do next, until everything Pulse needs is there  -->
+                <Border
+                    x:Name="NextStepBar"
+                    Grid.Row="1"
+                    Margin="0,0,0,12"
+                    Padding="14,8,8,8"
+                    AutomationProperties.LiveSetting="Polite"
+                    AutomationProperties.Name="Next step"
+                    Background="{DynamicResource Accent.Subtle}"
+                    CornerRadius="{StaticResource Radius.Card}"
+                    Visibility="{Binding HasNextStep, Converter={StaticResource BoolToVis}}">
+                    <DockPanel>
+                        <materialDesign:PackIcon
+                            Width="20"
+                            Height="20"
+                            Margin="0,0,12,0"
+                            VerticalAlignment="Center"
+                            DockPanel.Dock="Left"
+                            Foreground="{DynamicResource Accent.Text}"
+                            Kind="LightbulbOnOutline" />
+                        <Button
+                            Margin="4,0,0,0"
+                            AutomationProperties.Name="Hide this tip"
+                            Command="{Binding DismissNextStepCommand}"
+                            DockPanel.Dock="Right"
+                            Style="{StaticResource Button.Icon}"
+                            ToolTip="Hide until Pulse is opened again">
+                            <materialDesign:PackIcon Width="16" Height="16" Kind="Close" />
+                        </Button>
+                        <Button
+                            Margin="16,0,0,0"
+                            VerticalAlignment="Center"
+                            Command="{Binding NextStepCommand}"
+                            Content="{Binding NextStep.Action}"
+                            DockPanel.Dock="Right"
+                            Style="{StaticResource Button.Primary}" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock
+                                FontWeight="SemiBold"
+                                Text="{Binding NextStep.Title}"
+                                TextWrapping="Wrap" />
+                            <TextBlock
+                                Margin="0,1,0,0"
+                                Foreground="{DynamicResource Text.Secondary}"
+                                Text="{Binding NextStep.Text}"
+                                TextWrapping="Wrap" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
                 <!--  The host has the size of the page even when the columns ask for more, so DiagramPanel can fit them in it  -->
-                <Border Grid.Row="1">
+                <Border Grid.Row="2">
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" MinWidth="456" />
@@ -511,7 +628,7 @@
                                 <RowDefinition x:Name="DetailsRow" Height="300" />
                             </Grid.RowDefinitions>
 
-                            <controls:TopologyView DataContext="{Binding Topology}" />
+                            <controls:TopologyView x:Name="TheTree" DataContext="{Binding Topology}" />
 
                             <GridSplitter
                                 x:Name="DetailsSplitter"
@@ -562,7 +679,7 @@
                                                     <RadioButton
                                                         x:Name="MetricsTab"
                                                         Checked="DetailsTab_Checked"
-                                                        Content="Metrics"
+                                                        Content="Capacity and checks"
                                                         GroupName="Details"
                                                         Style="{StaticResource Segment}" />
                                                 </StackPanel>
@@ -571,7 +688,7 @@
                                                 x:Name="DetailsHeading"
                                                 Margin="8,0,0,0"
                                                 Style="{StaticResource Type.Heading}"
-                                                Text="Details and metrics"
+                                                Text="Details"
                                                 Visibility="Collapsed" />
                                         </Grid>
                                     </DockPanel>
@@ -584,7 +701,15 @@
                                                 <ColumnDefinition x:Name="InspectorColumn" Width="*" />
                                                 <ColumnDefinition x:Name="MetricsColumn" Width="0" />
                                             </Grid.ColumnDefinitions>
-                                            <controls:InspectorPanel x:Name="Inspector" DataContext="{Binding Inspector}" />
+                                            <DockPanel x:Name="InspectorHost">
+                                                <!--  What can be done with the chosen item, in words; its row in the tree has the same as icons  -->
+                                                <ContentControl
+                                                    Content="{Binding Topology.SelectedNode}"
+                                                    ContentTemplate="{StaticResource NodeActions}"
+                                                    DockPanel.Dock="Top"
+                                                    Focusable="False" />
+                                                <controls:InspectorPanel x:Name="Inspector" DataContext="{Binding Inspector}" />
+                                            </DockPanel>
                                             <Border
                                                 x:Name="MetricsHost"
                                                 Grid.Column="1"
@@ -652,7 +777,7 @@
                     <TextBlock
                         HorizontalAlignment="Center"
                         Style="{StaticResource Type.Heading}"
-                        Text="Collecting data..." />
+                        Text="Reading the model…" />
                     <ProgressBar
                         Width="220"
                         Height="4"

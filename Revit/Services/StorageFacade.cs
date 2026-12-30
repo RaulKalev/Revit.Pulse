@@ -61,6 +61,10 @@ namespace Pulse.Revit.Services
         private readonly FetchCategoryParametersHandler _fetchCategoryParamsHandler;
         private readonly ExternalEvent _fetchCategoryParamsEvent;
 
+        // What the parameters of a category hold (parameters window)
+        private readonly ScanParametersHandler _scanParametersHandler;
+        private readonly ExternalEvent _scanParametersEvent;
+
         // Lighting: assign current selection to a DALI line
         private readonly AssignToLineHandler _assignToLineHandler;
         private readonly ExternalEvent _assignToLineEvent;
@@ -84,6 +88,7 @@ namespace Pulse.Revit.Services
         private int _pickElementPending;
         private int _pickMultiplePending;
         private int _categoryScanPending;
+        private int _parameterScanPending;
         private int _assignToLinePending;
         private int _interactiveAssignPending;
 
@@ -124,6 +129,9 @@ namespace Pulse.Revit.Services
 
             _fetchCategoryParamsHandler = new FetchCategoryParametersHandler();
             _fetchCategoryParamsEvent   = ExternalEvent.Create(_fetchCategoryParamsHandler);
+
+            _scanParametersHandler = new ScanParametersHandler();
+            _scanParametersEvent   = ExternalEvent.Create(_scanParametersHandler);
 
             _assignToLineHandler = new AssignToLineHandler();
             _assignToLineEvent   = ExternalEvent.Create(_assignToLineHandler);
@@ -555,6 +563,35 @@ namespace Pulse.Revit.Services
                 EndInteraction(ref _categoryScanPending);
                 onError?.Invoke(new InvalidOperationException(
                     "Revit rejected the parameter-scan ExternalEvent request."));
+            }
+        }
+
+        /// <summary>
+        /// Reads which parameters the elements of a category have and what is in them. Changes nothing in the model.
+        /// The callbacks come on the UI thread.
+        /// </summary>
+        public void ScanParameters(
+            string categoryName,
+            Action<Pulse.Core.Modules.Setup.ParameterScan> onCompleted,
+            Action<Exception> onError = null)
+        {
+            if (!TryBeginInteraction(ref _parameterScanPending, onError, "parameter scan"))
+                return;
+            _scanParametersHandler.CategoryName = categoryName;
+            _scanParametersHandler.OnCompleted = scan =>
+            {
+                EndInteraction(ref _parameterScanPending);
+                onCompleted?.Invoke(scan);
+            };
+            _scanParametersHandler.OnError = exception =>
+            {
+                EndInteraction(ref _parameterScanPending);
+                onError?.Invoke(exception);
+            };
+            if (!RaiseChecked(_scanParametersEvent, "parameter scan"))
+            {
+                EndInteraction(ref _parameterScanPending);
+                onError?.Invoke(new InvalidOperationException("Revit rejected the parameter scan."));
             }
         }
 

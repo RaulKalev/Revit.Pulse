@@ -49,12 +49,16 @@ namespace Pulse.UI.Controls
                 {
                     Cards.Children.Remove(HealthCard);
                     Cards.Children.Remove(DistributionCard);
+                    QuickActions.Children.Remove(HighlightButton);
+                    QuickActions.Children.Remove(PromptButton);
                 }
                 else if (value == MetricsPanelMode.Checks)
                 {
+                    Cards.Children.Remove(OverviewCard);
                     Cards.Children.Remove(CapacityCard);
                     Cards.Children.Remove(BatteryCard);
                     Cards.Children.Remove(CablingCard);
+                    QuickActions.Children.Remove(RoutingButton);
                 }
             }
         }

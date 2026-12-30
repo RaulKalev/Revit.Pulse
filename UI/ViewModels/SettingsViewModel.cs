@@ -3,79 +3,48 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Windows.Input;
-using MaterialDesignThemes.Wpf;
+using Pulse.Core.Modules.Setup;
 using Pulse.Core.Settings;
 
 namespace Pulse.UI.ViewModels
 {
     /// <summary>
-    /// Editable ViewModel wrapper around a single ParameterMapping.
-    /// Exposed as rows in the Settings dialog.
-    /// </summary>
-    public class ParameterMappingViewModel : ViewModelBase
-    {
-        /// <summary>Logical key used internally by the module (e.g. "Panel", "Address").</summary>
-        public string LogicalName { get; }
-
-        /// <summary>Whether this mapping is essential for the module to function.</summary>
-        public bool IsRequired { get; }
-
-        /// <summary>The factory default Revit parameter name — used by Reset to Defaults.</summary>
-        public string DefaultRevitParameterName { get; }
-
-        private string _revitParameterName;
-        /// <summary>The actual Revit parameter name in the user's model (editable).</summary>
-        public string RevitParameterName
-        {
-            get => _revitParameterName;
-            set => SetField(ref _revitParameterName, value);
-        }
-
-        public ParameterMappingViewModel(ParameterMapping mapping)
-        {
-            if (mapping == null) throw new ArgumentNullException(nameof(mapping));
-            LogicalName = mapping.LogicalName;
-            IsRequired = mapping.IsRequired;
-            RevitParameterName = mapping.RevitParameterName;
-            DefaultRevitParameterName = mapping.DefaultRevitParameterName ?? mapping.RevitParameterName;
-        }
-
-        /// <summary>Convert back to the model type for saving.</summary>
-        public ParameterMapping ToModel() =>
-            new ParameterMapping(LogicalName, RevitParameterName, IsRequired)
-            {
-                DefaultRevitParameterName = DefaultRevitParameterName
-            };
-    }
-
-    /// <summary>
-    /// ViewModel for the Settings dialog.
-    /// Lets users configure the Revit category and parameter name mappings for a module.
+    /// ViewModel for the parameters window: which Revit category the module reads and which parameter holds each value.
+    /// The model is read once for what it has, so that everything is chosen from a list and not typed from memory.
     /// </summary>
     public class SettingsViewModel : ViewModelBase
     {
         private readonly ModuleSettings _defaults;
+        private readonly Action<string, Action<ParameterScan>, Action<Exception>> _scan;
+        private readonly bool _isLighting;
+        private readonly string _noun;
 
         // ─── Display ──────────────────────────────────────────────────────────
         public string ModuleName { get; }
-        public string ModuleDescription { get; }
-        public PackIconKind ModuleIconKind =>
-            ModuleName.IndexOf("Lighting", StringComparison.OrdinalIgnoreCase) >= 0
-                ? PackIconKind.LightbulbOn
-                : PackIconKind.Fire;
+        public string Introduction { get; }
 
-        // ─── Editable fields ─────────────────────────────────────────────────
-        private string _revitCategory;
-        /// <summary>The Revit category name the module collects elements from.</summary>
-        public string RevitCategory
-        {
-            get => _revitCategory;
-            set => SetField(ref _revitCategory, value);
-        }
+        /// <summary>The category the devices are in.</summary>
+        public ParameterMappingViewModel Category { get; private set; }
 
-        /// <summary>Observable list of parameter mappings shown as editable rows.</summary>
+        /// <summary>The rows in the order they are stored.</summary>
         public ObservableCollection<ParameterMappingViewModel> Mappings { get; }
             = new ObservableCollection<ParameterMappingViewModel>();
+
+        private IReadOnlyList<ParameterGroupViewModel> _groups;
+        /// <summary>The rows as the window shows them.</summary>
+        public IReadOnlyList<ParameterGroupViewModel> Groups
+        {
+            get => _groups;
+            private set => SetField(ref _groups, value);
+        }
+
+        private string _saveHint = string.Empty;
+        /// <summary>What is left to choose before it can be saved.</summary>
+        public string SaveHint
+        {
+            get => _saveHint;
+            private set => SetField(ref _saveHint, value);
+        }
 
         // ─── Commands ────────────────────────────────────────────────────────
         public ICommand SaveCommand { get; }
@@ -89,55 +58,183 @@ namespace Pulse.UI.ViewModels
         /// <summary>Raised when the user clicks Cancel (no changes committed).</summary>
         public event Action Cancelled;
 
-        public SettingsViewModel(ModuleSettings current, ModuleSettings defaults,
-                                 string moduleName, string moduleDescription)
+        /// <param name="scan">Reads what the elements of a category have. Without it the names have to be typed.</param>
+        public SettingsViewModel(
+            ModuleSettings current,
+            ModuleSettings defaults,
+            string moduleName,
+            string moduleDescription,
+            Action<string, Action<ParameterScan>, Action<Exception>> scan = null)
         {
-            _defaults = defaults ?? throw new ArgumentNullException(nameof(defaults));
-            ModuleName = moduleName ?? string.Empty;
-            ModuleDescription = moduleDescription ?? string.Empty;
+            _defaults   = defaults ?? throw new ArgumentNullException(nameof(defaults));
+            _scan       = scan;
+            ModuleName  = moduleName ?? string.Empty;
+            _isLighting = ModuleName.IndexOf("Lighting", StringComparison.OrdinalIgnoreCase) >= 0;
+            _noun       = _isLighting ? "luminaires" : "devices";
+            Introduction = $"Show Pulse where your families keep each value. The lists hold the parameters of the {_noun} in this "
+                         + "model, with an example of what is in them.";
 
-            // Seed from current settings (fall back to defaults if current is null)
-            var source = current ?? defaults;
-            RevitCategory = source.Categories?.Count > 0 ? source.Categories[0] : string.Empty;
+            Load(current ?? defaults);
 
+            SaveCommand = new RelayCommand(_ => SettingsSaved?.Invoke(BuildSettings()), _ => SaveHint.Length == 0);
+            ResetDefaultsCommand = new RelayCommand(_ =>
+            {
+                Load(_defaults);
+                ScanAll();
+            });
+            CancelCommand = new RelayCommand(_ => Cancelled?.Invoke());
+
+            ScanAll();
+        }
+
+        private void Load(ModuleSettings source)
+        {
+            string category = source.Categories?.Count > 0 ? source.Categories[0] : string.Empty;
+            Category = Row(
+                new ParameterMapping("Category", category, isRequired: true),
+                new ParameterText(ParameterGroup.Needed, "Category", $"The Revit category your {_noun} are in.", isCategory: true),
+                _noun);
+
+            Mappings.Clear();
             // Only load mappings whose LogicalName still exists in defaults.
             // This prunes stale keys (e.g. CurrentDraw removed in a newer build) automatically.
             var defaultKeys = new HashSet<string>(
-                defaults.ParameterMappings.Select(m => m.LogicalName),
+                _defaults.ParameterMappings.Select(m => m.LogicalName),
                 StringComparer.OrdinalIgnoreCase);
-            foreach (var m in source.ParameterMappings ?? defaults.ParameterMappings)
-            {
+            foreach (var m in source.ParameterMappings ?? _defaults.ParameterMappings)
                 if (defaultKeys.Contains(m.LogicalName))
-                    Mappings.Add(new ParameterMappingViewModel(m));
-            }
+                    Mappings.Add(Row(m));
 
             // Merge-in any keys that exist in defaults but are absent from the stored settings.
             // This ensures newly added parameter keys appear in the UI without requiring a reset.
             var existingKeys = new HashSet<string>(
                 Mappings.Select(m => m.LogicalName),
                 StringComparer.OrdinalIgnoreCase);
-            foreach (var dm in defaults.ParameterMappings)
-            {
+            foreach (var dm in _defaults.ParameterMappings)
                 if (!existingKeys.Contains(dm.LogicalName))
-                    Mappings.Add(new ParameterMappingViewModel(dm));
-            }
+                    Mappings.Add(Row(dm));
 
-            SaveCommand = new RelayCommand(ExecuteSave);
-            ResetDefaultsCommand = new RelayCommand(ExecuteResetDefaults);
-            CancelCommand = new RelayCommand(_ => Cancelled?.Invoke());
+            Arrange();
+            UpdateSaveHint();
+        }
+
+        private ParameterMappingViewModel Row(ParameterMapping mapping)
+        {
+            ParameterText text = ParameterGuide.For(mapping.LogicalName, _isLighting, mapping.IsRequired);
+            string noun = text.Group != ParameterGroup.Panels ? _noun : _isLighting ? "controllers" : "panels";
+            return Row(mapping, text, noun);
+        }
+
+        private ParameterMappingViewModel Row(ParameterMapping mapping, ParameterText text, string noun)
+        {
+            var row = new ParameterMappingViewModel(mapping, text, noun);
+            row.Chosen += OnChosen;
+            return row;
+        }
+
+        private void Arrange()
+        {
+            List<string> order = ParameterGuide.Order(_isLighting).ToList();
+            int PlaceOf(string logicalName)
+            {
+                int place = order.FindIndex(key => string.Equals(key, logicalName, StringComparison.OrdinalIgnoreCase));
+                return place >= 0 ? place : int.MaxValue;
+            }
+            IReadOnlyList<ParameterMappingViewModel> Of(ParameterGroup group) => Mappings
+                .Where(row => row.Group == group)
+                .OrderBy(row => PlaceOf(row.LogicalName))
+                .ToList();
+
+            string one = _isLighting ? "luminaire" : "device";
+            Groups = new[]
+            {
+                new ParameterGroupViewModel($"Where the {_noun} are", string.Empty, new[] { Category }),
+                new ParameterGroupViewModel($"What Pulse needs from every {one}", string.Empty, Of(ParameterGroup.Needed)),
+                new ParameterGroupViewModel("Optional", "Pulse shows and works out more with these.", Of(ParameterGroup.Extra)),
+                new ParameterGroupViewModel("Written by Pulse",
+                    "What you choose in Pulse is also written into these text parameters, for schedules and tags.",
+                    Of(ParameterGroup.Written)),
+                new ParameterGroupViewModel(_isLighting ? "Controllers in the model" : "Panels in the model",
+                    _isLighting ? "Lets Pulse find the controller itself." : "Lets Pulse find the panel itself, for example as the start of a cable route.",
+                    Of(ParameterGroup.Panels)),
+            }.Where(group => group.Rows.Count > 0).ToList();
+        }
+
+        private void OnChosen(ParameterMappingViewModel row)
+        {
+            UpdateSaveHint();
+            if (row == Category) Scan(row, DeviceRows());
+            else if (row.IsCategory) Scan(row, PanelRows());
+        }
+
+        private void UpdateSaveHint()
+        {
+            ParameterMappingViewModel open = new[] { Category }.Concat(Mappings.Where(row => row.IsRequired))
+                .FirstOrDefault(row => !row.IsChosen);
+            SaveHint = open == null ? string.Empty : $"Choose the {open.Title.ToLowerInvariant()} first";
+        }
+
+        /// <summary>Marks the rows the user was sent here for. The window brings the first one into view.</summary>
+        public void Point(IReadOnlyList<string> logicalNames)
+        {
+            foreach (ParameterMappingViewModel row in Mappings)
+                row.IsPointedAt = logicalNames != null
+                    && logicalNames.Contains(row.LogicalName, StringComparer.OrdinalIgnoreCase);
+        }
+
+        // ─── What the model has ──────────────────────────────────────────────
+
+        private sealed class ScanRequest
+        {
+            public ParameterMappingViewModel CategoryRow;
+            public IReadOnlyList<ParameterMappingViewModel> Rows;
+        }
+
+        /// <summary>Revit answers one question at a time.</summary>
+        private readonly List<ScanRequest> _waiting = new List<ScanRequest>();
+        private bool _isScanning;
+
+        private IReadOnlyList<ParameterMappingViewModel> DeviceRows()
+            => Mappings.Where(row => row.Group != ParameterGroup.Panels).ToList();
+
+        private IReadOnlyList<ParameterMappingViewModel> PanelRows()
+            => Mappings.Where(row => row.Group == ParameterGroup.Panels && !row.IsCategory).ToList();
+
+        private void ScanAll()
+        {
+            Scan(Category, DeviceRows());
+            ParameterMappingViewModel panels = Mappings.FirstOrDefault(row => row.Group == ParameterGroup.Panels && row.IsCategory);
+            if (panels != null) Scan(panels, PanelRows());
+        }
+
+        private void Scan(ParameterMappingViewModel categoryRow, IReadOnlyList<ParameterMappingViewModel> rows)
+        {
+            if (_scan == null) return;
+            _waiting.RemoveAll(request => request.CategoryRow == categoryRow);
+            _waiting.Add(new ScanRequest { CategoryRow = categoryRow, Rows = rows });
+            ScanNext();
+        }
+
+        private void ScanNext()
+        {
+            if (_isScanning || _waiting.Count == 0) return;
+            ScanRequest request = _waiting[0];
+            _waiting.RemoveAt(0);
+            _isScanning = true;
+            _scan(request.CategoryRow.RevitParameterName?.Trim() ?? string.Empty,
+                scan => Finish(request, scan, null),
+                error => Finish(request, null, error));
+        }
+
+        private void Finish(ScanRequest request, ParameterScan scan, Exception error)
+        {
+            _isScanning = false;
+            request.CategoryRow.ShowScan(scan, error);
+            foreach (ParameterMappingViewModel row in request.Rows) row.ShowScan(scan, error);
+            ScanNext();
         }
 
         // ─── Helpers ─────────────────────────────────────────────────────────
-
-        private void ExecuteSave() => SettingsSaved?.Invoke(BuildSettings());
-
-        private void ExecuteResetDefaults()
-        {
-            RevitCategory = _defaults.Categories?.Count > 0 ? _defaults.Categories[0] : string.Empty;
-            Mappings.Clear();
-            foreach (var m in _defaults.ParameterMappings)
-                Mappings.Add(new ParameterMappingViewModel(m));
-        }
 
         private ModuleSettings BuildSettings()
         {
@@ -149,8 +246,8 @@ namespace Pulse.UI.ViewModels
                 ParameterMappings = new List<ParameterMapping>()
             };
 
-            if (!string.IsNullOrWhiteSpace(RevitCategory))
-                settings.Categories.Add(RevitCategory.Trim());
+            if (Category.IsChosen)
+                settings.Categories.Add(Category.RevitParameterName.Trim());
 
             foreach (var vm in Mappings)
                 settings.ParameterMappings.Add(vm.ToModel());

@@ -50,7 +50,7 @@ namespace Pulse.Modules.FireAlarm.Rules
                     results.Add(new RuleResult(
                         Name,
                         DefaultSeverity,
-                        $"Device '{device.DisplayName}' has no detection-zone assignment.",
+                        "This device has no detection zone.",
                         device.RevitElementId,
                         device.EntityId));
                 }

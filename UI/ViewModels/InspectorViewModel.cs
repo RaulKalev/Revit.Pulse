@@ -3,6 +3,7 @@ using System.Collections.ObjectModel;
 using System.Linq;
 using Pulse.Core.Graph;
 using Pulse.Core.Modules;
+using Pulse.Core.Modules.Metrics;
 using Pulse.Core.Rules;
 using Pulse.Core.Settings;
 using Pulse.Modules.FireAlarm;
@@ -346,9 +347,23 @@ namespace Pulse.UI.ViewModels
         /// <summary>Warnings associated with the selected entity.</summary>
         public ObservableCollection<WarningItem> Warnings { get; } = new ObservableCollection<WarningItem>();
 
+        /// <summary>The name of the device behind an element ID, or the ID when Pulse does not know it.</summary>
+        private static string NameOfElement(ModuleData data, string elementId)
+        {
+            long id;
+            Node node = long.TryParse(elementId, out id)
+                ? data?.Nodes.FirstOrDefault(item => item.RevitElementId == id && item.NodeType == "Device")
+                : null;
+            return node?.Label ?? "Element " + elementId;
+        }
+
         /// <summary>
         /// Load the inspector with data from the selected node.
         /// </summary>
+        /// <summary>True while a value is being typed: new data must not take it away then.</summary>
+        public bool IsEditing => IsEditingLabel || IsEditingVDrop || IsEditingTemp || IsEditingEol
+            || IsEditingCurrentDrawNormal || IsEditingCurrentDrawAlarm;
+
         public void LoadNode(Node node, ModuleData data)
         {
             // Cancel any in-progress edit when selection changes.
@@ -405,7 +420,7 @@ namespace Pulse.UI.ViewModels
                     if (kvp.Key == "DeviceCount")
                     { Properties.Add(new PropertyItem { Key = "Devices", Value = kvp.Value }); continue; }
                     if (kvp.Key == "HostElementId")
-                    { Properties.Add(new PropertyItem { Key = "Host element ID", Value = kvp.Value }); continue; }
+                    { Properties.Add(new PropertyItem { Key = "Fed from", Value = NameOfElement(data, kvp.Value) }); continue; }
                     if (kvp.Key == "TotalMaNormal")
                     { Properties.Add(new PropertyItem { Key = "Load (normal)", Value = kvp.Value + " mA" }); continue; }
                     if (kvp.Key == "TotalMaAlarm")
@@ -418,8 +433,7 @@ namespace Pulse.UI.ViewModels
                 }
                 else if (node.NodeType == "SubCircuitMember")
                 {
-                    if (kvp.Key == "SubCircuitId")
-                    { Properties.Add(new PropertyItem { Key = "Circuit ID", Value = kvp.Value }); continue; }
+                    if (kvp.Key == "SubCircuitId") continue;
                     if (kvp.Key == "MemberElementId")
                     { Properties.Add(new PropertyItem { Key = "Element ID", Value = kvp.Value }); continue; }
                     if (kvp.Key == "CurrentDraw")
@@ -557,7 +571,8 @@ namespace Pulse.UI.ViewModels
                     Warnings.Add(new WarningItem
                     {
                         Severity = result.Severity,
-                        RuleName = result.RuleName,
+                        Title = FindingCatalogue.LabelOf(result.RuleName,
+                            result.Severity == Severity.Error ? HealthStatus.Error : HealthStatus.Warning),
                         Message = result.Message
                     });
                 }
@@ -689,6 +704,16 @@ namespace Pulse.UI.ViewModels
 
         // ── Current draw edit actions ─────────────────────────────────────
 
+        /// <summary>A number the way Pulse stores it: 3,5 and 3.5 mean the same, and spaces around it mean nothing.</summary>
+        private static string NumberText(string typed)
+        {
+            string text = (typed ?? string.Empty).Trim();
+            string withPoint = text.Replace(',', '.');
+            double number;
+            return double.TryParse(withPoint, System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out number) ? withPoint : text;
+        }
+
         public void BeginEditNormal()
         {
             if (!RevitElementId.HasValue) return;
@@ -709,7 +734,8 @@ namespace Pulse.UI.ViewModels
         {
             if (!RevitElementId.HasValue || !IsEditingCurrentDrawNormal) return;
             IsEditingCurrentDrawNormal = false;
-            var newVal = EditingCurrentDrawNormalText ?? string.Empty;
+            string newVal = NumberText(EditingCurrentDrawNormalText);
+            if (newVal == (CurrentDrawNormal ?? string.Empty)) return;
             CurrentDrawNormal = newVal; // optimistic update
             CurrentDrawValueCommitted?.Invoke(RevitElementId.Value, false, newVal);
         }
@@ -718,7 +744,8 @@ namespace Pulse.UI.ViewModels
         {
             if (!RevitElementId.HasValue || !IsEditingCurrentDrawAlarm) return;
             IsEditingCurrentDrawAlarm = false;
-            var newVal = EditingCurrentDrawAlarmText ?? string.Empty;
+            string newVal = NumberText(EditingCurrentDrawAlarmText);
+            if (newVal == (CurrentDrawAlarm ?? string.Empty)) return;
             CurrentDrawAlarm = newVal; // optimistic update
             CurrentDrawValueCommitted?.Invoke(RevitElementId.Value, true, newVal);
         }
@@ -743,7 +770,8 @@ namespace Pulse.UI.ViewModels
         {
             if (!IsEditingLabel) return;
             IsEditingLabel = false;
-            var newName = EditingLabelText ?? string.Empty;
+            string newName = (EditingLabelText ?? string.Empty).Trim();
+            if (newName.Length == 0 || newName == Title) return;
             Title = newName; // optimistic update
             SubCircuitLabelCommitted?.Invoke(EntityId, newName);
         }
@@ -762,12 +790,14 @@ namespace Pulse.UI.ViewModels
         {
             if (!IsEditingVDrop) return;
             IsEditingVDrop = false;
-            if (!double.TryParse(EditingVDropText ?? "16.7",
+            if (!double.TryParse(NumberText(EditingVDropText),
                     System.Globalization.NumberStyles.Any,
                     System.Globalization.CultureInfo.InvariantCulture, out double pct))
                 return;
             pct = pct < 1.0 ? 1.0 : pct > 50.0 ? 50.0 : pct;
-            VDropDisplay = pct.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + " %";
+            string shown = pct.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + " %";
+            if (shown == VDropDisplay) return;
+            VDropDisplay = shown;
             VDropLimitPctCommitted?.Invoke(EntityId, pct);
         }
 
@@ -786,12 +816,14 @@ namespace Pulse.UI.ViewModels
         {
             if (!IsEditingTemp) return;
             IsEditingTemp = false;
-            if (!double.TryParse(EditingTempText ?? "20",
+            if (!double.TryParse(NumberText(EditingTempText),
                     System.Globalization.NumberStyles.Any,
                     System.Globalization.CultureInfo.InvariantCulture, out double tempC))
                 return;
             tempC = tempC < -40.0 ? -40.0 : tempC > 120.0 ? 120.0 : tempC;
-            TempDisplay = tempC.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + " °C";
+            string shown = tempC.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + " °C";
+            if (shown == TempDisplay) return;
+            TempDisplay = shown;
             CableTempCommitted?.Invoke(EntityId, tempC);
         }
 
@@ -810,14 +842,16 @@ namespace Pulse.UI.ViewModels
         {
             if (!IsEditingEol) return;
             IsEditingEol = false;
-            if (!double.TryParse(EditingEolText ?? "0",
+            if (!double.TryParse(NumberText(EditingEolText),
                     System.Globalization.NumberStyles.Any,
                     System.Globalization.CultureInfo.InvariantCulture, out double ohms))
                 return;
             if (ohms < 0) ohms = 0;
-            EolDisplay = ohms <= 0
+            string shown = ohms <= 0
                 ? "—"
                 : ohms.ToString("F0", System.Globalization.CultureInfo.InvariantCulture) + " Ω";
+            if (shown == EolDisplay) return;
+            EolDisplay = shown;
             EolResistorCommitted?.Invoke(EntityId, ohms);
         }
 
@@ -870,9 +904,10 @@ namespace Pulse.UI.ViewModels
     public class WarningItem
     {
         public Severity Severity { get; set; }
-        public string RuleName { get; set; }
+        /// <summary>The check that found it, in the words of the Checks page.</summary>
+        public string Title { get; set; }
         public string Message { get; set; }
 
-        public string SeverityLabel => Severity.ToString().ToUpperInvariant();
+        public string SeverityLabel => Severity == Severity.Info ? "Note" : Severity.ToString();
     }
 }

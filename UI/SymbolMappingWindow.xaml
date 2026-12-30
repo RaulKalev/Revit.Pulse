@@ -104,9 +104,9 @@
                 </materialDesign:PackIcon>
                 <TextBlock Style="{StaticResource Type.Secondary}" TextWrapping="NoWrap">
                     <Run Text="{Binding MappedCount, Mode=OneWay}" />
-                    <Run Text="/" />
+                    <Run Text="of" />
                     <Run Text="{Binding TotalCount, Mode=OneWay}" />
-                    <Run Text="mapped" />
+                    <Run Text="device types have a symbol" />
                 </TextBlock>
             </StackPanel>
         </DockPanel>
@@ -253,12 +253,19 @@
             <Button
                 Command="{Binding ClearAllCommand}"
                 Style="{StaticResource Button.Plain.Destructive}"
-                ToolTip="Remove all symbol assignments">
+                ToolTip="Take the symbol from every device type">
                 <StackPanel Orientation="Horizontal">
                     <materialDesign:PackIcon Kind="TrashCanOutline" Style="{StaticResource ButtonIconLabel}" />
                     <TextBlock Text="Clear all" />
                 </StackPanel>
             </Button>
+            <Button
+                Margin="8,0,0,0"
+                Command="{Binding UndoClearCommand}"
+                Content="Undo"
+                Style="{StaticResource Button.Secondary}"
+                ToolTip="Put the cleared symbols back"
+                Visibility="{Binding CanUndoClear, Converter={StaticResource BoolToVis}}" />
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                 <Button
                     Command="{Binding CancelCommand}"

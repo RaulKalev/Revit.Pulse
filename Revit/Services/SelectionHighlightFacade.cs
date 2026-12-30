@@ -42,9 +42,19 @@ namespace Pulse.Revit.Services
         /// </summary>
         public void SelectElement(long elementId, IList<long> contextIds = null)
         {
+            _selectHandler.ElementIdsToSelect = null;
             _selectHandler.ElementIdToSelect = elementId;
             _selectHandler.ContextIds = contextIds;
             RaiseChecked(_selectEvent, "select element");
+        }
+
+        /// <summary>
+        /// Select several elements in Revit and zoom to them. Nothing in the model is changed.
+        /// </summary>
+        public void SelectElements(IEnumerable<long> elementIds)
+        {
+            _selectHandler.ElementIdsToSelect = elementIds?.Distinct().ToList() ?? new List<long>();
+            RaiseChecked(_selectEvent, "select elements");
         }
 
         /// <summary>

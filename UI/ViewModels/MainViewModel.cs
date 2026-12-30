@@ -35,7 +35,7 @@ namespace Pulse.UI.ViewModels
     ///   - <see cref="SymbolMappingOrchestrator"/>         — custom symbol library + mapping
     ///   - <see cref="DiagramFeatureService"/>             — diagram wire orchestration
     /// </summary>
-    public class MainViewModel : ViewModelBase
+    public partial class MainViewModel : ViewModelBase
     {
         private readonly UIApplication _uiApp;
 
@@ -94,7 +94,7 @@ namespace Pulse.UI.ViewModels
         public ICommand OpenLightingDeviceManagerCommand { get; }
 
         // Status
-        private string _statusText = "Ready. Press Refresh to load system data.";
+        private string _statusText = "Ready";
         public string StatusText
         {
             get => _statusText;
@@ -237,8 +237,8 @@ namespace Pulse.UI.ViewModels
                 IsLoading = _refreshCoordinator.IsRunning || _refreshCoordinator.HasPending;
                 if (IsLoading)
                     StatusText = _refreshCoordinator.IsRunning
-                        ? "Collecting data from Revit..."
-                        : "Refresh queued...";
+                        ? "Reading the model…"
+                        : "Reading the model again…";
             };
 
             // ── Feature services ─────────────────────────────────────────
@@ -297,7 +297,7 @@ namespace Pulse.UI.ViewModels
                 if (vm?.NodeType == "Loop" || vm?.NodeType == "SubCircuit")
                     vm.IsWireRoutingVisible = !vm.IsWireRoutingVisible;
                 else
-                    StatusText = "Toggle 3D Routing: select a loop or NAC circuit in the tree to enable routing.";
+                    Say("Choose a loop or a NAC circuit first, then its cable route can be drawn in the model.");
             };
             Metrics.OpenBOQRequested = ExecuteOpenBOQ;
 
@@ -371,6 +371,7 @@ namespace Pulse.UI.ViewModels
                 () => _appController.HasCapability(ModuleCapabilities.SymbolMapping));
             OpenBOQCommand = new RelayCommand(ExecuteOpenBOQ);
             OpenLightingDeviceManagerCommand = new RelayCommand(ExecuteOpenLightingDeviceManager);
+            CreateGuidanceCommands();
 
             // Load previously saved settings from Extensible Storage (we are on the API thread here)
             LoadInitialSettings(uiApp.ActiveUIDocument?.Document);
@@ -398,6 +399,12 @@ namespace Pulse.UI.ViewModels
 
             if (!_appController.SetActiveModule(moduleId))
                 return;
+
+            // An open parameter window belongs to the module that was left
+            _settingsWindow?.Close();
+            ForgetUndo();
+            _dismissedSteps.Clear();
+            Topology.SearchText = string.Empty;
 
             ActiveModuleName = _appController.ActiveModule.DisplayName;
             ModuleIconKind = IconForModule(_appController.ActiveModule.ModuleId);
@@ -435,6 +442,7 @@ namespace Pulse.UI.ViewModels
             {
                 RebuildSharedAnalysis();
                 Metrics.RebuildMetrics();
+                UpdateNextStep();
             }
 
             if ((reason & (RefreshReason.DiagramOnly | RefreshReason.AssignmentsChanged)) != 0)
@@ -484,6 +492,7 @@ namespace Pulse.UI.ViewModels
                         configuration,
                         key);
                 Metrics.UseAnalysisSnapshot(data.Analysis);
+                UpdateProblemCounts();
                 scope.SetCounter("capacitySlices", data.Analysis.CapacityByEntityId.Count);
                 scope.SetCounter("healthSlices", data.Analysis.HealthByScopeId.Count);
             }
@@ -518,7 +527,7 @@ namespace Pulse.UI.ViewModels
                             }
                             catch (Exception ex)
                             {
-                                StatusText = "Error applying refresh to UI: " + ex.Message;
+                                StatusText = "Pulse could not show what it read: " + ex.Message;
                             }
                         });
                 },
@@ -526,7 +535,7 @@ namespace Pulse.UI.ViewModels
                 {
                     _refreshCoordinator.Fail(
                         run.Revision,
-                        () => StatusText = $"Error: {ex.Message}");
+                        () => StatusText = $"Pulse could not read the model: {ex.Message}");
                 },
                 () => _refreshCoordinator.Fail(run.Revision, null),
                 ParameterExtractionPlan.Create(
@@ -614,18 +623,21 @@ namespace Pulse.UI.ViewModels
             var fa = data.GetPayload<FireAlarmPayload>();
             var lg = data.GetPayload<LightingPayload>();
             TotalDevices = fa?.Devices?.Count ?? lg?.Devices?.Count ?? 0;
-            TotalWarnings = data.WarningCount;
-            TotalErrors = data.ErrorCount;
+            UpdateProblemCounts();
 
             // Update topology (assignments must be set before LoadFromModuleData builds the tree)
             // Capture expand state from live memory before rebuilding (disk copy may be stale).
+            bool isFirstLoad = Topology.RootNodes.Count == 0;
             var previouslyExpandedIds = Topology.GetExpandedNodeIds();
             Topology.LoadAssignments(_topologyAssignments);
             Topology.LoadFromModuleData(data, configuration);
-            IEnumerable<string> idsToRestore = previouslyExpandedIds.Count > 0
-                ? (IEnumerable<string>)previouslyExpandedIds
-                : UiStateService.Load().ExpandedNodeIds;
+            ICollection<string> idsToRestore = previouslyExpandedIds.Count > 0
+                ? (ICollection<string>)previouslyExpandedIds
+                : UiStateService.Load().ExpandedNodeIds ?? new HashSet<string>();
             Topology.RestoreExpandState(idsToRestore);
+            // A project that is opened for the first time shows its loops, not only the names of the panels
+            if (isFirstLoad && !idsToRestore.Any(Topology.Contains))
+                Topology.ExpandRoots();
 
             // Update diagram levels and panels
             var devStore = configuration.DeviceConfig;
@@ -648,44 +660,20 @@ namespace Pulse.UI.ViewModels
             // Refresh metrics panel with the new data
             Metrics.Refresh(data, _topologyAssignments, devStore, configuration);
 
-            // Update status
-            int panelCount = panels.Count;
-            int loopCount  = loops.Count;
-            string panelLabel = fa != null ? "panels" : "controllers";
-            string loopLabel  = fa != null ? "loops"  : "lines";
-            StatusText = $"{TotalDevices} devices | {panelCount} {panelLabel} | {loopCount} {loopLabel} | {TotalWarnings} warnings | {TotalErrors} errors";
+            // The details show what the model says now, and nothing when the element is gone or belongs to another module
+            Node shown = Topology.SelectedNode?.GraphNode;
+            if (shown == null) Inspector.Clear();
+            else if (!Inspector.IsEditing) Inspector.LoadNode(shown, data);
 
-            // Sub-device assignment diagnostic: tell the user exactly why a pick did/didn't appear.
+            SayModelRead();
             if (_pendingSubDeviceElementId.HasValue)
             {
-                long checkId = _pendingSubDeviceElementId.Value;
+                long addedId = _pendingSubDeviceElementId.Value;
                 _pendingSubDeviceElementId = null;
-
-                var found = fa?.Devices?.FirstOrDefault(d => d.RevitElementId == checkId);
-                if (found == null)
-                {
-                    StatusText = $"\u26a0 Element {checkId} was NOT collected after refresh. " +
-                                  "Its Revit category is probably not listed in Settings \u2192 Categories. " +
-                                  "Add the category and refresh again.";
-                }
-                else if (string.IsNullOrEmpty(found.Address) || !found.Address.Contains('.'))
-                {
-                    StatusText = $"\u26a0 Element collected as '{found.DisplayName}' but Address='{found.Address ?? "(none)"}'. " +
-                                  "The Address parameter write may have failed — check the shared parameter exists on the family.";
-                }
-                else
-                {
-                    // Check what parent the topology builder actually wired it to
-                    string loopId = found.LoopId ?? "(none)";
-                    var edge = data.Edges.FirstOrDefault(e => e.TargetId == found.EntityId);
-                    string parentEntityId = edge?.SourceId ?? "(no edge)";
-                    bool parentIsDevice = fa?.Devices?.Any(d => d.EntityId == parentEntityId) ?? false;
-                    string parentLabel = parentIsDevice
-                        ? fa.Devices.First(d => d.EntityId == parentEntityId).DisplayName
-                        : parentEntityId;
-                    StatusText = $"\u2139 '{found.DisplayName}' addr='{found.Address}' loopId='{loopId}' → parent='{parentLabel}' (isDevice={parentIsDevice})";
-                }
+                StatusText = DescribeAddedSubDevice(data, addedId);
             }
+
+            UpdateNextStep();
 
             // Apply current filter
             ApplyFilter();
@@ -693,6 +681,29 @@ namespace Pulse.UI.ViewModels
             // Restore wire routing lines for any loops that were visible before
             RestoreWireRoutingFromStore();
 
+        }
+
+        /// <summary>
+        /// Says whether a device that was put under another one is there now, and if not, what stands in the way.
+        /// </summary>
+        private string DescribeAddedSubDevice(ModuleData data, long elementId)
+        {
+            var devices = data.GetPayload<FireAlarmPayload>()?.Devices;
+            var added = devices?.FirstOrDefault(device => device.RevitElementId == elementId);
+            if (added == null)
+                return "The device you picked is not in the category Pulse reads. Choose its category under Parameters.";
+
+            string addressParameter =
+                _appController.ActiveSettings?.GetRevitParameterName(FireAlarmParameterKeys.Address);
+            if (string.IsNullOrEmpty(added.Address) || added.Address.IndexOf('.') < 0)
+                return $"The address of {added.DisplayName} was not saved. "
+                     + $"Check that its family has the parameter \u201c{addressParameter}\u201d and that it can be edited.";
+
+            string parentId = data.Edges.FirstOrDefault(edge => edge.TargetId == added.EntityId)?.SourceId;
+            var parent = devices.FirstOrDefault(device => device.EntityId == parentId);
+            return parent != null
+                ? $"{added.DisplayName} is now under {parent.DisplayName}."
+                : $"{added.DisplayName} has the address {added.Address}, but no device with the address before the dot was found on its loop.";
         }
 
         /// <summary>
@@ -825,13 +836,7 @@ namespace Pulse.UI.ViewModels
 
             if (ShowWarningsOnly)
             {
-                // Get entity IDs of items with warnings
-                var warningEntityIds = new HashSet<string>(
-                    currentData.RuleResults
-                        .Where(r => r.Severity >= Severity.Warning && r.EntityId != null)
-                        .Select(r => r.EntityId));
-
-                Topology.FilterToEntities(warningEntityIds);
+                Topology.FilterToEntities(EntitiesWithProblems(currentData));
             }
             else
             {
@@ -929,6 +934,8 @@ namespace Pulse.UI.ViewModels
                 _symbolOrchestrator.ApplyMappings(mappings, _topologyAssignments);
                 _roleService.ApplyRoles(vm.GetRoleMappings());
                 _assignmentsService.RequestSave();
+                UpdateNextStep();
+                Say("Symbols saved.");
             };
 
             var win = new SymbolMappingWindow(vm)
@@ -1009,7 +1016,6 @@ namespace Pulse.UI.ViewModels
 
             // Modeless — use Show(), not ShowDialog().
             _boqWindow.Show();
-            StatusText = "BOQ window opened.";
         }
 
         // ── Lighting line handlers ──────────────────────────────────────────────
@@ -1019,7 +1025,7 @@ namespace Pulse.UI.ViewModels
             var (lineParam, ctrlParam) = ResolveLightingParams();
             if (lineParam == null || ctrlParam == null)
             {
-                StatusText = "Configure Line/Controller parameter names in Settings.";
+                Say("Choose the parameters for the line and the controller under Parameters first.");
                 return;
             }
             _storageFacade.RaiseAssignToLine(
@@ -1038,7 +1044,7 @@ namespace Pulse.UI.ViewModels
             var (lineParam, ctrlParam) = ResolveLightingParams();
             if (lineParam == null || ctrlParam == null)
             {
-                StatusText = "Configure Line/Controller parameter names in Settings.";
+                Say("Choose the parameters for the line and the controller under Parameters first.");
                 return;
             }
             _storageFacade.RaiseInteractiveLightingAssign(
@@ -1121,12 +1127,12 @@ namespace Pulse.UI.ViewModels
             string paramName = settings.GetRevitParameterName(paramKey);
             if (string.IsNullOrEmpty(paramName))
             {
-                StatusText = $"Cannot write: '{paramKey}' is not mapped to a Revit parameter in Settings.";
+                StatusText = "Choose the parameter for this value under Parameters first.";
                 return;
             }
 
-            string label = isAlarm ? "Current draw (alarm)" : "Current draw (normal)";
-            StatusText = $"Writing {label}...";
+            string label = isAlarm ? "Current in alarm" : "Current in standby";
+            StatusText = $"Saving {label.ToLowerInvariant()}…";
 
             _storageFacade.WriteParameters(
                 new List<(long, string, string)> { (elementId, paramName, newValue) },
@@ -1139,19 +1145,19 @@ namespace Pulse.UI.ViewModels
                     {
                         if (count > 0)
                         {
-                            StatusText = $"{label} written to Revit.";
+                            SayAfterRefresh($"{label} saved to the device in Revit.");
                             RequestRefresh(RefreshReason.ModelChanged);
                         }
                         else
                         {
-                            StatusText = $"{label}: write succeeded but 0 elements updated \u2014 check '{paramName}' exists on the element.";
+                            StatusText = $"{label} was not saved. Check that the device has the parameter \u201c{paramName}\u201d and that it can be edited.";
                         }
                     }));
                 },
                 ex =>
                 {
                     Application.Current?.Dispatcher?.BeginInvoke(new Action(() =>
-                        StatusText = $"Could not write {label}: {ex.Message}"));
+                        StatusText = $"{label} was not saved: {ex.Message}"));
                 });
         }
 
@@ -1242,14 +1248,14 @@ namespace Pulse.UI.ViewModels
 
                 if (ok)
                 {
-                    StatusText = $"'{option.Label}' added to {hostVm.Label}.";
+                    SayAfterRefresh($"{option.Label} added to {hostVm.Label}.");
                     hostVm.MarkSubDeviceAdded(option);
                     _assignmentsService.RequestSave();
                     RequestRefresh(RefreshReason.AssignmentsChanged | RefreshReason.ModelChanged);
                 }
                 else
                 {
-                    StatusText = $"Could not add '{option.Label}' — SubCircuit not found.";
+                    StatusText = $"{option.Label} was not added, because the NAC circuit is not there any more. Refresh and try again.";
                 }
                 return;
             }
@@ -1264,7 +1270,7 @@ namespace Pulse.UI.ViewModels
 
             if (string.IsNullOrEmpty(loopParamName) || string.IsNullOrEmpty(addrParamName))
             {
-                StatusText = "Cannot assign sub-device: Loop or Address parameter is not mapped in Settings.";
+                StatusText = "Choose the parameters for the loop and the address under Parameters first.";
                 return;
             }
 
@@ -1272,7 +1278,7 @@ namespace Pulse.UI.ViewModels
             hostVm.GraphNode.Properties.TryGetValue("Panel", out string panelValue);
             string newAddress = hostVm.NextSubAddress;
 
-            StatusText = $"Assigning {option.Label} as sub-device…";
+            StatusText = $"Adding {option.Label} under {hostVm.Label}…";
 
             // Force-expand the host device node after rebuild so the new child is visible
             Topology.ScheduleExpand(hostVm.GraphNode.Id);
@@ -1290,21 +1296,21 @@ namespace Pulse.UI.ViewModels
                     {
                         if (count > 0)
                         {
-                            StatusText = $"Sub-device '{option.Label}' → {newAddress} ({count}/3 params written). Refreshing…";
+                            StatusText = $"{option.Label} has the address {newAddress} now.";
                             _pendingSubDeviceElementId = option.ElementId;
                             hostVm.MarkSubDeviceAdded(option);
                             RequestRefresh(RefreshReason.ModelChanged);
                         }
                         else
                         {
-                            StatusText = $"Write failed (0/3 params) — '{option.Label}' does not have Loop/Address/Panel parameters. Add the shared params to its family.";
+                            StatusText = $"{option.Label} was not added, because its family does not have the parameters {ParameterList(panelParamName, loopParamName, addrParamName)}.";
                         }
                     }));
                 },
                 ex =>
                 {
                     Application.Current?.Dispatcher?.BeginInvoke(new Action(() =>
-                        StatusText = $"Could not assign sub-device: {ex.Message}"));
+                        StatusText = $"{option.Label} was not added: {ex.Message}"));
                 });
         }
 
@@ -1322,19 +1328,41 @@ namespace Pulse.UI.ViewModels
 
             if (string.IsNullOrEmpty(scId) || !int.TryParse(elemIdStr, out int elemId)) return;
 
+            SubCircuit before = _scService.CopyOf(scId);
             bool ok = _scService.RemoveDevicesFromSubCircuit(
                 scId, new System.Collections.Generic.List<int> { elemId });
 
             if (ok)
             {
-                StatusText = $"'{memberVm.Label}' removed from SubCircuit.";
+                OfferUndo($"{memberVm.Label} removed from {before.Name}", () => RestoreCircuit(before));
                 _assignmentsService.RequestSave();
                 RequestRefresh(RefreshReason.AssignmentsChanged | RefreshReason.ModelChanged);
             }
             else
             {
-                StatusText = $"Could not remove '{memberVm.Label}' — SubCircuit not found.";
+                StatusText = $"{memberVm.Label} was not removed, because the NAC circuit is not there any more. Refresh and try again.";
             }
+        }
+
+        /// <summary>Puts a NAC circuit back as it was before something was removed from it, or the circuit itself.</summary>
+        private void RestoreCircuit(SubCircuit before)
+        {
+            if (!_scService.Restore(before)) return;
+            _assignmentsService.RequestSave();
+            SayAfterRefresh($"{before.Name} is back as it was.");
+            RequestRefresh(RefreshReason.AssignmentsChanged | RefreshReason.ModelChanged);
+        }
+
+        /// <summary>"“Panel”, “Loop” and “Address”", for messages.</summary>
+        private static string ParameterList(params string[] names)
+        {
+            List<string> quoted = names
+                .Where(name => !string.IsNullOrWhiteSpace(name))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Select(name => "\u201c" + name + "\u201d")
+                .ToList();
+            if (quoted.Count < 2) return quoted.FirstOrDefault() ?? string.Empty;
+            return string.Join(", ", quoted.Take(quoted.Count - 1)) + " and " + quoted[quoted.Count - 1];
         }
 
         private void OnPickMultipleForSubCircuitRequested(TopologyNodeViewModel subCircuitVm)
@@ -1355,10 +1383,10 @@ namespace Pulse.UI.ViewModels
                     _ownerWindow.WindowState = System.Windows.WindowState.Minimized;
             });
 
-            StatusText = "Select devices for " + subCircuitVm.Label + " — finish selection (double-click or Finish button) to confirm…";
+            StatusText = "Select the devices for " + subCircuitVm.Label + " in Revit, then press Finish.";
 
             _storageFacade.PickMultipleElements(
-                "Select sounder/NAC devices for " + subCircuitVm.Label,
+                "Select the sounders for " + subCircuitVm.Label + ", then press Finish",
                 onPicked: pickedIds =>
                 {
                     System.Windows.Application.Current?.Dispatcher?.BeginInvoke(new Action(() =>
@@ -1376,13 +1404,13 @@ namespace Pulse.UI.ViewModels
                         bool ok = _scService.AddDevicesToSubCircuit(subCircuitId, intIds);
                         if (ok)
                         {
-                            StatusText = $"{intIds.Count} device(s) added to {subCircuitVm.Label}. Refreshing\u2026";
+                            SayAfterRefresh($"{(intIds.Count == 1 ? "1 device" : intIds.Count + " devices")} added to {subCircuitVm.Label}.");
                             _assignmentsService.RequestSave();
                             RequestRefresh(RefreshReason.AssignmentsChanged | RefreshReason.ModelChanged);
                         }
                         else
                         {
-                            StatusText = $"Could not add devices — SubCircuit '{subCircuitId}' not found.";
+                            StatusText = "The devices were not added, because the NAC circuit is not there any more. Refresh and try again.";
                         }
                     }));
                 },
@@ -1395,7 +1423,7 @@ namespace Pulse.UI.ViewModels
                             _ownerWindow.WindowState = System.Windows.WindowState.Normal;
                             _ownerWindow.Activate();
                         }
-                        StatusText = "Pick cancelled.";
+                        StatusText = "Nothing was picked.";
                     }));
                 },
                 onError: ex =>
@@ -1407,7 +1435,7 @@ namespace Pulse.UI.ViewModels
                             _ownerWindow.WindowState = System.Windows.WindowState.Normal;
                             _ownerWindow.Activate();
                         }
-                        StatusText = $"Pick failed: {ex.Message}";
+                        StatusText = $"Nothing was picked: {ex.Message}";
                     }));
                 });
         }
@@ -1425,7 +1453,7 @@ namespace Pulse.UI.ViewModels
 
             if (string.IsNullOrEmpty(loopParamName) || string.IsNullOrEmpty(addrParamName))
             {
-                StatusText = "Cannot assign sub-device: Loop or Address parameter is not mapped in Settings.";
+                StatusText = "Choose the parameters for the loop and the address under Parameters first.";
                 return;
             }
 
@@ -1440,13 +1468,13 @@ namespace Pulse.UI.ViewModels
                     _ownerWindow.WindowState = System.Windows.WindowState.Minimized;
             });
 
-            StatusText = "Pick a device in the Revit viewport…";
+            StatusText = "Click the device in the Revit view.";
 
             // Force-expand the host device node after rebuild so the new child is visible
             Topology.ScheduleExpand(hostVm.GraphNode.Id);
 
             _storageFacade.PickElement(
-                "Select a device to assign to " + (hostVm.Label ?? "this device"),
+                "Click the device that goes under " + (hostVm.Label ?? "this device"),
                 onPicked: pickedElementId =>
                 {
                     // Still on the Revit API thread — marshal to UI thread
@@ -1459,7 +1487,7 @@ namespace Pulse.UI.ViewModels
                             _ownerWindow.Activate();
                         }
 
-                        StatusText = $"Writing Loop + Address to picked element…";
+                        StatusText = "Adding the device…";
 
                         _storageFacade.WriteParameters(
                             new List<(long, string, string)>
@@ -1474,21 +1502,21 @@ namespace Pulse.UI.ViewModels
                                 {
                                     if (count > 0)
                                     {
-                                        StatusText = $"Picked element → {newAddress} ({count}/3 params written). Refreshing…";
+                                        StatusText = $"The device has the address {newAddress} now.";
                                         _pendingSubDeviceElementId = pickedElementId;
                                         hostVm.IncrementSubDeviceCount();
                                         RequestRefresh(RefreshReason.ModelChanged);
                                     }
                                     else
                                     {
-                                        StatusText = $"Write failed (0/3 params) — picked element does not have Loop/Address/Panel parameters. Add the shared params to its family.";
+                                        StatusText = $"The device was not added, because its family does not have the parameters {ParameterList(panelParamName, loopParamName, addrParamName)}.";
                                     }
                                 }));
                             },
                             ex =>
                             {
                                 Application.Current?.Dispatcher?.BeginInvoke(new Action(() =>
-                                    StatusText = $"Could not write to picked element: {ex.Message}"));
+                                    StatusText = $"The device was not added: {ex.Message}"));
                             });
                     }));
                 },
@@ -1501,7 +1529,7 @@ namespace Pulse.UI.ViewModels
                             _ownerWindow.WindowState = System.Windows.WindowState.Normal;
                             _ownerWindow.Activate();
                         }
-                        StatusText = "Pick cancelled.";
+                        StatusText = "Nothing was picked.";
                     }));
                 },
                 onError: ex =>
@@ -1513,7 +1541,7 @@ namespace Pulse.UI.ViewModels
                             _ownerWindow.WindowState = System.Windows.WindowState.Normal;
                             _ownerWindow.Activate();
                         }
-                        StatusText = $"Pick failed: {ex.Message}";
+                        StatusText = $"Nothing was picked: {ex.Message}";
                     }));
                 });
         }
@@ -1533,7 +1561,10 @@ namespace Pulse.UI.ViewModels
             string loopParam = settings.GetRevitParameterName(FireAlarmParameterKeys.Loop);
             string addrParam = settings.GetRevitParameterName(FireAlarmParameterKeys.Address);
 
-            StatusText = $"Removing sub-device '{subDeviceVm.Label}'\u2026";
+            string label = subDeviceVm.Label;
+            subDeviceVm.GraphNode.Properties.TryGetValue("Loop", out string loopBefore);
+            subDeviceVm.GraphNode.Properties.TryGetValue("Address", out string addressBefore);
+            StatusText = $"Removing {label}\u2026";
 
             _storageFacade.WriteParameters(
                 new List<(long, string, string)>
@@ -1545,17 +1576,35 @@ namespace Pulse.UI.ViewModels
                 {
                     Application.Current?.Dispatcher?.BeginInvoke(new Action(() =>
                     {
-                        StatusText = count > 0
-                            ? $"Sub-device '{subDeviceVm.Label}' removed."
-                            : "Remove failed \u2014 Loop/Address params could not be cleared.";
+                        if (count > 0)
+                            OfferUndo($"{label} removed", () => WriteBack(label, elementId,
+                                (loopParam, loopBefore), (addrParam, addressBefore)));
+                        else
+                            SayAfterRefresh($"{label} was not removed, because {ParameterList(loopParam, addrParam)} cannot be edited on it.");
                         RequestRefresh(RefreshReason.ModelChanged);
                     }));
                 },
                 ex =>
                 {
                     Application.Current?.Dispatcher?.BeginInvoke(new Action(() =>
-                        StatusText = $"Could not remove sub-device: {ex.Message}"));
+                        StatusText = $"{label} was not removed: {ex.Message}"));
                 });
+        }
+
+        /// <summary>Writes the values an element had before a removal.</summary>
+        private void WriteBack(string label, long elementId, params (string Parameter, string Value)[] values)
+        {
+            _storageFacade.WriteParameters(
+                values.Select(value => (elementId, value.Parameter, value.Value ?? string.Empty)).ToList(),
+                count => Application.Current?.Dispatcher?.BeginInvoke(new Action(() =>
+                {
+                    SayAfterRefresh(count > 0
+                        ? $"{label} is back as it was."
+                        : $"{label} could not be put back. Use Undo in Revit.");
+                    RequestRefresh(RefreshReason.ModelChanged);
+                })),
+                ex => Application.Current?.Dispatcher?.BeginInvoke(new Action(() =>
+                    StatusText = $"{label} could not be put back: {ex.Message}")));
         }
 
         // ── SubCircuit handlers ────────────────────────────────────────────────────
@@ -1580,7 +1629,7 @@ namespace Pulse.UI.ViewModels
 
             if (!rawId.HasValue)
             {
-                StatusText = "Cannot create SubCircuit: device has no Revit element ID — try refreshing first.";
+                StatusText = "The NAC circuit was not made, because the device was not found in the model. Refresh and try again.";
                 return;
             }
 
@@ -1588,12 +1637,12 @@ namespace Pulse.UI.ViewModels
             {
                 _scService.CreateSubCircuit((int)rawId.Value);
                 _assignmentsService.RequestSave();
-                StatusText = "SubCircuit created. Refreshing\u2026";
+                SayAfterRefresh("NAC circuit made. Add its sounders with the plus on its row.");
                 RequestRefresh(RefreshReason.AssignmentsChanged | RefreshReason.ModelChanged);
             }
             catch (Exception ex)
             {
-                StatusText = $"Could not create SubCircuit: {ex.Message}";
+                StatusText = $"The NAC circuit was not made: {ex.Message}";
             }
         }
 
@@ -1605,14 +1654,16 @@ namespace Pulse.UI.ViewModels
             if (string.IsNullOrEmpty(subCircuitId)) return;
             try
             {
+                SubCircuit before = _scService.CopyOf(subCircuitId);
                 _scService.DeleteSubCircuit(subCircuitId);
                 _assignmentsService.RequestSave();
-                StatusText = "SubCircuit deleted. Refreshing\u2026";
+                if (before != null)
+                    OfferUndo($"{before.Name} deleted", () => RestoreCircuit(before));
                 RequestRefresh(RefreshReason.AssignmentsChanged | RefreshReason.ModelChanged);
             }
             catch (Exception ex)
             {
-                StatusText = $"Could not delete SubCircuit: {ex.Message}";
+                StatusText = $"The NAC circuit was not deleted: {ex.Message}";
             }
         }
 
@@ -1648,18 +1699,18 @@ namespace Pulse.UI.ViewModels
                     {
                         (vm.GraphNode.RevitElementId.Value, paramName, configName)
                     };
-                    writeTarget = "FACP element";
+                    writeTarget = vm.Label;
                 }
                 else if (vm.DescendantDeviceElementIds.Count > 0)
                 {
                     writes = vm.DescendantDeviceElementIds
                         .Select(id => (id, paramName, configName))
                         .ToList();
-                    writeTarget = "descendant devices (no FACP element resolved)";
+                    writeTarget = $"the devices of {vm.Label}";
                 }
                 else
                 {
-                    StatusText = $"Config '{configName}' not written — no Revit element resolved for '{vm.Label}'.";
+                    StatusText = $"The type of {vm.Label} is set in Pulse. It was not written to the model, because no element was found for it.";
                     return;
                 }
             }
@@ -1667,23 +1718,25 @@ namespace Pulse.UI.ViewModels
             {
                 if (vm.DescendantDeviceElementIds.Count == 0)
                 {
-                    StatusText = $"Config '{configName}' not written — no device elements resolved for '{vm.Label}'.";
+                    StatusText = $"The type of {vm.Label} is set in Pulse. It was not written to the model, because the loop has no devices.";
                     return;
                 }
                 writes = vm.DescendantDeviceElementIds
                     .Select(id => (id, paramName, configName))
                     .ToList();
-                writeTarget = $"devices in {vm.Label}";
+                writeTarget = $"the devices of {vm.Label}";
             }
 
             _storageFacade.WriteParameters(
                 writes,
                 count => Application.Current?.Dispatcher?.Invoke(() =>
                     StatusText = count > 0
-                        ? $"Config '{configName}' written to {writeTarget} ({paramName})."
-                        : $"Write succeeded but 0 elements updated — check that '{paramName}' exists as a writable string parameter on the {writeTarget}."),
+                        ? (configName.Length > 0
+                            ? $"{vm.Label} is now {configName}. Saved to {writeTarget}."
+                            : $"{vm.Label} has no type now. Saved to {writeTarget}.")
+                        : $"{vm.Label} is set in Pulse, but not in the model: {writeTarget} has no text parameter \u201c{paramName}\u201d that can be edited."),
                 ex => Application.Current?.Dispatcher?.Invoke(() =>
-                    StatusText = $"Could not write config: {ex.Message}"));
+                    StatusText = $"The type was not written to the model: {ex.Message}"));
         }
 
         private void OnPsuAssigned(TopologyNodeViewModel vm)
@@ -1697,7 +1750,7 @@ namespace Pulse.UI.ViewModels
             string parameterName = settings?.GetRevitParameterName(FireAlarmParameterKeys.PsuConfig);
             if (string.IsNullOrWhiteSpace(parameterName))
             {
-                StatusText = "PSU assignment saved, but PsuConfig is not mapped to a Revit parameter.";
+                StatusText = "Power supply set in Pulse. To write it to the model too, choose its parameter under Parameters.";
                 return;
             }
 
@@ -1713,7 +1766,7 @@ namespace Pulse.UI.ViewModels
 
             if (!hostElementId.HasValue)
             {
-                StatusText = "PSU assignment saved, but the host Revit element could not be resolved.";
+                StatusText = "Power supply set in Pulse. It was not written to the model, because its device was not found.";
                 return;
             }
 
@@ -1727,12 +1780,12 @@ namespace Pulse.UI.ViewModels
                 {
                     StatusText = count > 0
                         ? (string.IsNullOrEmpty(value)
-                            ? $"Cleared PSU config on the host element ({parameterName})."
-                            : $"PSU config '{value}' written to the host element ({parameterName}).")
-                        : $"PSU assignment saved, but '{parameterName}' was not writable on the host element.";
+                            ? $"{vm.Label} has no power supply now."
+                            : $"{vm.Label} is fed from {value} now.")
+                        : $"Power supply set in Pulse, but not in the model: the device has no text parameter \u201c{parameterName}\u201d that can be edited.";
                 })),
                 ex => Application.Current?.Dispatcher?.BeginInvoke(new Action(() =>
-                    StatusText = $"Could not write PSU config: {ex.Message}")));
+                    StatusText = $"The power supply was not written to the model: {ex.Message}")));
         }
 
         /// <summary>
@@ -1759,7 +1812,7 @@ namespace Pulse.UI.ViewModels
 
             if (vm.DescendantDeviceElementIds.Count == 0)
             {
-                StatusText = $"Wire '{wireName}' not written — no device elements resolved for '{vm.Label}'.";
+                StatusText = $"The wire of {vm.Label} is set in Pulse. It was not written to the model, because the loop has no devices.";
                 return;
             }
 
@@ -1767,10 +1820,10 @@ namespace Pulse.UI.ViewModels
                 vm.DescendantDeviceElementIds.Select(id => (id, paramName, wireName)).ToList(),
                 count => Application.Current?.Dispatcher?.Invoke(() =>
                     StatusText = count > 0
-                        ? $"Wire '{wireName}' written to {count} device(s) ({paramName})."
-                        : $"Write succeeded but 0 elements updated — check that '{paramName}' exists as a writable string parameter on devices."),
+                        ? WireSaved(vm.Label, wireName)
+                        : WireNotInModel(vm.Label, paramName)),
                 ex => Application.Current?.Dispatcher?.Invoke(() =>
-                    StatusText = $"Could not write wire: {ex.Message}"));
+                    StatusText = $"The wire was not written to the model: {ex.Message}"));
 
             // Sync diagram canvas — update in-memory assignment and redraw
             Diagram.SyncLoopWire(vm.ParentLabel ?? string.Empty, vm.Label, vm.AssignedWire);
@@ -1805,7 +1858,7 @@ namespace Pulse.UI.ViewModels
 
             if (elementIds.Count == 0)
             {
-                StatusText = $"Wire '{wireName}' saved, but no Revit elements found for loop '{loopName}'.";
+                StatusText = $"The wire of {loopName} is set in Pulse. It was not written to the model, because the loop has no devices.";
                 return;
             }
 
@@ -1813,29 +1866,56 @@ namespace Pulse.UI.ViewModels
                 elementIds.Select(id => (id, paramName, wireName ?? string.Empty)).ToList(),
                 count => Application.Current?.Dispatcher?.Invoke(() =>
                     StatusText = count > 0
-                        ? $"Wire '{wireName}' written to {count} devices in loop '{loopName}' ({paramName})."
-                        : $"Wire '{wireName}' saved but 0 elements updated — check that '{paramName}' exists as a writable string parameter."),
+                        ? WireSaved(loopName, wireName)
+                        : WireNotInModel(loopName, paramName)),
                 ex => Application.Current?.Dispatcher?.Invoke(() =>
-                    StatusText = $"Could not write wire: {ex.Message}"));
+                    StatusText = $"The wire was not written to the model: {ex.Message}"));
         }
 
-        /// <summary>Open the Settings dialog for the active module.</summary>
-        private void ExecuteOpenSettings()
+        private static string WireSaved(string loop, string wire)
+            => string.IsNullOrEmpty(wire)
+                ? $"{loop} has no wire now. Saved to its devices."
+                : $"{loop} is wired with {wire} now. Saved to its devices.";
+
+        private static string WireNotInModel(string loop, string parameter)
+            => $"The wire of {loop} is set in Pulse, but not in the model: "
+             + $"the devices have no text parameter \u201c{parameter}\u201d that can be edited.";
+
+        private SettingsWindow _settingsWindow;
+
+        private void ExecuteOpenSettings() => OpenSettings(null);
+
+        /// <summary>
+        /// Opens the parameters of the active module. The window stays open beside the main one, because the lists in it
+        /// come from the model and Revit only answers while no dialog holds it.
+        /// </summary>
+        /// <param name="needsAttention">Logical names of the parameters to start with.</param>
+        private void OpenSettings(IReadOnlyList<string> needsAttention)
         {
+            if (_settingsWindow != null)
+            {
+                _settingsWindow.Activate();
+                _settingsWindow.ViewModel.Point(needsAttention);
+                return;
+            }
+
             var activeModule = _appController.ActiveModule;
-            var defaults = activeModule.GetDefaultSettings();
             var settingsVm = new SettingsViewModel(
-                _appController.ActiveSettings, defaults,
+                _appController.ActiveSettings,
+                activeModule.GetDefaultSettings(),
                 activeModule.DisplayName,
-                activeModule.Description);
+                activeModule.Description,
+                (category, onCompleted, onError) => _storageFacade.ScanParameters(category, onCompleted, onError));
 
             settingsVm.SettingsSaved += OnSettingsSaved;
+            settingsVm.Point(needsAttention);
 
-            var settingsWin = new SettingsWindow(settingsVm)
+            _settingsWindow = new SettingsWindow(settingsVm)
             {
                 Owner = _ownerWindow
             };
-            settingsWin.ShowDialog();
+            _settingsWindow.Closed += (s, e) => _settingsWindow = null;
+            _settingsWindow.Show();
         }
 
         /// <summary>
@@ -1849,19 +1929,19 @@ namespace Pulse.UI.ViewModels
             if (!loopVm.IsWireRoutingVisible)
             {
                 // Clear lines for this loop/SubCircuit
-                StatusText = $"Clearing wire routing for {loopVm.Label}…";
+                StatusText = $"Removing the cable route of {loopVm.Label} from the model…";
                 _storageFacade.DrawWireRouting(
                     loopKey,
                     waypoints: null,
                     clearOnly: true,
                     onCompleted: count => Application.Current?.Dispatcher?.BeginInvoke(new Action(() =>
                     {
-                        StatusText = $"Wire routing cleared for {loopVm.Label} ({count} lines removed).";
+                        SayAfterRefresh($"The cable route of {loopVm.Label} is removed from the model.");
                         System.Threading.Interlocked.Increment(ref _routingRevision);
                         RequestRefresh(RefreshReason.RoutingChanged);
                     })),
                     onError: ex => Application.Current?.Dispatcher?.Invoke(() =>
-                        StatusText = $"Could not clear wire routing: {ex.Message}"));
+                        StatusText = $"The cable route was not removed: {ex.Message}"));
                 return;
             }
 
@@ -1875,28 +1955,28 @@ namespace Pulse.UI.ViewModels
             if (waypoints == null || waypoints.Count < 2)
             {
                 StatusText = loopVm.NodeType == "SubCircuit"
-                    ? $"Cannot draw routing for '{loopVm.Label}' — add at least one member device first, or ensure the host element has location data."
-                    : $"No device coordinates for '{loopVm.Label}' — refresh first.";
+                    ? $"{loopVm.Label} has no cable route yet. Add a sounder to it first."
+                    : $"{loopVm.Label} has no cable route yet. It needs at least two devices with a place in the model.";
                 // Revert the toggle since we can't draw
                 loopVm.SetWireRoutingVisibleSilent(false);
                 return;
             }
 
-            StatusText = $"Drawing wire routing for {loopVm.Label} ({waypoints.Count} waypoints)…";
+            StatusText = $"Drawing the cable route of {loopVm.Label} in the model…";
             _storageFacade.DrawWireRouting(
                 loopKey,
                 waypoints,
                 clearOnly: false,
                 onCompleted: count => Application.Current?.Dispatcher?.BeginInvoke(new Action(() =>
                 {
-                    StatusText = $"Wire routing for {loopVm.Label}: {count} model line(s) drawn.";
+                    SayAfterRefresh($"The cable route of {loopVm.Label} is drawn in the model.");
                     System.Threading.Interlocked.Increment(ref _routingRevision);
                     RequestRefresh(RefreshReason.RoutingChanged);
                 })),
                 onError: ex => Application.Current?.Dispatcher?.Invoke(() =>
                 {
                     loopVm.SetWireRoutingVisibleSilent(false);
-                    StatusText = $"Could not draw wire routing: {ex.Message}";
+                    StatusText = $"The cable route was not drawn: {ex.Message}";
                 }));
         }
 
@@ -2054,12 +2134,13 @@ namespace Pulse.UI.ViewModels
             _appController.ApplySettings(newSettings);
 
             // Auto-refresh so the new parameter mappings take effect immediately.
+            SayAfterRefresh("Parameters saved and the model read again.");
             RequestRefresh(RefreshReason.SettingsChanged);
 
             _storageFacade.SaveSettings(
                 newSettings,
-                () => Application.Current?.Dispatcher?.Invoke(() => StatusText = "Settings saved to document."),
-                ex => Application.Current?.Dispatcher?.Invoke(() => StatusText = $"Could not save settings: {ex.Message}"));
+                () => { },
+                ex => Application.Current?.Dispatcher?.Invoke(() => Say($"The parameters were not saved: {ex.Message}")));
         }
     }
 }

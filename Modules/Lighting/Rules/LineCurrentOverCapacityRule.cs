@@ -13,7 +13,7 @@ namespace Pulse.Modules.Lighting.Rules
     public class LineCurrentOverCapacityRule : IRule
     {
         /// <summary>DALI default: 250 mA per line.</summary>
-        private const double DefaultMaxMa = 250.0;
+        public const double MaxMa = 250.0;
 
         public string Name => "LineCurrentOverCapacity";
         public string Description => "Line total current draw exceeds maximum bus capacity.";
@@ -28,12 +28,12 @@ namespace Pulse.Modules.Lighting.Rules
             foreach (Loop line in lg.Lines)
             {
                 double totalMa = line.Devices.Sum(d => d.CurrentDraw ?? 0);
-                if (totalMa > DefaultMaxMa)
+                if (totalMa > MaxMa)
                 {
                     results.Add(new RuleResult(
                         Name,
                         DefaultSeverity,
-                        $"Line '{line.DisplayName}' draws {totalMa:F1} mA, exceeding the maximum of {DefaultMaxMa:F0} mA.",
+                        $"{line.DisplayName} draws {totalMa:F1} mA. The limit is {MaxMa:F0} mA.",
                         line.RevitElementId,
                         line.EntityId));
                 }

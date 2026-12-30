@@ -65,8 +65,8 @@ namespace Pulse.Core.Modules
         /// </summary>
         public List<RuleResult> RuleResults { get; } = new List<RuleResult>();
 
-        /// <summary>Total number of warnings (Severity.Warning or Error).</summary>
-        public int WarningCount => RuleResults.FindAll(r => r.Severity >= Severity.Warning).Count;
+        /// <summary>Total number of warnings (Severity.Warning only, errors are counted apart).</summary>
+        public int WarningCount => RuleResults.FindAll(r => r.Severity == Severity.Warning).Count;
 
         /// <summary>Total number of errors (Severity.Error only).</summary>
         public int ErrorCount => RuleResults.FindAll(r => r.Severity == Severity.Error).Count;

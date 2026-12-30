@@ -44,8 +44,8 @@ namespace Pulse.Modules.FireAlarm.Rules
                     results.Add(new RuleResult(
                         Name,
                         DefaultSeverity,
-                        $"SubCircuit '{sc.Name}' host element (ID {sc.HostElementId}) is not assigned to any loop. " +
-                        "This SubCircuit will not be triggered during a fire alarm.",
+                        $"The device that feeds NAC circuit '{sc.Name}' is not on a loop. " +
+                        "Nothing will start the circuit in a fire alarm.",
                         elementId: null,
                         entityId: "subcircuit::" + sc.Id));
                 }

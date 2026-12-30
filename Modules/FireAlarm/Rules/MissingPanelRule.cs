@@ -37,7 +37,7 @@ namespace Pulse.Modules.FireAlarm.Rules
                     results.Add(new RuleResult(
                         Name,
                         DefaultSeverity,
-                        $"Device '{device.DisplayName}' has no panel assignment.",
+                        "This device has no panel.",
                         device.RevitElementId,
                         device.EntityId));
                 }

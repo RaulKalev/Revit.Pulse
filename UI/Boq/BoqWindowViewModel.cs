@@ -403,7 +403,7 @@ namespace Pulse.UI.Boq
                 if (!existing.Contains(key))
                 {
                     bool shouldBeVisible = defaultVisibleKeys != null && defaultVisibleKeys.Contains(key);
-                    var def = new BoqColumnDefinition(key, key, isVisible: shouldBeVisible)
+                    var def = new BoqColumnDefinition(key, BoqColumnDefinition.HeaderOf(key), isVisible: shouldBeVisible)
                     {
                         IsDiscovered = true
                     };

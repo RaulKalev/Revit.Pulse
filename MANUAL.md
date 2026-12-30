@@ -13,27 +13,22 @@ Use this if you just want to get productive fast.
 1) **Open Pulse**  
    Revit → **RK Tools → Fire Alarm**.
 
-2) **Map your parameters (first time only)**  
-   Pulse → **Parameters** in the sidebar  
-   Set which Revit parameters are used for **Panel**, **Loop**, and **Address**. Save.
+2) **Do what the blue line says**  
+   While something is left to set up, a blue line above the page says what it is, and its button takes you there:
+   the category of the devices, the parameters Pulse reads, the types of your panels and loops, the symbols.
+   When the line is gone, the set-up is done.
 
-3) **Add / confirm your equipment library (first time only)**  
-   Pulse → **Device configurator** in the sidebar  
-   Add your **panel model**, **loop module**, and **wire types** (names you want to select later). Save.
+3) **Look at the system**  
+   - **Devices**: every panel, loop and device. Type in the search box to find one.  
+   - **Capacity**: free addresses, current and batteries of all panels and loops.  
+   - **Checks**: what is wrong, which devices it is about and what to do about it.  
+   - The **diagram** is beside every page.
 
-4) **Refresh**  
-   Click **Refresh** any time you change the model or parameters.
+4) **Put right what Checks lists**  
+   Click a device in the list to select it in Revit, change it there, and Pulse reads the model again.
 
-5) **Assign configs (normal workflow)**  
-   In the **Topology Tree**, select the correct **panel config** and **loop module config** from the dropdowns.  
-   Assign a **wire type** to loops if you want consistent diagram labeling.
-
-6) **Use the Diagram, Capacity and Checks**  
-   - Diagram: confirm the layout looks right (levels, loop sides, wire count).  
-   - **Capacity** and **Checks** in the sidebar: watch addresses, mA, batteries, warnings and errors.
-
-7) **Optional: run System Check**  
-   Click **System check** to copy a system summary to clipboard and paste it into ChatGPT/Claude/etc.
+5) **Deliver**  
+   **Bill of quantities** in the sidebar exports to Excel. The diagram's tool bar saves a PNG and prints.
 
 ---
 
@@ -46,21 +41,33 @@ Use this if you just want to get productive fast.
 | **Address** | A unique number assigned to each device on a loop so the panel can identify it individually. |
 | **Config** | A named hardware model (panel or loop module) stored in the Device Configurator. Selecting a config unlocks that model's capacity limits. |
 | **Wire type** | A named cable entry (e.g. FP200 2×1.5 mm²) stored in the Device Configurator. Used for diagram labelling and voltage-drop calculations. |
-| **SubCircuit (NAC)** | Notification Appliance Circuit — a one-way output circuit driven by a PSU or output module that powers sounders, strobes, and horns. Modelled separately from the addressable loop. |
-| **PSU** | Power Supply Unit — a device in the tree that can host one or more NAC SubCircuit outputs. |
-| **PSU Config** | A named hardware specification for a NAC PSU stored in the Device Configurator (§4.5). Assigning a PSU Config to SubCircuits enables the Battery/PSU section on the host element, including EN 54-4 battery sizing and load checks. |
-| **V-drop** | Voltage drop across a cable run. Pulse calculates this for SubCircuits to confirm the end-of-line voltage stays above the device minimum. |
+| **NAC circuit** | Notification Appliance Circuit — a one-way output circuit driven by a PSU or output module that powers sounders, strobes, and horns. Modelled separately from the addressable loop. |
+| **PSU** | Power Supply Unit — a device in the tree that can host one or more NAC circuit outputs. |
+| **PSU Config** | A named hardware specification for a NAC PSU stored in the Device Configurator (§4.5). Assigning a PSU Config to NAC circuits enables the Battery/PSU section on the host element, including EN 54-4 battery sizing and load checks. |
+| **V-drop** | Voltage drop across a cable run. Pulse calculates this for NAC circuits to confirm the end-of-line voltage stays above the device minimum. |
 | **EOL resistor** | End-of-Line resistor — placed at the far end of a NAC circuit to allow the panel to supervise the wiring. Its value affects V-drop calculations. |
-| **Topology Tree** | The left-hand panel in Pulse showing the Panel → Loop → Device hierarchy of all collected fire alarm elements. |
-| **Inspector** | The detail panel that shows properties of whatever is currently selected in the Topology Tree. |
-| **Dashboard** | The System Intelligence panel showing capacity gauges, health issues, distribution, and cabling info for the selected panel, loop, or SubCircuit. |
+| **Device list** | The left-hand panel in Pulse showing the Panel → Loop → Device hierarchy of all collected fire alarm elements. |
+| **Inspector** | The detail panel that shows properties of whatever is currently selected in the device list. |
+| **Dashboard** | The System Intelligence panel showing capacity gauges, health issues, distribution, and cabling info for the selected panel, loop, or NAC circuit. |
 | **BOQ** | Bill of Quantities — a configurable schedule of all collected devices with grouping, sorting, and custom formula columns. |
 | **Refresh** | The action that re-reads the Revit model and rebuilds the topology, diagram, and dashboard. Run this after any model changes. |
 | **Symbol Mapping** | The table that links a DeviceType string from Revit to a vector symbol shown in the diagram. |
 | **Symbol Designer** | The built-in editor for creating and modifying vector symbols used in the diagram. |
-| **Run System Check** | Exports a structured plain-text system summary to the clipboard for pasting into an AI assistant. |
+| **Copy for an AI review** | Exports a structured plain-text system summary to the clipboard for pasting into an AI assistant. |
 | **Level line** | A horizontal reference line drawn in the diagram at the elevation of a Revit level where devices exist. |
 | **Rank** | The vertical order of a loop in the diagram when two or more loops share the same level elevation. |
+
+---
+
+## Keyboard
+
+| Key | What it does |
+|-----|--------------|
+| **F5** | Reads the model again |
+| **Ctrl + F** | Goes to the search box |
+| **Ctrl + 1 / 2 / 3** | Devices, Capacity, Checks |
+| **Ctrl + Z** | Puts back what was just removed, while the status line offers it |
+| **Esc** | Clears the search, closes an open list |
 
 ---
 
@@ -77,7 +84,7 @@ Use this if you just want to get productive fast.
    - 4.4 [Paper Sizes](#44-paper-sizes)
    - 4.5 [PSU Configs](#45-psu-configs)
 5. [Main Window Layout](#5-main-window-layout)
-6. [Topology Tree](#6-topology-tree)
+6. [Device List](#6-device-list)
    - 6.1 [Hierarchy](#61-hierarchy)
    - 6.2 [Selecting & Highlighting in Revit](#62-selecting--highlighting-in-revit)
    - 6.3 [Assigning Panel & Loop Configurations](#63-assigning-panel--loop-configurations)
@@ -95,11 +102,11 @@ Use this if you just want to get productive fast.
    - 9.3 [Distribution Section](#93-distribution-section)
    - 9.4 [Cabling & Spatial Section](#94-cabling--spatial-section)
 10. [Cable Length Calculation](#10-cable-length-calculation)
-11. [NAC SubCircuit Management](#11-nac-subcircuit-management)
-    - 11.1 [Creating a SubCircuit](#111-creating-a-subcircuit)
+11. [NAC Circuits](#11-nac-circuits)
+    - 11.1 [Creating a NAC circuit](#111-creating-a-nac-circuit)
     - 11.2 [Adding & Removing Devices](#112-adding--removing-devices)
     - 11.3 [Wire Type & V-Drop Settings](#113-wire-type--v-drop-settings)
-12. [Circuit Metrics (SubCircuit Gauges)](#12-circuit-metrics-subcircuit-gauges)
+12. [Circuit Metrics (NAC circuit Gauges)](#12-circuit-metrics-nac-circuit-gauges)
     - 12.1 [Normal Load & Alarm Load](#121-normal-load--alarm-load)
     - 12.2 [V-Drop Calculation](#122-v-drop-calculation)
     - 12.3 [Remaining Voltage](#123-remaining-voltage)
@@ -113,7 +120,7 @@ Use this if you just want to get productive fast.
     - 16.3 [Grouping & Aggregation](#163-grouping--aggregation)
     - 16.4 [Sorting](#164-sorting)
     - 16.5 [Data and Settings Export](#165-data-and-settings-export)
-17. [AI System Check (Run System Check)](#17-ai-system-check-run-system-check)
+17. [Copy for an AI Review](#17-copy-for-an-ai-review)
 18. [Validation Rules Reference](#18-validation-rules-reference)
 19. [Data Persistence Reference](#19-data-persistence-reference)
 
@@ -127,15 +134,15 @@ The main capabilities are:
 
 | Capability | What it does |
 |------------|-------------|
-| **Topology tree** | Live hierarchy of all collected fire-alarm devices, organized by panel and loop |
+| **Device list** | Live hierarchy of all collected fire-alarm devices, organized by panel and loop |
 | **Schematic diagram** | Auto-generated wiring diagram drawn to level lines |
-| **Validation engine** | 9 built-in rules that flag address conflicts, missing data, and SubCircuit wiring issues |
+| **Validation engine** | 9 built-in rules that flag address conflicts, missing data, and NAC circuit wiring issues |
 | **System Intelligence Dashboard** | Live capacity gauges, health issues, device distribution breakdown, and cable-length summary |
-| **NAC SubCircuit management** | Model notification appliance circuits hanging off PSU/output modules, with V-drop calculation |
-| **3D wire routing** | Draw and measure orthogonal model lines in Revit for each loop or SubCircuit |
+| **NAC circuit management** | Model notification appliance circuits hanging off PSU/output modules, with V-drop calculation |
+| **3D wire routing** | Draw and measure orthogonal model lines in Revit for each loop or NAC circuit |
 | **Custom symbols** | Design your own vector symbols and map them to device types in the diagram |
 | **Bill of Quantities** | Configurable device schedule with grouping, sorting, and custom formula columns |
-| **AI System Check** | Export a structured system summary to your clipboard and paste into any AI assistant |
+| **Copy for an AI review** | Export a structured system summary to your clipboard and paste into any AI assistant |
 
 ---
 
@@ -157,39 +164,32 @@ Before Pulse can read your model data, it needs to know which Revit parameters o
 
 ### Opening Settings
 
-Click **Parameters** in the Pulse sidebar.
+Click **Parameters** in the Pulse sidebar, or **Choose parameter** in the blue line when Pulse finds no values.
 
 ### What to configure
 
-The dialog presents a table with two columns:
+Each row is one value Pulse needs. Click its list and choose the parameter: the list shows **the parameters the devices in
+this model really have**, with an example value and on how many devices it is filled. Type in the search box of the list to
+find a parameter **by its name or by a value**. When you know that a device has the number 020 but not where it is kept,
+type 020.
 
-| Column | Meaning |
-|--------|---------|
-| **Logical Name** | The internal field Pulse needs (read-only) |
-| **Revit Parameter Name** | The actual parameter name in your Revit family (editable) |
+The line under each list tells you at once whether the choice works:
 
-Configure each row so the Revit parameter name matches the parameter that carries that value in your model:
+| Line | Meaning |
+|------|---------|
+| ✔ *Filled on 441 of 445, for example "ATS-1"* | The parameter is right |
+| ⚠ *Empty on all 445 devices* | The devices have the parameter, but nothing is in it |
+| ⚠ *The devices do not have this parameter* | The name is wrong, or it belongs to another category |
 
-| Logical Name | What it maps to | Required? |
-|---|---|:---:|
-| **Panel** | Parameter on devices that names the control panel they belong to (e.g. `"Panel"`, `"FA_Panel"`) | ✔ |
-| **Loop** | Parameter that names or numbers the loop (e.g. `"Loop"`, `"Loop Nr"`) | ✔ |
-| **Address** | The device address on the loop (e.g. `"Aadress"`, `"Device Address"`) | ✔ |
-| **Zone** | Parameter that names the detection zone the device belongs to (e.g. `"FA_Zone"`). When mapped and filled, zones appear as a `Zone` property on each device and enable the zone validation rules | — |
-| **DeviceType** | A classification string like `"Smoke Detector"` or `"Sounder"` | — |
-| **CurrentDrawNormal** | Normal-mode current in mA (used for loop load gauges) | — |
-| **CurrentDrawAlarm** | Alarm-mode current in mA (used for loop load gauges and V-drop) | — |
-| **DeviceId** | An optional unique device identifier | — |
-| **PanelConfig** | Parameter where Pulse writes the assigned control-panel config name back to the FACP element | — |
-| **LoopModuleConfig** | Parameter where Pulse writes the assigned loop-module config name back to devices | — |
-| **PsuConfig** | Parameter where Pulse writes the assigned PSU configuration name back to its host element | `FA_PSU_Config` |
-| **PanelElementCategory** | The Revit category where your FACP panel board lives (e.g. `"Electrical Equipment"`) | — |
-| **PanelElementNameParam** | Parameter on FACP elements that holds the panel name (e.g. `"Mark"`) | — |
-| **CircuitElementId** | Parameter on devices that stores the integer ElementId of their electrical circuit | — |
-| **Wire** | Parameter where Pulse writes the assigned wire-type name back to loop devices | — |
-| **NominalVoltage** | Parameter on PSU/output module elements that stores the supply voltage (e.g. 24 V) — used for V-drop | — |
+When another parameter fits by its name and is filled, Pulse offers it with one click.
 
-Also set the **Revit Category** field at the top to the category Pulse should scan for fire-alarm devices (default: `"Fire Alarm Devices"`).
+| Group | Rows |
+|---|---|
+| **Where the devices are** | The Revit category Pulse reads (default *Fire Alarm Devices*) |
+| **What Pulse needs from every device** | Panel, Loop, Address |
+| **Optional** | Device type, Current in normal state, Current in alarm, Supply voltage, Zone, Device ID, Circuit |
+| **Written by Pulse** | Panel type, Loop type, Power supply, Wire |
+| **Panels in the model** | Their category and the parameter with their name |
 
 ### Saving
 
@@ -244,7 +244,7 @@ Each entry represents a loop expansion card or loop controller model.
 
 ### 4.3 Wire Types
 
-Wire type entries are used in two places: the **loop wire assignment** dropdown in the topology tree, and the **SubCircuit wire assignment** for V-drop calculations.
+Wire type entries are used in two places: the **loop wire assignment** dropdown in the device list, and the **NAC circuit wire assignment** for V-drop calculations.
 
 | Field | Description |
 |-------|-----------|
@@ -273,11 +273,11 @@ Define named paper sizes used for diagram printing and export.
 
 ### 4.5 PSU Configs
 
-Each entry represents a **NAC Power Supply Unit** (or output module) model. PSU configs power the Battery/PSU section of the dashboard when assigned to SubCircuits on a host element.
+Each entry represents a **NAC Power Supply Unit** (or output module) model. PSU configs power the Battery/PSU section of the dashboard when assigned to NAC circuits on a host element.
 
 | Field | Description |
 |-------|-------------|
-| **Name** | Identifier shown in the PSU assignment dropdown on SubCircuit cards (e.g. `"Hochiki HPS-4"`) |
+| **Name** | Identifier shown in the PSU assignment dropdown on NAC circuit cards (e.g. `"Hochiki HPS-4"`) |
 | **Voltage (V)** | Nominal output voltage of the PSU, typically `24` V for an EN 54-4 system. Pulse uses this to calculate per-battery-unit voltage (`V / 2`) and V-drop gauges. |
 | **Output Current (A)** | Maximum rated output current in Amperes. Used as the gauge ceiling for the alarm load gauge and for PSU overload health checks. |
 | **Battery Unit (Ah)** | Capacity of one individual battery unit. Set to `0` to skip battery sizing for this PSU. |
@@ -287,53 +287,55 @@ Each entry represents a **NAC Power Supply Unit** (or output module) model. PSU 
 
 Add, edit, or delete PSU configs with the **+**, pencil, and trash buttons. **Save** commits to `device-config.json`.
 
-> **Assigning a PSU config to SubCircuits:** on the SubCircuit card in the Topology Tree, use the **PSU** dropdown to select the appropriate config. All SubCircuits hosted by the same output module should share one PSU config; they are all used together when calculating combined battery requirements.
+> **Assigning a PSU config to NAC circuits:** on the NAC circuit card in the device list, use the **PSU** dropdown to select the appropriate config. All NAC circuits hosted by the same output module should share one PSU config; they are all used together when calculating combined battery requirements.
 ---
 
 ## 5. Main Window Layout
 
 ```
 ┌──────────────┬───────────────────────────────────────────────────┐
-│  Pulse       │  Topology                          [−] [□] [×]    │
+│  Pulse       │  Devices                           [−] [□] [×]    │
 │  Fire Alarm  ├───────────────────────────────────────────────────┤
-│              │  View [Whole system ▾]   Warnings only · Reset    │
-│  SYSTEM      │                          view colours · Refresh   │
-│   Topology   ├─────────────────────────┬─────────────────────────┤
-│   Capacity   │  TOPOLOGY TREE          │  DIAGRAM                │
-│   Checks     │  Panel                  │  Fit · Settings ·       │
-│              │   └─ Loop               │  Paper · dpi · PNG ·    │
-│  SET UP      │       └─ Device         │  Print                  │
-│   Device     ├─────────────────────────┤                         │
-│   configur.  │  DETAILS AND METRICS    │                         │
-│   Symbols    │  Properties · Warnings  │                         │
-│   Parameters │  Capacity · Battery ·   │                         │
-│              │  Cabling · Health       │                         │
-│  DELIVER     │                         │                         │
-│   Bill of    │                         │                         │
+│              │  Showing [Whole system ▾]  Clear colours · Refresh│
+│  SYSTEM      ├───────────────────────────────────────────────────┤
+│   Devices    │  What is left to set up              [Next step]  │
+│   Capacity   ├─────────────────────────┬─────────────────────────┤
+│   Checks     │  Search · Problems only │  DIAGRAM                │
+│              │  Panel                  │  Fit · Settings ·       │
+│  SET UP      │   └─ Loop               │  Paper · dpi · PNG ·    │
+│   Device     │       └─ Device         │  Print                  │
+│   configur.  ├─────────────────────────┤                         │
+│   Symbols    │  DETAILS                │                         │
+│   Parameters │  What you can do with   │                         │
+│              │  the chosen item        │                         │
+│  DELIVER     │  Properties · Warnings  │                         │
+│   Bill of    │  Capacity · Checks      │                         │
 │   quantities │                         │                         │
 │              ├─────────────────────────┴─────────────────────────┤
-│  Appearance  │  Status · devices · warnings · errors             │
+│  Appearance  │  Status · Undo · devices · warnings · errors      │
 └──────────────┴───────────────────────────────────────────────────┘
 ```
 
 The **sidebar** on the left follows the order of the work: look at the system, set it up, deliver it.
 
-- **Topology** shows the Panel → Loop → Device tree. Under it, **Details and metrics** describe the item you have chosen.
-- **Capacity** shows the loads, addresses, battery and cable lengths of the chosen item on a page of its own.
-- **Checks** shows the health status and the device distribution. The red and amber numbers in the sidebar are the errors and warnings in the whole system.
+- **Devices** shows the panels, loops and devices. Under them, **Details** describe the item you have chosen and hold the buttons for what you can do with it.
+- **Capacity** lists the addresses and the current of all panels and loops. Choose one to see its battery and cable lengths.
+- **Checks** lists what is wrong, with the devices and what to do about it. The red and amber numbers in the sidebar are the errors and warnings in the whole system.
 - **Device configurator**, **Symbols** and **Parameters** open the set-up windows (sections 4, 14 and 3).
 - **Bill of quantities** opens the schedule (section 16).
 - **Light appearance / Dark appearance** at the bottom switches the colours of all Pulse windows. The choice is remembered.
 
-The **View** list at the top chooses what the details, Capacity and Checks are about: the whole system, a panel or a loop. Clicking an item in the tree or the diagram does the same.
+The **blue line** says what is left to set up, the most important first, and its button takes you there. Close it with **×** when you do not want it now.
 
-The **Diagram** is on the right on every page. Drag the gap between it and the page to resize it, or hide it with **»** to give the page the whole width. The gap above **Details and metrics** can be dragged too, and the arrow in its heading hides it. In a narrow window the sidebar shows icons only, and **Details** and **Metrics** become two tabs.
+The **Showing** list at the top chooses what the details, Capacity and Checks are about: the whole system, a panel or a loop. Clicking an item in the tree or the diagram does the same.
 
-The **status bar** along the bottom shows what Pulse is doing, the device count, the warnings and the errors.
+The **Diagram** is on the right on every page. Drag the gap between it and the page to resize it, or hide it with **»** to give the page the whole width. The gap above **Details** can be dragged too, and the arrow in its heading hides it. In a narrow window the sidebar shows icons only, and **Details** and **Capacity and checks** become two tabs.
+
+The **status line** along the bottom shows what Pulse is doing, the device count, the warnings and the errors. When you delete a circuit or take a device off it, Pulse does not ask first. The status line offers **Undo** for 15 seconds instead.
 
 ---
 
-## 6. Topology Tree
+## 6. Device List
 
 ### 6.1 Hierarchy
 
@@ -353,7 +355,7 @@ Panel 2
 
 - Panels and loops are sorted **numerically** (Panel 1, Panel 2, …; Loop 1, Loop 2, …).
 - Devices within each loop are sorted by **address** (numerically first, then alphabetically as a fallback).
-- A PSU/Output-Module device also shows its **SubCircuit ports** when expanded.
+- A PSU/Output-Module device also shows its **NAC circuit ports** when expanded.
 
 Node type indicators visible in the tree:
 
@@ -365,14 +367,16 @@ Node type indicators visible in the tree:
 
 ### 6.2 Selecting & Highlighting in Revit
 
-Clicking any node in the topology tree:
+Clicking any node in the device list:
 1. **Selects** the corresponding element(s) in Revit and zooms the Revit view to them.
 2. **Highlights** the element with a temporary colour override.
 3. **Updates the Inspector** panel to show details for that entity.
 
-Click **Reset view colours** (above the tree) to clear all temporary colour overrides in the model.
+Click **Clear colours** (above the list) to clear all temporary colour overrides in the model.
 
-Tick **Warnings only** (above the tree) to collapse all nodes that have no warnings, making it easier to navigate to problems.
+**Search** above the list finds devices by name, address, type or level while you type. Everything around a match is folded away.
+
+Tick **Problems only** beside it to see only the panels, loops and devices with warnings or errors.
 
 ### 6.3 Assigning Panel & Loop Configurations
 
@@ -401,23 +405,23 @@ Each loop also has a **wire type dropdown**:
 
 ## 7. Inspector Panel
 
-The Inspector is the **Details** half of *Details and metrics*, under the topology tree. It shows details for whatever node is currently selected in the topology tree or diagram.
+**Details** is under the device list. It shows whatever is chosen in the list or in the diagram, and the buttons for what you can do with it.
 
 | Entity | Information shown |
 |--------|------------------|
 | **Panel** | Name, entity ID, device count, warning/error count, capacity gauges (addresses & mA) if a config is assigned |
 | **Loop** | Name, entity ID, device count, warning/error count, capacity gauges if a loop-module config is assigned |
 | **Device** | Name, Revit element ID, address, loop, panel, device type, current draw (normal & alarm modes in mA) |
-| **SubCircuit** | Name (editable), device count, cable length, wire type, V-Drop limit %, cable temperature, EOL resistor |
+| **NAC circuit** | Name (editable), device count, cable length, wire type, V-Drop limit %, cable temperature, EOL resistor |
 
-### Editing SubCircuit properties in the Inspector
+### Editing NAC circuit properties in the Inspector
 
-When a SubCircuit is selected, several fields in the **Properties** section are editable inline (they have a pencil beside them):
+When a NAC circuit is selected, several fields in the **Properties** section are editable inline (they have a pencil beside them):
 
-- **Name** — double-click the title to rename. Press **Enter** or click elsewhere to confirm; **Escape** to cancel.
-- **V-Drop Limit %** — double-click the value to edit. Default is `16.7 %` (≈ 4 V on a 24 V NAC — the typical EN 54-4 limit).
-- **Cable Temperature (°C)** — double-click to edit. Default is `20 °C`. Increasing this derate the resistance and widens the V-drop result.
-- **EOL Resistor (Ω)** — double-click to enter an end-of-line resistor value. When non-zero, a supervisory current ($V_{\text{nom}} / R_{\text{EOL}}$) is added to the normal-mode gauge.
+- **Name** — click the pencil beside the title to rename. Press **Enter** or click elsewhere to confirm; **Escape** to cancel.
+- **V-Drop Limit %** — click the value to edit. Default is `16.7 %` (≈ 4 V on a 24 V NAC — the typical EN 54-4 limit).
+- **Cable Temperature (°C)** — click to edit. Default is `20 °C`. Increasing this derate the resistance and widens the V-drop result.
+- **EOL Resistor (Ω)** — click to enter an end-of-line resistor value. When non-zero, a supervisory current ($V_{\text{nom}} / R_{\text{EOL}}$) is added to the normal-mode gauge.
 
 ### Editing device current draw
 
@@ -435,8 +439,11 @@ The Diagram panel renders an auto-generated schematic wiring diagram based on th
 |--------|--------|
 | **Ctrl + Scroll** | Zoom in / out |
 | **Middle-drag** | Pan |
-| **Double-click middle mouse**, or the **Fit** button | Fit the diagram to the paper boundary |
+| **Double-click middle mouse**, or the **Fit** button | Show the whole diagram, or the whole paper when a paper size is chosen |
 | **Right-click on canvas** | Context menu (Flip loop, Edit wires, etc.) |
+
+Panels stand above each other as long as they do not meet. Two panels on the same level, or a panel whose loops would run
+across the box of another one, stand side by side, and the diagram is zoomed out so that all of them are seen.
 
 ### 8.2 Flip, Extra Wires & Rank
 
@@ -484,13 +491,13 @@ match the current toggle.
 
 ## 9. System Intelligence Dashboard
 
-The System Intelligence Dashboard gives a live read-out whenever a panel, loop, or SubCircuit is selected. You find it in three places: as the **Metrics** half of *Details and metrics* under the tree, and on the **Capacity** and **Checks** pages, which show the same sections with more room (capacity, battery and cabling on the first; health status and distribution on the second).
+The System Intelligence Dashboard gives a live read-out whenever a panel, loop, or NAC circuit is selected, and an overview of all panels and loops when nothing is. You find it in three places: beside the **Details** under the device list, and on the **Capacity** and **Checks** pages, which show the same sections with more room (capacity, battery and cabling on the first; checks and device types on the second).
 
 ### 9.1 Capacity Section
 
 Only visible when a panel or loop with an **assigned configuration** is selected.
 
-When a **PSU host element** (an output module that owns NAC SubCircuits) is selected, the section switches to **Circuit metrics** instead, showing combined Normal Load and Alarm Load gauges across all hosted SubCircuits. See [Section 12.4](#124-psu-host-element--battery--psu-section) for the Battery/PSU section that also appears.
+When a **PSU host element** (an output module that owns NAC circuits) is selected, the section switches to **Circuit metrics** instead, showing combined Normal Load and Alarm Load gauges across all hosted NAC circuits. See [Section 12.4](#124-psu-host-element--battery--psu-section) for the Battery/PSU section that also appears.
 
 | Gauge | What it shows |
 |-------|-------------|
@@ -515,12 +522,19 @@ Remaining-capacity summaries ("X addresses remaining", "Y mA remaining") appear 
 
 ### 9.2 Health Status Section
 
-Lists all active rule violations scoped to the selected panel or loop (or system-wide when nothing is selected). Each row shows:
-- A coloured status badge (⚠ Warning or ✖ Error).
-- A description of the issue and how many occurrences were found.
-- A **Highlight** button that temporarily colours the affected elements in Revit, letting you navigate to them.
+Lists what is wrong in the chosen panel or loop, or in the whole system when nothing is chosen. Problems come first, then
+what is worth knowing, then what is in order. A problem says:
 
-Health issues also include capacity overload rows when address or mA load exceeds the warning/critical thresholds.
+- what it is and how many devices, loops or zones it is about,
+- **what to do about it**. When the cause is in Pulse's own set-up, a button leads there: *Go to Parameters*, *Go to Symbols*
+  or *Go to Device configurator*,
+- which ones they are: **Show all** opens the list, and a click selects the device in Revit and in the device list,
+- **Select in Revit** selects all of them at once, **Colour in Revit** colours them in the active view.
+
+When most devices lack a value, Pulse says that it probably reads the wrong parameter instead of asking you to correct
+hundreds of devices.
+
+The badges in the list and in the diagram, the sidebar and the status line show the same numbers as this page.
 
 ### 9.3 Distribution Section
 
@@ -552,11 +566,11 @@ Shows cable-length estimates for each loop in the selected panel, or for a singl
 
 ## 10. Cable Length Calculation
 
-Pulse calculates cable length for each loop and SubCircuit using one of two methods, applied in this priority order:
+Pulse calculates cable length for each loop and NAC circuit using one of two methods, applied in this priority order:
 
 ### Method 1 — Routed Wire Lines (primary)
 
-If you have used the **3D Wire Routing** feature to draw model lines for a loop or SubCircuit, Pulse reads those lines back on every Refresh and sums their total curve length. This gives you the most accurate measurement because it reflects the actual routed path in the model.
+If you have used the **3D Wire Routing** feature to draw model lines for a loop or NAC circuit, Pulse reads those lines back on every Refresh and sums their total curve length. This gives you the most accurate measurement because it reflects the actual routed path in the model.
 
 The lines are created in Revit internal units (feet) and converted to metres on display.
 
@@ -583,62 +597,62 @@ Devices that have no location coordinates are skipped and noted as "skipped." If
 
 ---
 
-## 11. NAC SubCircuit Management
+## 11. NAC Circuits
 
-A **SubCircuit** models a one-way Notification Appliance Circuit (NAC) output — a run of sounder/strobe/horn devices driven by a PSU or output module on the loop.
+A **NAC circuit** models a one-way Notification Appliance Circuit (NAC) output — a run of sounder/strobe/horn devices driven by a PSU or output module on the loop.
 
 Unlike a detector loop (which is bi-directional and closed), a NAC is a single cable run and is not part of the addressable loop. Pulse handles it separately so you can calculate V-drop and monitor load independently.
 
-### 11.1 Creating a SubCircuit
+### 11.1 Creating a NAC circuit
 
-1. In the Topology tree, locate the **PSU or output-module device** that has the NAC outputs.
+1. In the device list, locate the **PSU or output-module device** that has the NAC outputs.
 2. Expand the device node to reveal its output ports.
 3. Click the **+** button on an output port.
-4. Type a name for the SubCircuit (e.g. `"NAC-01 Level 3"`) and confirm.
-5. The new SubCircuit appears as a child node under the device.
+4. Type a name for the NAC circuit (e.g. `"NAC-01 Level 3"`) and confirm.
+5. The new NAC circuit appears as a child node under the device.
 
 ### 11.2 Adding & Removing Devices
 
 **Add devices:**
-- Click the **+** button on the SubCircuit card.
-- A dropdown lists all sounder/NAC devices that are not yet assigned to any SubCircuit. Select one to add it.
+- Click the **+** button on the NAC circuit card.
+- A dropdown lists all sounder/NAC devices that are not yet assigned to any NAC circuit. Select one to add it.
 - Alternatively, click **Pick from Revit** to minimise Pulse and click directly on elements in the Revit viewport. You can select multiple elements at once.
 
 **Remove a device:**
-- Click the **−** button beside a device row in the SubCircuit card to remove it. The device is released back to the unassigned pool.
+- Click the **−** button beside the device to take it off the circuit. **Undo** in the status line puts it back.
 
-**Delete the SubCircuit:**
-- Click the **trash (🗑)** icon on the SubCircuit card header. All members are released.
+**Delete the NAC circuit:**
+- Click the **trash (🗑)** icon on the NAC circuit card header. All members are released. **Undo** in the status line, or **Ctrl + Z**, puts the circuit back.
 
 ### 11.3 Wire Type & V-Drop Settings
 
-Each SubCircuit has its own independent settings:
+Each NAC circuit has its own independent settings:
 
 | Setting | Where to change | Default |
 |---------|----------------|---------|
-| **Wire type** | Dropdown on the SubCircuit card in the tree | — |
-| **Name** | Double-click the title in the Inspector | — |
-| **V-Drop Limit %** | Double-click value in Inspector Properties | 16.7 % (≈ 4 V on 24 V) |
-| **Cable Temperature (°C)** | Double-click value in Inspector Properties | 20 °C |
-| **EOL Resistor (Ω)** | Double-click value in Inspector Properties | 0 (no EOL) |
+| **Wire type** | Dropdown on the NAC circuit card in the tree | — |
+| **Name** | Click the pencil beside the title in the Inspector | — |
+| **V-Drop Limit %** | Click the value in Inspector Properties | 16.7 % (≈ 4 V on 24 V) |
+| **Cable Temperature (°C)** | Click the value in Inspector Properties | 20 °C |
+| **EOL Resistor (Ω)** | Click the value in Inspector Properties | 0 (no EOL) |
 | **Min Device Voltage (V)** | Stored internally | 16 V |
 
-All SubCircuit data is saved to Revit Extensible Storage and reloaded when the document is reopened.
+All NAC circuit data is saved to Revit Extensible Storage and reloaded when the document is reopened.
 
 ---
 
-## 12. Circuit Metrics (SubCircuit Gauges)
+## 12. Circuit Metrics (NAC circuit Gauges)
 
-When a **SubCircuit** node is selected, the System Intelligence Dashboard switches to **Circuit metrics** and shows four gauges.
+When a **NAC circuit** node is selected, the System Intelligence Dashboard switches to **Circuit metrics** and shows four gauges.
 
 ### 12.1 Normal Load & Alarm Load
 
-These gauges show the aggregate current draw of all devices assigned to the SubCircuit, measured against the loop module's mA capacity.
+These gauges show the aggregate current draw of all devices assigned to the NAC circuit, measured against the loop module's mA capacity.
 
 | Gauge | Current source | Max |
 |-------|---------------|-----|
-| **Normal Load** | Sum of `CurrentDrawNormal` for all SubCircuit members (+supervisory current if EOL resistor set) | Host loop module `MaxMaPerLoop` |
-| **Alarm Load** | Sum of `CurrentDrawAlarm` for all SubCircuit members | Host loop module `MaxMaPerLoop` |
+| **Normal Load** | Sum of `CurrentDrawNormal` for all NAC circuit members (+supervisory current if EOL resistor set) | Host loop module `MaxMaPerLoop` |
+| **Alarm Load** | Sum of `CurrentDrawAlarm` for all NAC circuit members | Host loop module `MaxMaPerLoop` |
 
 > **Supervisory current (when EOL resistor > 0):**
 >
@@ -655,7 +669,7 @@ The **V-Drop gauge** shows how much voltage is lost along the NAC cable run unde
 $$V_{\text{drop}} = I_{\text{alarm}} \times 2 \times R_{\text{per metre}} \times L$$
 
 where:
-- $I_{\text{alarm}}$ = total alarm-mode current in amps (sum of all SubCircuit members' alarm current ÷ 1000)
+- $I_{\text{alarm}}$ = total alarm-mode current in amps (sum of all NAC circuit members' alarm current ÷ 1000)
 - $R_{\text{per metre}}$ = resistance per metre of one conductor (Ω/m), temperature-derated (see below)
 - $L$ = cable length in metres (from routed lines or Manhattan estimate)
 - The factor of **2** accounts for the outgoing and return conductors
@@ -678,7 +692,7 @@ $$V_{\text{drop, max}} = V_{\text{nom}} \times \frac{\text{VDropLimitPct}}{100}$
 
 For example, with a 24 V supply and the default 16.7 % limit: $24 \times 0.167 = 4.0\ \text{V}$.
 
-When the V-drop exceeds this limit the gauge turns red and a matching **Health Issue** row appears in the Health Status section.
+When the V-drop exceeds this limit the gauge turns red and a matching **Health Issue** row appears in the Checks section.
 
 ### 12.3 Remaining Voltage
 
@@ -694,16 +708,16 @@ The gauge maximum equals the nominal supply voltage. Pulse warns you when this v
 
 ### 12.4 PSU Host Element — Battery / PSU Section
 
-When you select the **PSU or output-module element** (the host device that owns one or more SubCircuit outputs) and it has a **PSU Config** assigned, the System Intelligence Dashboard shows a **Battery / PSU** section.
+When you select the **PSU or output-module element** (the host device that owns one or more NAC circuit outputs) and it has a **PSU Config** assigned, the System Intelligence Dashboard shows a **Battery / PSU** section.
 
 #### Header and load gauges
 
-The header reads `"NAC Host · N circuits · M devices"`. Two gauges show the combined load aggregated across all hosted SubCircuits:
+The header reads `"NAC Host · N circuits · M devices"`. Two gauges show the combined load aggregated across all hosted NAC circuits:
 
 | Gauge | What it shows |
 |-------|---------------|
-| **Normal Load** | Total standby current of all devices on all hosted SubCircuits |
-| **Alarm Load** | Total alarm current of all devices on all hosted SubCircuits |
+| **Normal Load** | Total standby current of all devices on all hosted NAC circuits |
+| **Alarm Load** | Total alarm current of all devices on all hosted NAC circuits |
 
 The gauge ceiling (`ScMaMax`) is resolved in this priority order:
 1. `OutputCurrentMaxMa` Revit parameter on the host element (if mapped and non-zero).
@@ -753,25 +767,25 @@ The per-unit voltage is `VoltageV / 2` — for a 24 V system each battery unit o
 
 Use **Copy report** to place the complete plain-text battery/PSU report on the clipboard, or **Save report…** to write it as UTF-8 text. The report uses the same computed metric snapshot as the dashboard and includes the formula trace, recommendation, configured/rated values, load status, and assigned circuits for a field PSU.
 
-> **Requires a PSU Config to be assigned.** If no PSU Config is assigned to the hosted SubCircuits, the Battery/PSU section is hidden. Assign one via the PSU dropdown on any SubCircuit card in the Topology Tree.
+> **Requires a PSU Config to be assigned.** If no PSU Config is assigned to the hosted NAC circuits, the Battery/PSU section is hidden. Assign one via the PSU dropdown on any NAC circuit card in the device list.
 
 ---
 
 ## 13. 3D Wire Routing Visualisation
 
-Every loop card and SubCircuit in the topology tree has a **route wire toggle button** (wire icon). Clicking it draws a set of orthogonal model lines directly into your Revit model.
+Every loop card and NAC circuit in the device list has a **route wire toggle button** (wire icon). Clicking it draws a set of orthogonal model lines directly into your Revit model.
 
 ### How it works
 
-1. Click the **wire route button** on a loop or SubCircuit card.
+1. Click the **wire route button** on a loop or NAC circuit card.
 2. Pulse calculates a Manhattan-routed path (panel → devices in address order → panel) and draws model lines following that path in the active 3D view.
-3. Each loop or SubCircuit gets its own Revit line-style sub-category: `Pulse Wire – {panel} – {loop}` or `Pulse Wire – {device} – {subcircuit}`. This lets you toggle individual loops on and off in Revit's Visibility/Graphics settings independently.
+3. Each loop or NAC circuit gets its own Revit line-style sub-category: `Pulse Wire – {panel} – {loop}` or `Pulse Wire – {device} – {subcircuit}`. This lets you toggle individual loops on and off in Revit's Visibility/Graphics settings independently.
 4. The button icon turns **red** when routing lines are visible for that node.
-5. Click the button again to **clear** the lines for just that loop or SubCircuit.
+5. Click the button again to **clear** the lines for just that loop or NAC circuit.
 
 ### Cable length feedback
 
-On the next **Refresh**, Pulse reads the drawn model lines back automatically. Their total measured length replaces the Manhattan estimate for that loop or SubCircuit's cable length number everywhere (topology card, cabling section, V-drop calculation). This is the recommended workflow for finalising cable length figures.
+On the next **Refresh**, Pulse reads the drawn model lines back automatically. Their total measured length replaces the Manhattan estimate for that loop or NAC circuit's cable length number everywhere (topology card, cabling section, V-drop calculation). This is the recommended workflow for finalising cable length figures.
 
 ### Persistence
 
@@ -801,11 +815,11 @@ Roles make validation rules precise instead of keyword-guessing from the
 device-type label:
 
 - A type with the **PSU Fault Monitor** role satisfies the
-  `SubCircuitMissingFaultMonitor` check (a NAC PSU must be monitored by an
+  `NAC circuitMissingFaultMonitor` check (a NAC PSU must be monitored by an
   input module on a loop).
 - Types with the **Sounder** or **Beacon** role are treated as notification
   appliances — exempt from Panel/Loop/Address requirements and checked by the
-  SubCircuit rules instead. Any *other* assigned role explicitly opts the type
+  NAC circuit rules instead. Any *other* assigned role explicitly opts the type
   **out** of sounder treatment, even if its name contains a word like
   "notification".
 - Projects with no roles assigned keep the legacy keyword-based behaviour.
@@ -938,7 +952,7 @@ Sorting applies in addition to grouping.
 2. Select the field key.
 3. Choose **Ascending** or **Descending**.
 4. The numbers show the order: 1 sorts first.
-5. Click **Apply**.
+5. Click **Update table**.
 
 Multiple sort rules are applied in priority order. Sort rules persist across Refresh and Revit sessions.
 
@@ -947,16 +961,16 @@ Multiple sort rules are applied in priority order. Sort rules persist across Ref
 - **CSV** — writes the visible columns and current grouped/sorted row order as UTF-8 CSV.
 - **Export to Excel** — writes the same view to an Excel workbook with a frozen header, filters, styled group rows, numeric formats, and fitted column widths.
 
-- **Export** (under the settings) — saves the current column visibility, order, grouping, and sorting configuration as a JSON file. Use this to share the layout with a colleague or back it up.
-- **Import** (under the settings) — loads a previously exported JSON file and applies it.
+- **Save settings** (under the settings) — saves the current column visibility, order, grouping, and sorting configuration as a JSON file. Use this to share the layout with a colleague or back it up.
+- **Load settings** (under the settings) — loads a previously exported JSON file and applies it.
 
 Settings are also auto-saved when the BOQ window is closed and restored on re-opening.
 
 ---
 
-## 17. AI System Check (Run System Check)
+## 17. Copy for an AI Review
 
-The **System check** button (with **Highlight issues** and **3D routing** above the metrics, and on the Capacity and Checks pages) generates a structured plain-text summary of your entire fire alarm system and copies it to the clipboard.
+**Copy for an AI review** on the Checks page and under the device list generates a structured plain-text summary of your entire fire alarm system and copies it to the clipboard.
 
 The summary includes:
 - Total device count, panel count, loop count, error and warning counts.
@@ -973,7 +987,7 @@ After copying, a confirmation popup appears briefly to confirm the text is on th
 
 ## 18. Validation Rules Reference
 
-Pulse runs fifteen built-in rules on every Refresh. Warnings and errors appear in the status bar, topology tree badges, and the Health Status section of the Dashboard.
+Pulse runs fifteen built-in rules on every Refresh. Warnings and errors appear in the status line, in the badges of the list and the diagram, and on the Checks page, which says what to do about each.
 
 Several rules classify devices by their **device role** (assigned per device type in the Symbol Mapping window — see §14). When roles are assigned they take precedence; keyword matching on the device-type label is only a fallback for unmapped types/projects.
 
@@ -983,22 +997,22 @@ Several rules classify devices by their **device role** (assigned per device typ
 
 | Rule | Severity | Triggered when |
 |------|----------|---------------|
-| **Missing Panel** | Warning | A device has no panel parameter value (empty or `"(No Panel)"`) |
-| **Missing Loop** | Warning | A device has no loop parameter value (empty or `"(No Loop)"`) |
+| **Missing Panel** | **Error** | A device has no panel parameter value (empty or `"(No Panel)"`) |
+| **Missing Loop** | **Error** | A device has no loop parameter value (empty or `"(No Loop)"`) |
 | **Missing Address** | Warning | A device has no address parameter value |
 | **Duplicate Address** | **Error** | Two or more devices share the same address on the same loop |
-| **Missing Required Parameter** | Warning | A device is missing a value for any of the three required logical parameters: Panel, Loop, or Address |
+| **Missing Required Parameter** | Warning | A sounder on a loop has no address. The rules above report every other missing value, so a missing value counts once |
 
 ---
 
-### SubCircuit rules (active when SubCircuits exist)
+### NAC circuit rules (active when NAC circuits exist)
 
 | Rule | Severity | Triggered when |
 |------|----------|---------------|
-| **SubCircuit Missing Trigger** | Warning | A SubCircuit's host output-module device is not assigned to any loop — it will never be triggered during a fire event |
-| **SubCircuit Missing Fault Monitor** | Warning | SubCircuits are defined but no device type has the **PSU Fault Monitor** role. Keyword fallback (`psu`, `fault`, `monitor`, `input`, `sounder fault`, `nac monitor`) applies only when the project has no role assignments at all |
-| **SubCircuit Duplicate Member** | **Error** | A device appears in more than one SubCircuit |
-| **SubCircuit Orphan Sounder** | Warning | A sounder-type device (role **Sounder**/**Beacon**, or matching keywords `sounder`, `nac`, `notification`, `horn`, `bell`, `siren`, `speaker`, `strobe`, `annunciator`, `buzzer` when unmapped) has no loop assignment and is not assigned to any SubCircuit |
+| **NAC circuit Missing Trigger** | Warning | A NAC circuit's host output-module device is not assigned to any loop — it will never be triggered during a fire event |
+| **NAC circuit Missing Fault Monitor** | Warning | NAC circuits are defined but no device type has the **PSU Fault Monitor** role. Keyword fallback (`psu`, `fault`, `monitor`, `input`, `sounder fault`, `nac monitor`) applies only when the project has no role assignments at all |
+| **NAC circuit Duplicate Member** | **Error** | A device appears in more than one NAC circuit |
+| **NAC circuit Orphan Sounder** | Warning | A sounder-type device (role **Sounder**/**Beacon**, or matching keywords `sounder`, `nac`, `notification`, `horn`, `bell`, `siren`, `speaker`, `strobe`, `annunciator`, `buzzer` when unmapped) has no loop assignment and is not assigned to any NAC circuit |
 
 ---
 
@@ -1012,7 +1026,7 @@ and per-rule enable flags live in the device configuration
 
 | Rule | Severity | Triggered when |
 |------|----------|---------------|
-| **Zone Missing** | Warning | At least one zone exists, but a device has no zone value. Sounder-type devices and SubCircuit members are exempt (they belong to alarm circuits, not detection zones) |
+| **Zone Missing** | Warning | At least one zone exists, but a device has no zone value. Sounder-type devices and NAC circuit members are exempt (they belong to alarm circuits, not detection zones) |
 | **Zone Device Count** | Warning | A zone contains more devices than `maxDevicesPerZone` (default 32 — EN 54-14 guidance) |
 | **Zone Level Span** | Warning | A zone's devices sit on more building levels than `maxZoneSpanLevels` (default 1). Message asks for verification — stairwell/shaft zones are the legitimate exception |
 
@@ -1042,10 +1056,10 @@ no assigned config are not checked. Thresholds live in `complianceLimits` in
 | **Critical address usage** | Error | Address utilisation ≥ 85 % |
 | **High mA load** | Warning | mA utilisation ≥ 70 % |
 | **Critical mA load** | Error | mA utilisation ≥ 85 % |
-| **NAC V-drop limit** | Warning / **Error** | Calculated V-drop reaches 70 % of the SubCircuit's editable V-drop limit (Warning) or exceeds it (**Error**). Uses the same distributed-load model as the Circuit Metrics gauge, so the row and the gauge always agree |
+| **NAC V-drop limit** | Warning / **Error** | Calculated V-drop reaches 70 % of the NAC circuit's editable V-drop limit (Warning) or exceeds it (**Error**). Uses the same distributed-load model as the Circuit Metrics gauge, so the row and the gauge always agree |
 | **NAC low end-voltage** | Warning | Calculated end-of-circuit voltage ($V_{\text{nom}} - V_{\text{drop}}$) falls below the minimum device voltage (default 16 V) |
 
-> NAC V-drop rows are shown both when the SubCircuit itself is selected **and** in
+> NAC V-drop rows are shown both when the NAC circuit itself is selected **and** in
 > the panel-level Health Status view, so an over-limit circuit is visible without
 > drilling into it. Clicking a row highlights the circuit's devices in Revit.
 
@@ -1059,14 +1073,14 @@ Understanding where Pulse stores its data helps when working across documents an
 |------|-----------------|-------|
 | **Parameter mappings, device library (panels, loops, wires, paper sizes)** | `%APPDATA%\Pulse\device-config.json` | Machine-wide — applies to all documents on this PC |
 | **Custom symbol library** | `%APPDATA%\Pulse\custom-symbols.json` | Machine-wide |
-| **Topology assignments** (panel/loop config assignments, wire assignments, flip states, loop ranks, level offsets, symbol mappings, SubCircuits) | Revit Extensible Storage — `PulseTopologyAssignmentsV2` schema | Per-document — travels with the `.rvt` file |
+| **Topology assignments** (panel/loop config assignments, wire assignments, flip states, loop ranks, level offsets, symbol mappings, NAC circuits) | Revit Extensible Storage — `PulseTopologyAssignmentsV2` schema | Per-document — travels with the `.rvt` file |
 | **Diagram settings** (level line visibility) | Revit Extensible Storage — `PulseDiagramSettingsV2` schema | Per-document |
 | **BOQ settings** (column visibility, order, grouping, sorting) | Revit Extensible Storage — `PulseBoqSettingsV2` schema | Per-document |
 | **Window position and size** | `%APPDATA%\Pulse\window_placement.json` | Machine-wide |
 | **Light or dark appearance** | `%APPDATA%\Pulse\appearance.json` | Machine-wide |
 | **UI state** (tree expand/collapse state) | `%APPDATA%\Pulse\ui-state.json` | Machine-wide |
 
-Because topology assignments are stored inside the Revit file, a colleague who opens the same `.rvt` will see the same panel/loop configurations, loop coloring, SubCircuit definitions, and routing visibility states — provided they also have Pulse installed.
+Because topology assignments are stored inside the Revit file, a colleague who opens the same `.rvt` will see the same panel/loop configurations, loop coloring, NAC circuit definitions, and routing visibility states — provided they also have Pulse installed.
 
 Pulse automatically copies older V1 storage into marker-validated V2 schemas on first launch. The old entities are retained for rollback, and existing project settings should remain unchanged.
 

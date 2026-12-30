@@ -4,6 +4,7 @@ using System.Linq;
 using Autodesk.Revit.DB;
 using Pulse.Core.Diagnostics;
 using Pulse.Core.Modules;
+using Pulse.Core.Modules.Setup;
 
 namespace Pulse.Revit.Services
 {
@@ -309,6 +310,91 @@ namespace Pulse.Revit.Services
             }
 
             return keys.OrderBy(k => k, StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        /// <summary>The categories that devices, luminaires and panels are usually placed in.</summary>
+        private static readonly BuiltInCategory[] LikelyCategories =
+        {
+            BuiltInCategory.OST_FireAlarmDevices,
+            BuiltInCategory.OST_LightingFixtures,
+            BuiltInCategory.OST_LightingDevices,
+            BuiltInCategory.OST_ElectricalEquipment,
+            BuiltInCategory.OST_ElectricalFixtures,
+            BuiltInCategory.OST_CommunicationDevices,
+            BuiltInCategory.OST_DataDevices,
+            BuiltInCategory.OST_SecurityDevices,
+            BuiltInCategory.OST_NurseCallDevices,
+            BuiltInCategory.OST_TelephoneDevices,
+            BuiltInCategory.OST_MechanicalEquipment,
+            BuiltInCategory.OST_SpecialityEquipment,
+            BuiltInCategory.OST_GenericModel,
+        };
+
+        /// <summary>No more elements than this are read for the parameter lists.</summary>
+        private const int MostScannedElements = 2000;
+
+        /// <summary>
+        /// Reads which parameters the elements of a category have, on how many of them each has a value, and an example of it.
+        /// Values are read the same way as in a refresh, so what the list shows is what Pulse gets.
+        /// </summary>
+        public ParameterScan ScanParameters(string categoryName)
+        {
+            var scan = new ParameterScan(categoryName);
+            scan.Categories = CountLikelyCategories();
+
+            Category category = FindCategory(categoryName);
+            if (category == null) return scan;
+            scan.CategoryExists = true;
+
+            // The parameters of a type are read once, not again for each of its elements
+            var types = new Dictionary<long, List<KeyValuePair<string, string>>>();
+            FilteredElementCollector Elements() => new FilteredElementCollector(_doc)
+                .OfCategoryId(category.Id)
+                .WhereElementIsNotElementType();
+
+            scan.ElementCount = Elements().GetElementCount();
+            foreach (Element element in Elements())
+            {
+                if (scan.ScannedCount >= MostScannedElements) break;
+                scan.BeginElement();
+                foreach (Parameter parameter in element.Parameters)
+                    scan.Add(parameter.Definition?.Name, RevitExtractionContext.ReadableValue(parameter),
+                        isOnType: false, isWritable: !parameter.IsReadOnly && parameter.StorageType == StorageType.String);
+
+                ElementId typeId = element.GetTypeId();
+                if (typeId == null || typeId == ElementId.InvalidElementId) continue;
+
+                List<KeyValuePair<string, string>> ofType;
+                if (!types.TryGetValue(typeId.Value, out ofType))
+                {
+                    ofType = new List<KeyValuePair<string, string>>();
+                    Element type = _doc.GetElement(typeId);
+                    if (type != null)
+                        foreach (Parameter parameter in type.Parameters)
+                            ofType.Add(new KeyValuePair<string, string>(
+                                parameter.Definition?.Name, RevitExtractionContext.ReadableValue(parameter)));
+                    types[typeId.Value] = ofType;
+                }
+                foreach (KeyValuePair<string, string> parameter in ofType)
+                    scan.Add(parameter.Key, parameter.Value, isOnType: true, isWritable: false);
+            }
+            return scan;
+        }
+
+        private List<ScannedCategory> CountLikelyCategories()
+        {
+            var counted = new List<ScannedCategory>();
+            foreach (BuiltInCategory likely in LikelyCategories)
+            {
+                Category category = Category.GetCategory(_doc, likely);
+                if (category == null) continue;
+                int count = new FilteredElementCollector(_doc)
+                    .OfCategoryId(category.Id)
+                    .WhereElementIsNotElementType()
+                    .GetElementCount();
+                if (count > 0) counted.Add(new ScannedCategory { Name = category.Name, Count = count });
+            }
+            return counted.OrderByDescending(category => category.Count).ToList();
         }
 
         /// <summary>

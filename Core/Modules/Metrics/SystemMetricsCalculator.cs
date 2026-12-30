@@ -6,6 +6,7 @@ using Pulse.Core.Rules;
 using Pulse.Core.Settings;
 using Pulse.Core.SystemModel;
 using Pulse.Modules.FireAlarm;
+using Pulse.Modules.Lighting.Rules;
 
 namespace Pulse.Core.Modules.Metrics
 {
@@ -70,25 +71,33 @@ namespace Pulse.Core.Modules.Metrics
             };
         }
 
-        // ── Health Issues ─────────────────────────────────────────────────────
-
-        private static readonly (string RuleName, string Label, HealthStatus DefaultStatus)[] RuleDescriptions =
+        /// <summary>Addresses and current of a DALI line, against the same limits as the checks.</summary>
+        public static CapacityMetrics ComputeForLine(Loop line)
         {
-            ("DuplicateAddress",         "Duplicate addresses",         HealthStatus.Error),
-            ("MissingAddress",           "Unassigned device addresses", HealthStatus.Warning),
-            ("MissingLoop",              "Devices with no loop",        HealthStatus.Warning),
-            ("MissingPanel",             "Devices with no panel",       HealthStatus.Warning),
-            ("MissingRequiredParameter", "Missing required parameters", HealthStatus.Error),
-        };
+            if (line == null) return null;
+            return new CapacityMetrics
+            {
+                AddressesMax  = LineAddressOverCapacityRule.MaxAddresses,
+                MaMax         = LineCurrentOverCapacityRule.MaxMa,
+                AddressesUsed = line.Devices.Count(device => !string.IsNullOrWhiteSpace(device.Address)),
+                MaUsed        = line.Devices.Sum(device => device.CurrentDraw ?? 0)
+            };
+        }
+
+        // ── Health Issues ─────────────────────────────────────────────────────
 
         /// <summary>
         /// Build a health-issue list scoped to a panel, loop, or the whole system.
         /// Passing null for both panel/loop returns system-wide issues.
+        ///
+        /// Every finding has a row: the basic checks always, the others when they found something. Findings that are
+        /// not about one panel, loop or device are listed for the whole system only.
         /// </summary>
         public static List<HealthIssueItem> ComputeHealthIssues(
             ModuleData data,
             Panel panel = null,
-            Loop  loop  = null)
+            Loop  loop  = null,
+            HealthSubjectIndex subjects = null)
         {
             if (data == null) return new List<HealthIssueItem>();
 
@@ -112,46 +121,118 @@ namespace Pulse.Core.Modules.Metrics
                 }
             }
 
+            if (subjects == null) subjects = new HealthSubjectIndex(data);
+            int deviceCount = loop != null
+                ? loop.Devices.Count
+                : panel != null ? panel.Loops.Sum(l => l.Devices.Count) : subjects.DeviceCount;
+
+            var byRule = new Dictionary<string, List<RuleResult>>(StringComparer.OrdinalIgnoreCase);
+            var ruleOrder = new List<string>(subjects.IsLighting
+                ? FindingCatalogue.LightingBasics
+                : FindingCatalogue.FireAlarmBasics);
+            foreach (RuleResult finding in data.RuleResults)
+            {
+                if (scopeIds != null && (finding.EntityId == null || !scopeIds.Contains(finding.EntityId)))
+                    continue;
+                List<RuleResult> list;
+                if (!byRule.TryGetValue(finding.RuleName, out list))
+                    byRule[finding.RuleName] = list = new List<RuleResult>();
+                list.Add(finding);
+                if (!ruleOrder.Contains(finding.RuleName, StringComparer.OrdinalIgnoreCase))
+                    ruleOrder.Add(finding.RuleName);
+            }
+
             var result = new List<HealthIssueItem>();
-
-            foreach (var (ruleName, label, defaultStatus) in RuleDescriptions)
+            foreach (string ruleName in ruleOrder)
             {
-                var matching = data.RuleResults
-                    .Where(r => string.Equals(r.RuleName, ruleName, StringComparison.OrdinalIgnoreCase)
-                                && (scopeIds == null || r.EntityId == null || scopeIds.Contains(r.EntityId)))
-                    .ToList();
-
-                var elementIds = matching
-                    .Where(r => r.ElementId.HasValue)
-                    .Select(r => r.ElementId.Value)
-                    .Distinct()
-                    .ToList();
-
-                HealthStatus status;
-                if (matching.Count == 0)
-                    status = HealthStatus.Ok;
-                else if (matching.Any(r => r.Severity == Severity.Error))
-                    status = HealthStatus.Error;
-                else
-                    status = HealthStatus.Warning;
-
-                result.Add(new HealthIssueItem
+                List<RuleResult> matching;
+                if (!byRule.TryGetValue(ruleName, out matching))
                 {
-                    RuleName           = ruleName,
-                    Description        = label,
-                    Count              = matching.Count,
-                    Status             = status,
-                    AffectedElementIds = elementIds,
-                });
+                    result.Add(new HealthIssueItem
+                    {
+                        RuleName    = ruleName,
+                        Description = FindingCatalogue.LabelOf(ruleName, HealthStatus.Ok),
+                        Status      = HealthStatus.Ok,
+                    });
+                    continue;
+                }
+
+                // A rule can find both errors and warnings (a loop over its capacity and one close to it)
+                foreach (IGrouping<Severity, RuleResult> group in matching
+                    .GroupBy(finding => finding.Severity)
+                    .OrderByDescending(group => group.Key))
+                {
+                    HealthStatus status = group.Key == Severity.Error
+                        ? HealthStatus.Error
+                        : group.Key == Severity.Warning ? HealthStatus.Warning : HealthStatus.Ok;
+                    var item = new HealthIssueItem
+                    {
+                        RuleName           = ruleName,
+                        Description        = FindingCatalogue.LabelOf(ruleName, status == HealthStatus.Ok ? HealthStatus.Error : status),
+                        Count              = group.Count(),
+                        Status             = status,
+                        IsNote             = status == HealthStatus.Ok,
+                        AffectedElementIds = group
+                            .Where(finding => finding.ElementId.HasValue)
+                            .Select(finding => finding.ElementId.Value)
+                            .Distinct()
+                            .ToList(),
+                        Subjects           = group.Select(subjects.Describe).Where(s => s != null).ToList(),
+                    };
+                    FindingCatalogue.Explain(item, deviceCount > 0 ? (double)item.Count / deviceCount : 0);
+                    result.Add(item);
+                }
             }
 
-            // Also check near-capacity loops (not a rule — derived metric)
-            if (panel != null || loop == null)
+            return result;
+        }
+
+        /// <summary>
+        /// One row for all panels and loops whose current is close to or over the limit, for the whole system. The
+        /// addresses are covered by a rule of their own.
+        /// </summary>
+        public static List<HealthIssueItem> ComputeSystemCurrentIssues(
+            IEnumerable<Panel> panels,
+            IDictionary<string, CapacityMetrics> capacityByEntityId)
+        {
+            var result = new List<HealthIssueItem>();
+            if (panels == null || capacityByEntityId == null) return result;
+
+            var full  = new List<HealthSubject>();
+            var close = new List<HealthSubject>();
+            foreach (Panel panel in panels)
             {
-                // Only meaningful when we have assignments (done in ViewModel layer)
-                // Reserve slot so ViewModel can inject it
+                foreach (Loop loop in panel.Loops)
+                {
+                    CapacityMetrics capacity;
+                    if (!capacityByEntityId.TryGetValue(loop.EntityId, out capacity)
+                        || capacity.MaStatus == CapacityStatus.Normal)
+                        continue;
+                    (capacity.MaStatus == CapacityStatus.Critical ? full : close).Add(new HealthSubject
+                    {
+                        EntityId  = loop.EntityId,
+                        ElementId = loop.RevitElementId,
+                        Label     = $"{panel.DisplayName} \u00b7 {loop.DisplayName}",
+                        Detail    = capacity.MaSummary,
+                    });
+                }
             }
 
+            foreach (List<HealthSubject> group in new[] { full, close })
+            {
+                if (group.Count == 0) continue;
+                bool isFull = ReferenceEquals(group, full);
+                var item = new HealthIssueItem
+                {
+                    RuleName    = "CapacityMa",
+                    Description = isFull ? "Loops at the current limit" : "Loops close to the current limit",
+                    Count       = group.Count,
+                    Status      = isFull ? HealthStatus.Error : HealthStatus.Warning,
+                    Subjects    = group,
+                };
+                FindingCatalogue.Explain(item);
+                result.Add(item);
+            }
             return result;
         }
 
@@ -168,7 +249,7 @@ namespace Pulse.Core.Modules.Metrics
                 result.Add(new HealthIssueItem
                 {
                     RuleName    = "CapacityAddresses",
-                    Description = $"High address usage \u00b7 {cap.AddressSummary}",
+                    Description = $"Few addresses left \u00b7 {cap.AddressSummary}",
                     Count       = 0,
                     Status      = HealthStatus.Warning,
                 });
@@ -176,7 +257,8 @@ namespace Pulse.Core.Modules.Metrics
                 result.Add(new HealthIssueItem
                 {
                     RuleName    = "CapacityAddresses",
-                    Description = $"Critical address usage \u00b7 {cap.AddressSummary}",
+                    Description = (cap.AddressesUsed > cap.AddressesMax ? "More devices than addresses" : "Almost no addresses left")
+                                  + $" \u00b7 {cap.AddressSummary}",
                     Count       = 0,
                     Status      = HealthStatus.Error,
                 });
@@ -185,7 +267,7 @@ namespace Pulse.Core.Modules.Metrics
                 result.Add(new HealthIssueItem
                 {
                     RuleName    = "CapacityMa",
-                    Description = $"High mA load \u00b7 {cap.MaSummary}",
+                    Description = $"Current close to the limit \u00b7 {cap.MaSummary}",
                     Count       = 0,
                     Status      = HealthStatus.Warning,
                 });
@@ -193,7 +275,8 @@ namespace Pulse.Core.Modules.Metrics
                 result.Add(new HealthIssueItem
                 {
                     RuleName    = "CapacityMa",
-                    Description = $"Critical mA load \u00b7 {cap.MaSummary}",
+                    Description = (cap.MaUsed > cap.MaMax ? "Current over the limit" : "Current at the limit")
+                                  + $" \u00b7 {cap.MaSummary}",
                     Count       = 0,
                     Status      = HealthStatus.Error,
                 });
@@ -215,7 +298,7 @@ namespace Pulse.Core.Modules.Metrics
             if (deviceList.Count == 0) return new List<DistributionGroup>();
 
             var groups = deviceList
-                .GroupBy(d => string.IsNullOrWhiteSpace(d.DeviceType) ? "(untyped)" : d.DeviceType,
+                .GroupBy(d => string.IsNullOrWhiteSpace(d.DeviceType) ? "No type" : d.DeviceType,
                          StringComparer.OrdinalIgnoreCase)
                 .Select(g => new DistributionGroup
                 {
@@ -385,9 +468,9 @@ namespace Pulse.Core.Modules.Metrics
                         issues.Add(new HealthIssueItem
                         {
                             RuleName    = "SubCircuitVDropLimit",
-                            Description = $"NAC \"{sc.Name ?? sc.Id}\" V-drop {vDrop:F1} V exceeds the " +
-                                          $"{sc.VDropLimitPct:F1} % limit ({vDropLimitV:F1} V on {nomVolts:F0} V supply) — " +
-                                          "shorten the run, increase the wire cross-section, or raise the limit",
+                            EntityId    = nodeId,
+                            Description = $"{sc.Name ?? sc.Id}: voltage drop {vDrop:F1} V is over the " +
+                                          $"{sc.VDropLimitPct:F1} % limit ({vDropLimitV:F1} V on {nomVolts:F0} V supply)",
                             Count       = 1,
                             Status      = HealthStatus.Error,
                             AffectedElementIds = affectedIds,
@@ -398,7 +481,8 @@ namespace Pulse.Core.Modules.Metrics
                         issues.Add(new HealthIssueItem
                         {
                             RuleName    = "SubCircuitVDropLimit",
-                            Description = $"NAC \"{sc.Name ?? sc.Id}\" V-drop {vDrop:F1} V is approaching the " +
+                            EntityId    = nodeId,
+                            Description = $"{sc.Name ?? sc.Id}: voltage drop {vDrop:F1} V is close to the " +
                                           $"{sc.VDropLimitPct:F1} % limit ({vDropLimitV:F1} V on {nomVolts:F0} V supply)",
                             Count       = 1,
                             Status      = HealthStatus.Warning,
@@ -413,9 +497,10 @@ namespace Pulse.Core.Modules.Metrics
                     issues.Add(new HealthIssueItem
                     {
                         RuleName    = "SubCircuitLowVoltage",
-                        Description = $"NAC \"{sc.Name ?? sc.Id}\" end-of-line voltage " +
-                                      $"{endVoltage:F1} V is below minimum {sc.MinDeviceVoltageV:F1} V " +
-                                      $"(V-drop {vDrop:F1} V on {nomVolts:F0} V supply)",
+                        EntityId    = nodeId,
+                        Description = $"{sc.Name ?? sc.Id}: the voltage at the last device " +
+                                      $"{endVoltage:F1} V is below the {sc.MinDeviceVoltageV:F1} V it needs " +
+                                      $"(voltage drop {vDrop:F1} V on {nomVolts:F0} V supply)",
                         Count       = 1,
                         Status      = HealthStatus.Warning,
                         AffectedElementIds = affectedIds,
@@ -605,7 +690,8 @@ namespace Pulse.Core.Modules.Metrics
                     result.Add(new HealthIssueItem
                     {
                         RuleName    = "BatteryPanelUnconfigured",
-                        Description = $"Panel \"{panelLabel}\" — no device config assigned; battery check skipped",
+                        EntityId    = panel.EntityId,
+                        Description = $"{panelLabel}: batteries not checked, the panel has no type",
                         Count       = 0,
                         Status      = HealthStatus.Ok,
                         IsSkipped   = true,
@@ -622,7 +708,8 @@ namespace Pulse.Core.Modules.Metrics
                     result.Add(new HealthIssueItem
                     {
                         RuleName    = "BatteryPanelUnconfigured",
-                        Description = $"Panel \"{panelLabel}\" — battery unit size not set in config \"{cfgName}\"",
+                        EntityId    = panel.EntityId,
+                        Description = $"{panelLabel}: batteries not checked, the type {cfgName} has no battery size",
                         Count       = 0,
                         Status      = HealthStatus.Ok,
                         IsSkipped   = true,
@@ -636,8 +723,9 @@ namespace Pulse.Core.Modules.Metrics
                 result.Add(new HealthIssueItem
                 {
                     RuleName    = "BatteryPanelNeeded",
-                    Description = $"Panel \"{panelLabel}\" — {metrics.BatteriesNeeded}\u00d7 {metrics.BatteryUnitAh:F1} Ah batteries needed "
-                                + $"(req. {metrics.RequiredCapacityAh:F2} Ah · {metrics.StandardSummary})",
+                    EntityId    = panel.EntityId,
+                    Description = $"{panelLabel} needs {metrics.BatteriesNeeded} \u00d7 {metrics.BatteryUnitAh:0.#} Ah batteries "
+                                + $"({metrics.RequiredCapacityAh:F2} Ah required · {metrics.StandardSummary})",
                     Count       = 0,
                     Status      = HealthStatus.Ok,
                 });
@@ -647,7 +735,8 @@ namespace Pulse.Core.Modules.Metrics
                     result.Add(new HealthIssueItem
                     {
                         RuleName    = "BatteryPanelPsuOverload",
-                        Description = $"Panel \"{panelLabel}\" PSU overloaded in alarm — "
+                        EntityId    = panel.EntityId,
+                        Description = $"{panelLabel}: power supply overloaded in alarm, "
                                     + $"{Math.Round(metrics.AlarmCurrentMa)} mA load exceeds "
                                     + $"{Math.Round(metrics.OutputCurrentA * 1000)} mA output",
                         Count       = 1,
@@ -688,7 +777,7 @@ namespace Pulse.Core.Modules.Metrics
                     result.Add(new HealthIssueItem
                     {
                         RuleName    = "BatteryPsuUnconfigured",
-                        Description = $"NAC PSU \"{psuName}\" — battery unit size not set in config",
+                        Description = $"{psuName}: batteries not checked, the power supply has no battery size",
                         Count       = 0,
                         Status      = HealthStatus.Ok,
                         IsSkipped   = true,
@@ -702,8 +791,8 @@ namespace Pulse.Core.Modules.Metrics
                 result.Add(new HealthIssueItem
                 {
                     RuleName    = "BatteryPsuNeeded",
-                    Description = $"NAC PSU \"{psuName}\" — {metrics.BatteriesNeeded}\u00d7 {metrics.BatteryUnitAh:F1} Ah batteries needed "
-                                + $"(req. {metrics.RequiredCapacityAh:F2} Ah · {metrics.StandardSummary})",
+                    Description = $"{psuName} needs {metrics.BatteriesNeeded} \u00d7 {metrics.BatteryUnitAh:0.#} Ah batteries "
+                                + $"({metrics.RequiredCapacityAh:F2} Ah required · {metrics.StandardSummary})",
                     Count       = 0,
                     Status      = HealthStatus.Ok,
                 });
@@ -713,7 +802,7 @@ namespace Pulse.Core.Modules.Metrics
                     result.Add(new HealthIssueItem
                     {
                         RuleName    = "BatteryPsuOverload",
-                        Description = $"NAC PSU \"{psuName}\" overloaded in alarm — "
+                        Description = $"{psuName} overloaded in alarm, "
                                     + $"{Math.Round(metrics.AlarmCurrentMa)} mA load exceeds "
                                     + $"{Math.Round(metrics.OutputCurrentA * 1000)} mA output",
                         Count       = 1,
@@ -786,7 +875,8 @@ namespace Pulse.Core.Modules.Metrics
                 result.Add(new HealthIssueItem
                 {
                     RuleName           = "LoopImbalance",
-                    Description        = $"Loop balance \u2014 {loop.DisplayName} ({Math.Round(fractions[i] * 100)}%) vs min ({Math.Round(minFraction * 100)}%)",
+                    EntityId           = loop.EntityId,
+                    Description        = $"{panel.DisplayName} \u00b7 {loop.DisplayName} is much fuller than the panel's other loops ({Math.Round(fractions[i] * 100)}% against {Math.Round(minFraction * 100)}%)",
                     Count              = 0,
                     Status             = HealthStatus.Warning,
                     AffectedElementIds = elementIds,

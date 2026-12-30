@@ -57,8 +57,8 @@ namespace Pulse.Modules.FireAlarm.Rules
                 results.Add(new RuleResult(
                     Name,
                     DefaultSeverity,
-                    $"Device (ElementId {kvp.Key}) is assigned to {kvp.Value.Count} SubCircuits: {circuitList}. " +
-                    "Each device may belong to only one SubCircuit.",
+                    $"This device is on {kvp.Value.Count} NAC circuits: {circuitList}. " +
+                    "A device can be on one circuit only.",
                     elementId: kvp.Key,
                     entityId: entityId));
             }

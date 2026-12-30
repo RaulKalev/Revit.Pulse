@@ -37,7 +37,7 @@ namespace Pulse.Modules.FireAlarm.Rules
                     results.Add(new RuleResult(
                         Name,
                         DefaultSeverity,
-                        $"Device '{device.DisplayName}' has no address.",
+                        "This device has no address.",
                         device.RevitElementId,
                         device.EntityId));
                 }

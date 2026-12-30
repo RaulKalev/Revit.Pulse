@@ -54,6 +54,40 @@ namespace Pulse.Modules.FireAlarm
                     data.RuleResults.AddRange(results);
                 }
             }
+
+            RemoveRepeatedFindings(data);
+        }
+
+        /// <summary>
+        /// One thing that is wrong is one finding. The rule for required parameters looks at the same three values as the
+        /// rules for the panel, the loop and the address, so a device without an address used to be counted twice. It keeps
+        /// the one case they leave out: a sounder on a loop, which needs an address there. A sounder on a NAC circuit needs
+        /// none, and one without a loop or circuit has a rule of its own.
+        /// </summary>
+        private static void RemoveRepeatedFindings(ModuleData data)
+        {
+            var fa = data.GetPayload<FireAlarmPayload>();
+            if (fa == null) return;
+
+            var circuitMembers = new HashSet<long>();
+            foreach (var circuit in fa.SubCircuits)
+                foreach (var id in circuit.DeviceElementIds)
+                    circuitMembers.Add(id);
+
+            var soundersOnLoops = new HashSet<string>();
+            foreach (var device in fa.Devices)
+            {
+                bool onLoop = !string.IsNullOrWhiteSpace(device.LoopId) && !device.LoopId.Contains("(No Loop)");
+                bool onCircuit = device.RevitElementId.HasValue && circuitMembers.Contains(device.RevitElementId.Value);
+                if (onLoop && !onCircuit && Pulse.Modules.FireAlarm.Rules.SubCircuitRuleHelpers.IsSounderType(device.DeviceType, fa.DeviceTypeRoles))
+                    soundersOnLoops.Add(device.EntityId);
+            }
+
+            data.RuleResults.RemoveAll(finding =>
+                finding.RuleName == "MissingRequiredParameter"
+                && !(finding.ParameterKey == FireAlarmParameterKeys.Address
+                     && finding.EntityId != null
+                     && soundersOnLoops.Contains(finding.EntityId)));
         }
     }
 }

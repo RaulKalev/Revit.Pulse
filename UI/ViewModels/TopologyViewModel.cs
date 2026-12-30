@@ -8,6 +8,7 @@ using Pulse.Core.Diagnostics;
 using Pulse.Core.Graph;
 using Pulse.Core.Graph.Canvas;
 using Pulse.Core.Modules;
+using Pulse.Core.Modules.Metrics;
 using Pulse.Core.Settings;
 using Pulse.Modules.FireAlarm;
 
@@ -21,7 +22,7 @@ namespace Pulse.UI.ViewModels
     /// during each refresh.  The TreeView is a projection of this internal model.
     /// A future visual canvas can consume the same <see cref="CanvasGraph"/> directly.
     /// </summary>
-    public class TopologyViewModel : ViewModelBase
+    public partial class TopologyViewModel : ViewModelBase
     {
         private readonly IConfigurationSnapshotProvider _configurationSnapshots;
 
@@ -725,8 +726,12 @@ namespace Pulse.UI.ViewModels
                     : null);
 
             // Count warnings for this entity
-            int warningCount = data.RuleResults.Count(r => r.EntityId == node.Id && r.Severity >= Core.Rules.Severity.Warning);
-            vm.WarningCount = warningCount;
+            foreach (var result in data.RuleResults)
+            {
+                if (result.EntityId != node.Id || result.Severity < Core.Rules.Severity.Warning) continue;
+                vm.WarningCount++;
+                if (result.Severity == Core.Rules.Severity.Error) vm.HasErrors = true;
+            }
 
             // Add child count info and cable length for loops
             if (node.NodeType == "Loop")
@@ -797,6 +802,20 @@ namespace Pulse.UI.ViewModels
                                                onHighlightLine: onHighlightLine,
                                                onColorChange: onColorChange);
                     vm.Children.Add(childVm);
+                    vm.WarningCount += childVm.WarningCount;
+                    vm.HasErrors |= childVm.HasErrors;
+                }
+            }
+
+            // A panel, loop or circuit shows the number its Checks page shows: some problems are not of one device
+            if (data.Analysis != null
+                && (node.NodeType == "Panel" || node.NodeType == "Loop" || node.NodeType == "SubCircuit"))
+            {
+                IReadOnlyList<HealthIssueItem> issues = data.Analysis.GetHealth(node.Id);
+                if (issues.Count > 0)
+                {
+                    vm.WarningCount = issues.Sum(issue => issue.ProblemCount);
+                    vm.HasErrors = issues.Any(issue => issue.Status == HealthStatus.Error);
                 }
             }
 
@@ -816,44 +835,15 @@ namespace Pulse.UI.ViewModels
         /// </summary>
         public void FilterToEntities(HashSet<string> entityIds)
         {
-            _isApplyingProjection = true;
-            try
-            {
-                foreach (var node in _allNodes)
-                {
-                    bool visible = entityIds.Contains(node.GraphNode.Id) || HasVisibleDescendant(node, entityIds);
-                    node.IsVisible = visible;
-                }
-            }
-            finally { _isApplyingProjection = false; }
-            RebuildVisibleRows();
+            _onlyEntities = entityIds;
+            ApplyVisibility();
         }
 
-        /// <summary>
-        /// Clear any active filter — show all nodes.
-        /// </summary>
+        /// <summary>Clear the filter. A search that is on stays on.</summary>
         public void ClearFilter()
         {
-            _isApplyingProjection = true;
-            try
-            {
-                foreach (var node in _allNodes)
-                    node.IsVisible = true;
-            }
-            finally { _isApplyingProjection = false; }
-            RebuildVisibleRows();
-        }
-
-        private bool HasVisibleDescendant(TopologyNodeViewModel vm, HashSet<string> entityIds)
-        {
-            foreach (var child in vm.Children)
-            {
-                if (entityIds.Contains(child.GraphNode.Id) || HasVisibleDescendant(child, entityIds))
-                {
-                    return true;
-                }
-            }
-            return false;
+            _onlyEntities = null;
+            ApplyVisibility();
         }
 
         /// <summary>
@@ -872,7 +862,9 @@ namespace Pulse.UI.ViewModels
 
         /// <summary>Returns the IDs of all currently expanded nodes (for UI state persistence).</summary>
         public List<string> GetExpandedNodeIds()
-            => _allNodes.Where(n => n.IsExpanded).Select(n => n.GraphNode.Id).ToList();
+            => _expandedBeforeSearch != null
+                ? new List<string>(_expandedBeforeSearch)
+                : _allNodes.Where(n => n.IsExpanded).Select(n => n.GraphNode.Id).ToList();
 
         /// <summary>Restores expand state for any node whose ID is in the provided set.
         /// Device nodes that were auto-expanded by BuildNodeTree (they have children) are
@@ -981,7 +973,24 @@ namespace Pulse.UI.ViewModels
         public string Label => GraphNode.Label;
         public string NodeType => GraphNode.NodeType;
 
+        private bool _hasErrors;
+        /// <summary>True when one of the problems is an error.</summary>
+        public bool HasErrors
+        {
+            get => _hasErrors;
+            set => SetField(ref _hasErrors, value);
+        }
+
+        private bool _isRevealRequested;
+        /// <summary>Asks the tree to scroll to this row once.</summary>
+        public bool IsRevealRequested
+        {
+            get => _isRevealRequested;
+            set => SetField(ref _isRevealRequested, value);
+        }
+
         private int _warningCount;
+        /// <summary>Warnings and errors on this item and on everything under it.</summary>
         public int WarningCount
         {
             get => _warningCount;
@@ -1204,6 +1213,8 @@ namespace Pulse.UI.ViewModels
         public bool CanOpenAddSlot => (NodeType == "Device" && !IsSubDevice) || IsSubCircuit;
         public bool CanPickFromRevit => NodeType == "Device" && !IsSubDevice;
         public bool CanAddSubCircuit => NodeType == "Device" && IsSubDevice;
+        /// <summary>True when there is something to do with this item besides looking at it.</summary>
+        public bool HasActions => HasWireRouting || IsSubCircuitMember || NodeType == "Device";
         public bool ShowPickFromRevit => CanPickFromRevit && IsAddSlotOpen;
         public bool ShowPickMultipleForSubCircuit => IsSubCircuit && IsAddSlotOpen;
 
@@ -1326,6 +1337,7 @@ namespace Pulse.UI.ViewModels
             ParentLabel = candidate.ParentLabel;
             IsSubDevice = candidate.IsSubDevice;
             WarningCount = candidate.WarningCount;
+            HasErrors = candidate.HasErrors;
             SubInfo = candidate.SubInfo;
             AvailableConfigs.ReplaceAll(candidate.AvailableConfigs);
             AvailableWires.ReplaceAll(candidate.AvailableWires);
@@ -1351,6 +1363,7 @@ namespace Pulse.UI.ViewModels
             OnPropertyChanged(nameof(HasWireOptions));
             OnPropertyChanged(nameof(HasPsuOptions));
             OnPropertyChanged(nameof(HasWireRouting));
+            OnPropertyChanged(nameof(HasActions));
             OnPropertyChanged(nameof(CanOpenAddSlot));
             OnPropertyChanged(nameof(CanPickFromRevit));
             OnPropertyChanged(nameof(CanAddSubCircuit));

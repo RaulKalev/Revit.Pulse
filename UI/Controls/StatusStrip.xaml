@@ -38,13 +38,44 @@
             <materialDesign:PackIcon
                 Foreground="{DynamicResource Status.Warning}"
                 Kind="Alert"
-                Style="{StaticResource CountGlyph}" />
-            <TextBlock Style="{StaticResource CountText}" Text="{Binding TotalWarnings, Converter={StaticResource CountToText}, ConverterParameter=warning}" />
+                Style="{StaticResource CountGlyph}"
+                Visibility="{Binding TotalWarnings, Converter={StaticResource CountToVis}}" />
+            <TextBlock
+                Style="{StaticResource CountText}"
+                Visibility="{Binding TotalWarnings, Converter={StaticResource CountToVis}}"
+                Text="{Binding TotalWarnings, Converter={StaticResource CountToText}, ConverterParameter=warning}" />
             <materialDesign:PackIcon
                 Foreground="{DynamicResource Status.Error}"
                 Kind="CloseCircle"
-                Style="{StaticResource CountGlyph}" />
-            <TextBlock Style="{StaticResource CountText}" Text="{Binding TotalErrors, Converter={StaticResource CountToText}, ConverterParameter=error}" />
+                Style="{StaticResource CountGlyph}"
+                Visibility="{Binding TotalErrors, Converter={StaticResource CountToVis}}" />
+            <TextBlock
+                Style="{StaticResource CountText}"
+                Visibility="{Binding TotalErrors, Converter={StaticResource CountToVis}}"
+                Text="{Binding TotalErrors, Converter={StaticResource CountToText}, ConverterParameter=error}" />
+        </StackPanel>
+        <!--  The way back after a removal: nothing asks first, so nothing has to be answered  -->
+        <StackPanel
+            Margin="0,0,16,0"
+            DockPanel.Dock="Left"
+            Orientation="Horizontal"
+            Visibility="{Binding HasUndo, Converter={StaticResource BoolToVis}}">
+            <materialDesign:PackIcon
+                Width="15"
+                Height="15"
+                Margin="0,0,8,0"
+                VerticalAlignment="Center"
+                Foreground="{DynamicResource Text.Secondary}"
+                Kind="DeleteOutline" />
+            <TextBlock VerticalAlignment="Center" Text="{Binding UndoText}" />
+            <Button
+                Height="24"
+                Margin="8,0,0,0"
+                Padding="10,0"
+                Command="{Binding UndoCommand}"
+                Content="Undo"
+                Style="{StaticResource Button.Secondary}"
+                ToolTip="Put it back (Ctrl+Z)" />
         </StackPanel>
         <materialDesign:PackIcon
             Width="15"

@@ -25,6 +25,11 @@ namespace Pulse.Core.Rules
         /// <summary>Optional entity identifier within the module topology.</summary>
         public string EntityId { get; }
 
+        /// <summary>
+        /// The logical parameter that has no value (see the module's parameter keys), when the finding is about one.
+        /// </summary>
+        public string ParameterKey { get; set; }
+
         public RuleResult(string ruleName, Severity severity, string message, long? elementId = null, string entityId = null)
         {
             RuleName = ruleName ?? throw new ArgumentNullException(nameof(ruleName));
